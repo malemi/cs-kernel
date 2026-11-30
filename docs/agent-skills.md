@@ -275,6 +275,10 @@ See [Stripe](integrations/stripe.md) for commands and acceptance limits.
 
 The canonical Stripe workflow also describes an explicitly requested payment-method
 portal session via its separately advertised engine capability. This link creation
-is distinct from charges, subscription changes and customer sends. MrCall's three
-host paths share its added section while retaining previous local instructions;
-other-clone adoption and fresh native-model selection remain separate.
+is distinct from charges, subscription changes and customer sends. Both maintained
+clones resolve the current workflow through all three native host paths. The
+authenticated capability response determines availability; instructions do not
+assert that an earlier private runtime is still installed. Existing integer-version,
+interactive-request, account and provider guards are unchanged. Fresh native-model
+selection and live payment creation remain separately qualified. This source and
+instruction correction changes no installed kernel pin or service configuration.

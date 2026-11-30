@@ -59,9 +59,9 @@ Use the current session; no extra checkbox or consent statement is needed.
    integer `1`, not a boolean, string or missing value. Otherwise report that
    fixed-EUR Payment Link creation is unsupported by this engine and **STOP**
    this operation: do not call `stripe.payment_link_create` or the provider.
-   The currently retained runtime source lacks this capability and handler;
-   instructions alone do not install them. Only after validated capability
-   support, read `stripe.status` and continue with its existing account guards.
+   The authenticated capability response determines availability. Only after
+   validated capability support, read `stripe.status` and continue with its
+   existing account guards.
 3. Generate one opaque request identifier (16–128 letters/digits/underscore/hyphen)
    for this requested link and preserve it in this session for every retry.
    Call `.venv/bin/python -m cs rpc stripe.payment_link_create
