@@ -1,6 +1,6 @@
 ---
-doc_baseline_commit: 032cf0bc6ebbdccd16b05d65c94949c193b82e06
-doc_baseline_date: 2026-11-25
+doc_baseline_commit: 47ff294a22cddaa622e882729c1a45eaa8608953
+doc_baseline_date: 2026-11-30
 ---
 
 # Active Context — cs-kernel
