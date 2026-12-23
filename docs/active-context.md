@@ -55,6 +55,11 @@ Historical deployment observations and verification sequences remain archived.
 
 ## Unresolved
 
+- `cs draft-reply` refuses a person's request when the customer's mail is an
+  Outlook reply. Both clones are affected at `v0.76.1`; no release repairs it. The
+  Café 124 production engine also refuses every generated reply. The approved
+  [brief](briefs/2026-12-23-person-reply-never-refused.md) defines the repair.
+
 - The unchanged release baseline has a timing-sensitive executor timeout fixture failure: a preliminary CLI read fails before the intended effect. An isolated exact-case run passes and records the intended unknown-effect terminal result. The full baseline failure remains retained separately from integration checks.
 
 - A fixed-template campaign can keep returning a previously classified reply. Deep reads outside the current selection can cause an execution failure. The source candidate instructs scheduled operators to defer pending items that lack an exact selected match. Campaign state and read authority are unchanged.

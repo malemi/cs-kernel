@@ -1,6 +1,6 @@
 # Transversal Documentation Index
 
-- [A person's reply is never refused by a source comparison](briefs/2026-12-23-person-reply-never-refused.md) — why the Outlook refusal kept returning and what removes it; brief only.
+- [A person's reply is never refused by a source comparison](briefs/2026-12-23-person-reply-never-refused.md) — why the Outlook refusal kept returning and what removes it on both clones; approved brief, not implemented.
 - [Unified main integration](execution-plans/2026-11-25-mailbox-main-integration.md) and [brief](briefs/2026-11-25-mailbox-main-integration.md).
 - [Embedded Desktop helpers](desktop-operator-source.md), [operational diagnostics](operational-diagnostics-source.md) and [current interactive reply routing](interactive-reply-source.md).
 
