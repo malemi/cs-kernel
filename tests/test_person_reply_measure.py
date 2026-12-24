@@ -23,6 +23,7 @@ sys.path.insert(0, str(HERE))
 import person_reply_fixture as fixture  # noqa: E402
 
 OLD = 'v0.76.1'
+SECOND = 'second@fixture.example'
 OUTLOOK = 'Please answer.\n\n________________________________\nFrom: Support\nSent: Monday\nSubject: Question\n\nEarlier text'
 
 
@@ -37,13 +38,12 @@ def row(number, root, **changes):
 
 def world():
     """Inbox order as the engine returns it: pinned first, then newest first."""
-    other_mailbox = {'mailbox_address': 'second@fixture.example'}
     ours = {'from_email': fixture.OWN, 'is_user_sent': True}
     return {
         '<pinned@example.test>': [row(1, '<pinned@example.test>')],
         '<automatic@example.test>': [row(40, '<automatic@example.test>'),
                                      row(41, '<automatic@example.test>', is_auto_reply=True)],
-        '<elsewhere@example.test>': [row(39, '<elsewhere@example.test>', **other_mailbox)],
+        '<elsewhere@example.test>': [row(39, '<elsewhere@example.test>', mailbox_address=SECOND)],
         '<own@example.test>': [row(38, '<own@example.test>', **ours)],
         '<several@example.test>': [row(30, '<several@example.test>'),
                                    row(31, '<several@example.test>', from_email=fixture.COLLEAGUE),
@@ -64,8 +64,12 @@ def install():
         params = params or {}
         with open(os.environ['FIXTURE_CALLS'], 'a', encoding='utf-8') as out:
             out.write(json.dumps([method, params]) + '\n')
+        if method == 'mailboxes.list':
+            return {'mailboxes': [{'id': f'id of {address}', 'address': address} for address in (fixture.OWN, SECOND)]}
         if method == 'emails.list_inbox':
-            page = list(mails)[params['offset']:params['offset'] + params['limit']]
+            here = [root for root, rows in mails.items()
+                    if any(params['mailbox_id'] == f"id of {value['mailbox_address']}" for value in rows)]
+            page = here[params['offset']:params['offset'] + params['limit']]
             return {'threads': [{'thread_id': root, 'pinned': 'pinned' in root} for root in page]}
         if method == 'emails.list_by_thread':
             return {'emails': mails[params['thread_id']]}
@@ -123,27 +127,29 @@ class Measure(unittest.TestCase):
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         return {value['thread_id']: value for value in json.loads(path.read_text())}
 
-    def test_select_keeps_the_newest_threads_that_somebody_outside_wrote(self):
+    def test_select_keeps_threads_of_every_mailbox_that_somebody_outside_wrote(self):
         code, value, _ = self.run_tool('select')
-        self.assertEqual((code, value), (0, {'command': 'select', 'threads': 4, 'several_senders': 1, 'certified': 1}))
+        self.assertEqual((code, value), (0, {'command': 'select', 'threads': 5, 'several_senders': 1, 'certified': 1,
+                                             'mailboxes': {'0': 4, '1': 1}}))
         rows = {value['thread_id']: value for value in self.listed()}
-        self.assertEqual(list(rows), ['<several@example.test>', '<outlook@example.test>', '<certified@example.test>',
-                                      '<pinned@example.test>'])
+        self.assertEqual([(root, row['mailbox']) for root, row in rows.items()],
+                         [('<pinned@example.test>', 0), ('<several@example.test>', 0), ('<outlook@example.test>', 0),
+                          ('<certified@example.test>', 0), ('<elsewhere@example.test>', 1)])
         several = rows['<several@example.test>']
         self.assertEqual((several['source_id'], several['other_source_id']), (identifier(31), identifier(30)))
         self.assertEqual(self.dir.stat().st_mode & 0o777, 0o700)
         self.assertEqual((self.dir / 'threads.json').stat().st_mode & 0o777, 0o600)
-        self.assertLessEqual(set(self.methods()), {'emails.list_inbox', 'emails.list_by_thread'})
+        self.assertLessEqual(set(self.methods()), {'mailboxes.list', 'emails.list_inbox', 'emails.list_by_thread'})
         kept = (self.dir / 'threads.json').read_bytes()
         code, value, spoken = self.run_tool('select')
         self.assertEqual((code, value), (2, None))
         self.assertIn('never overwritten', spoken)
         self.assertEqual((self.dir / 'threads.json').read_bytes(), kept)
 
-    def test_an_old_pinned_thread_takes_no_place_of_a_newer_one(self):
-        self.assertEqual(self.run_tool('select', '--count', '2')[1]['threads'], 2)
+    def test_a_short_list_still_covers_the_whole_time_of_every_mailbox(self):
+        self.assertEqual(self.run_tool('select', '--count', '2')[1]['mailboxes'], {'0': 2, '1': 1})
         self.assertEqual([value['thread_id'] for value in self.listed()],
-                         ['<several@example.test>', '<outlook@example.test>'])
+                         ['<pinned@example.test>', '<several@example.test>', '<elsewhere@example.test>'])
 
     def test_an_open_folder_or_a_missing_list_is_named(self):
         code, _, spoken = self.run_tool('after')
@@ -164,17 +170,19 @@ class Measure(unittest.TestCase):
         (state / 'observability').mkdir(parents=True)
         (state / 'observability' / 'event').write_text('kept')
         code, value, spoken = self.run_tool('before', first=old)
-        self.assertEqual((code, value['threads'], value['clone_events'], spoken), (0, 4, 'unchanged', ''))
+        self.assertEqual((code, value['threads'], value['clone_events'], spoken), (0, 5, 'unchanged', ''))
         rows = self.written('before')
         mismatch = 'Gmail and engine source do not identify the same latest inbound'
         unread = 'latest inbound source body is incomplete'
+        foreign = 'source identity is foreign, missing or ambiguous'
         self.assertEqual({root: row['cause'] for root, row in rows.items()}, {
             '<several@example.test>': 'accepted', '<pinned@example.test>': 'accepted',
-            '<outlook@example.test>': unread, '<certified@example.test>': mismatch})
-        self.assertEqual((value['refused'], value['causes']), (2, {'accepted': 2, unread: 1, mismatch: 1}))
+            '<outlook@example.test>': unread, '<certified@example.test>': mismatch, '<elsewhere@example.test>': foreign})
+        self.assertEqual((value['refused'], value['causes']), (3, {'accepted': 2, unread: 1, mismatch: 1, foreign: 1}))
         self.assertTrue(rows['<certified@example.test>']['diagnostic'])
         self.assertEqual([path.name for path in state.rglob('*') if path.is_file()], ['event'])
-        self.assertLessEqual(set(self.methods()), {'emails.list_inbox', 'emails.list_by_thread', 'system.capabilities'})
+        self.assertLessEqual(set(self.methods()), {'mailboxes.list', 'emails.list_inbox', 'emails.list_by_thread',
+                                                   'system.capabilities'})
 
     def test_before_needs_the_old_kernel(self):
         self.run_tool('select')
@@ -187,11 +195,12 @@ class Measure(unittest.TestCase):
         code, value, spoken = self.run_tool('after', refuse={'<outlook@example.test>': 'draft_exists',
                                                               '<certified@example.test>': 'certified_receipt',
                                                               '<pinned@example.test>': 'effect_unconfirmed'})
-        self.assertEqual((code, value, spoken), (0, {'command': 'after', 'threads': 4, 'refused': 3, 'failures': {},
-            'causes': {'accepted': 1, 'draft_exists': 1, 'certified_receipt': 1, 'effect_unconfirmed': 1}}, ''))
+        self.assertEqual((code, value, spoken), (0, {'command': 'after', 'threads': 5, 'refused': 3, 'failures': {},
+            'causes': {'accepted': 2, 'draft_exists': 1, 'certified_receipt': 1, 'effect_unconfirmed': 1},
+            'mailboxes': {'0': 4, '1': 1}, 'refused_in_mailboxes': {'0': 3}}, ''))
         self.assertEqual({row['exit'] for row in self.written('after').values()}, {0, 3, 5})
         composed = [json.loads(line)[1] for line in self.calls.read_text().splitlines() if 'compose_reply' in line]
-        self.assertEqual([params['check'] for params in composed], [True] * 4)
+        self.assertEqual([params['check'] for params in composed], [True] * 5)
         self.assertEqual({params['source_email_id'] for params in composed}, {row['source_id'] for row in self.listed()})
 
     def test_after_fails_on_an_unlisted_cause_and_a_draft_that_is_not_there(self):
@@ -199,14 +208,14 @@ class Measure(unittest.TestCase):
         code, value, spoken = self.run_tool('after', draft_present=False, refuse={
             '<outlook@example.test>': 'draft_exists', '<several@example.test>': 'new_and_unlisted'})
         self.assertEqual((code, value['failures']), (1, {'cause_outside_the_list': 1, 'named_draft_missing': 1}))
-        self.assertEqual(value['causes'], {'accepted': 2, 'unlisted': 1, 'draft_exists': 1})
-        self.assertIn('2 of 4 threads failed', spoken)
+        self.assertEqual(value['causes'], {'accepted': 3, 'unlisted': 1, 'draft_exists': 1})
+        self.assertIn('2 of 5 threads failed', spoken)
         self.assertEqual(self.written('after')['<several@example.test>']['cause'], 'new_and_unlisted')
 
     def test_after_does_not_pass_when_the_engine_is_too_old(self):
         self.run_tool('select', '--count', '1')
         code, value, _ = self.run_tool('after', capabilities={'mailbox_reply': 1})
-        self.assertEqual((code, value['failures']), (1, {'not_measured': 1}))
+        self.assertEqual((code, value['failures']), (1, {'not_measured': 2}))
 
 
 if __name__ == '__main__':

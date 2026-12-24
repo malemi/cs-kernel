@@ -8,9 +8,11 @@ nothing and calls no model.
     person_reply_measure.py before --dir DIR
     person_reply_measure.py after  --dir DIR
 
-`select` writes the fixed list of threads once. `before` needs an environment
-with cs-kernel v0.76.1 and replays its comparison of Gmail with the engine.
-`after` runs the installed `cs draft-reply --check` on the same threads.
+`select` writes the fixed list of threads once: COUNT of every active mailbox of
+the profile, spread over the whole time that the mailbox covers. `before` needs
+an environment with cs-kernel v0.76.1 and replays its comparison of Gmail with
+the engine. `after` runs the installed `cs draft-reply --check` on the same
+threads.
 
 DIR holds thread and mail IDs, so it must be private (mode 700). The printed
 report holds counts only: never an ID, an address or a subject.
@@ -78,6 +80,11 @@ def report(**values):
     print(json.dumps(values, indent=1))
 
 
+def in_each_mailbox(listed):
+    """How many threads of the list each mailbox gave; 0 is the primary, as in lists written without the number."""
+    return dict(sorted(collections.Counter(item.get("mailbox", 0) for item in listed).items()))
+
+
 # -- select -----------------------------------------------------------------
 
 def outside(row, own):
@@ -99,34 +106,42 @@ def candidate(rows, mailbox, own):
             "other_source_id": others[-1] if others else None, "certified": latest.get("pec_markers") is not None}
 
 
+def inbox(settings, mailbox_id):
+    """Every thread of one mailbox that holds a mail from outside."""
+    from cs import rpc
+    found = []
+    while True:
+        page = rpc.call_sync(settings, "emails.list_inbox",
+                             {"limit": PAGE, "offset": len(found), "mailbox_id": mailbox_id})["threads"]
+        found += [summary["thread_id"] for summary in page]
+        if len(page) < PAGE:
+            return found
+
+
 def select(directory, count):
     from cs import config, rpc
     if (directory / LIST).exists():
         raise Stop(f"{directory / LIST} exists already and is never overwritten; use another --dir")
     settings = config.load()
-    mailbox = settings.email_address.lower()
-    own = {mailbox, *settings.self_email_set}
-    found, newest, offset, complete = {}, 0, 0, False
-    # Pinned threads come first whatever their age, so only the others are in date order.
-    while newest < count and not complete:
-        page = rpc.call_sync(settings, "emails.list_inbox", {"limit": PAGE, "offset": offset})["threads"]
-        for summary in page:
-            root = summary["thread_id"]
-            if root in found or (newest >= count and not summary.get("pinned")):
-                continue
-            rows = rpc.call_sync(settings, "emails.list_by_thread", {"thread_id": root})["emails"]
-            value = candidate(rows, mailbox, own)
-            if value is not None:
-                found[root] = {"thread_id": root, **value}
-                newest += not summary.get("pinned")
-        offset += len(page)
-        complete = len(page) < PAGE
-    chosen = sorted(found.values(), key=lambda row: (row["date"], row["thread_id"]), reverse=True)[:count]
+    mailboxes = rpc.call_sync(settings, "mailboxes.list", {})["mailboxes"]
+    own = {*(box["address"].lower() for box in mailboxes), *settings.self_email_set}
+    chosen = []
+    for number, box in enumerate(mailboxes):
+        listed = inbox(settings, box["id"])
+        # One thread of each of COUNT equal parts: a list of the newest ones, or of the
+        # primary mailbox alone, cannot meet a cause that lies elsewhere.
+        for part in range(count):
+            for root in listed[part * len(listed) // count:(part + 1) * len(listed) // count]:
+                rows = rpc.call_sync(settings, "emails.list_by_thread", {"thread_id": root})["emails"]
+                value = candidate(rows, box["address"].lower(), own)
+                if value is not None:
+                    chosen.append({"thread_id": root, "mailbox": number, **value})
+                    break
     if not chosen:
         raise Stop("the engine lists no thread with a mail from outside")
     write_new(directory / LIST, chosen)
     report(command="select", threads=len(chosen), several_senders=sum(row["several_senders"] for row in chosen),
-           certified=sum(row["certified"] for row in chosen))
+           certified=sum(row["certified"] for row in chosen), mailboxes=in_each_mailbox(chosen))
     return 0
 
 
@@ -243,7 +258,7 @@ def after(directory):
     def exists(handle):
         return bool(handle) and rpc.call_sync(settings, "drafts.get", {"draft_id": handle}).get("ok") is True
 
-    rows, counts, failures = [], collections.Counter(), collections.Counter()
+    rows, counts, failures, refused = [], collections.Counter(), collections.Counter(), []
     for item in listed:
         code, value = check(item)
         problem = failure(code, value, CAUSES, exists)
@@ -251,10 +266,12 @@ def after(directory):
         rows.append({"thread_id": item["thread_id"], "source_id": item["source_id"], "exit": code,
                      "cause": value.get("cause"), "detail": value.get("detail"), "failure": problem})
         counts["accepted" if code == 0 and problem is None else cause or f"exit {code}"] += 1
+        refused += [] if code == 0 and problem is None else [item]
         failures.update([problem] if problem else [])
     write_run(directory, "after", rows)
     report(command="after", threads=len(rows), refused=len(rows) - counts["accepted"], causes=dict(counts.most_common()),
-           failures=dict(failures.most_common()))
+           failures=dict(failures.most_common()), mailboxes=in_each_mailbox(listed),
+           refused_in_mailboxes=in_each_mailbox(refused))
     if failures:
         print(f"{sum(failures.values())} of {len(rows)} threads failed; they are marked in {directory}.", file=sys.stderr)
     return 1 if failures else 0
@@ -268,7 +285,7 @@ def main(argv=None):
         command.add_argument("--dir", required=True, help="private folder of this clone's lists and results")
         if name == "select":
             command.add_argument("--count", type=int, choices=range(1, LARGEST + 1), metavar="N", default=50,
-                                 help=f"threads to keep, at most {LARGEST} (default 50)")
+                                 help=f"threads to keep of each mailbox, at most {LARGEST} (default 50)")
     args = parser.parse_args(argv)
     try:
         directory = private_directory(args.dir)

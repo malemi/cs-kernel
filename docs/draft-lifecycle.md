@@ -75,8 +75,10 @@ until a draft is prepared on the same thread. `--check` logs INFO only. See
 
 `scripts/person_reply_measure.py` counts refusals by cause over a fixed list of
 threads of one clone: `select` writes the list, `before` replays the comparison
-of `v0.76.1`, and `after` runs `--check`. It creates nothing and prints counts
-only; it fails on a cause outside the closed list.
+of `v0.76.1`, and `after` runs `--check`. The list holds threads of every active
+mailbox of the profile, spread over the whole time that the mailbox covers, and
+the results count each mailbox by itself. The tool creates nothing and prints
+counts only; it fails on a cause outside the closed list.
 
 ### A scheduled session replies
 
