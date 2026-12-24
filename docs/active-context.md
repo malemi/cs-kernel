@@ -23,7 +23,7 @@ covers saved-body public-MCP send, recoverable unflagged Trash and external send
 followed by old-handle refusal without recreation. Recipient/body verification
 is approved composed evidence with an engine recipient correction; uninterrupted
 Gmail-recipient-edit-to-SMTP remains unestablished. Browser actions are
-operator-reported. The current ordinary dev16 send has semantic approval, one
+operator-reported. The ordinary send on dev16 has semantic approval, one
 Sent, zero drafts and stable same-key accounting; its recipient is unobserved.
 The absent original generated draft is not recreated. Packaged Linux Desktop
 opening proof uses a separate manual fixture and does not establish recovery of
@@ -50,6 +50,9 @@ Historical deployment observations and verification sequences remain archived.
 
 ## Unresolved
 
+- `cs unanswered --json` exits 3 on both clones while the engine cannot establish
+  the assignment of some threads. It still prints the list; the held threads are
+  in `--all-buckets` under `human_work`. `v0.76.1` does the same.
 - A fixed-template campaign can keep returning a previously classified reply. Deep reads outside the current selection can cause an execution failure. The source candidate instructs scheduled operators to defer pending items that lack an exact selected match. Campaign state and read authority are unchanged.
 
 - `campaigns/*/flagged` is one of the sixteen list paths of the discovery

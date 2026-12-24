@@ -36,11 +36,12 @@ draft.
 | `--replace HANDLE` | Overwrites the whole text and the recipients of that draft. The old draft goes to Trash |
 | `--check` | Runs the same admission, addressing and context code, calls no model and writes nothing |
 
-Standard output is one JSON object: the engine result plus `message` and
-`next_step`. Standard error says the same in words: the draft handle, To and Cc,
-who wrote after the answered mail, what was left out of the context, warnings,
-and doubts to check before sending. A do-not-contact entry that matches To or Cc
-is a warning with the matching entry. The person still decides whether to send.
+Except on exit 2, standard output is one JSON object: the engine result plus
+`message` and `next_step`, and standard error says the same in words: the draft
+handle, To and Cc, who wrote after the answered mail, what was left out of the
+context, warnings, and doubts to check before sending. Exit 2 prints only an
+explanation on standard error. A do-not-contact entry that matches To or Cc is a
+warning with the matching entry. The person still decides whether to send.
 
 | Exit | Meaning |
 |---|---|

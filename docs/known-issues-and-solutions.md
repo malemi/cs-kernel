@@ -5,9 +5,10 @@ the next person would re-diagnose it from scratch.
 
 ## 2026-12-23 — A person's reply was refused because two copies of the mail differed
 
-**Repaired in the source of kernel `v0.77.0`. Not resolved yet:** it also needs
-the engine release that reports `person_reply: 1`, and a person's reply proven
-from both maintained clones with the installed release.
+**Repaired in kernel `v0.77.0`, which both maintained clones run.** The engine
+must report `person_reply: 1` (`hosted-engine-0.1.57.dev84` or later). The final
+review of the [delivery plan](execution-plans/2026-12-23-person-reply-never-refused.md)
+is pending.
 
 **Symptom.** `cs draft-reply` exits 3 with "Gmail and engine source do not
 identify the same latest inbound", "latest inbound source body is incomplete" or
@@ -22,13 +23,27 @@ the engine's copy. A parser extracted that text by quote format and returned
 nothing for a format it did not know. The compared text had stopped being used on
 2026-11-23, when composition moved to the engine; the check stayed as a refusal.
 
-**Why it came back four times.** Each repair taught the parser one more format or
-logged the refusal better, and the tests required the refusal, so a green suite
-proved that it worked. The last repair reached one clone's engine only.
+**Why earlier repairs failed.** None removed the comparison. October's work logged
+the refusal better and accepted one quote format, `-----Messaggio originale-----`.
+November's moved composition to the engine and left the check behind. December's
+first one repaired other engine defects, on one clone's engine only. Two test
+files required the refusal, so a green suite proved that it worked.
 
 **Fix.** The comparison is deleted, not extended. The engine's row, named by ID,
 is the source. The kernel test that forbids any mailbox read or quote parsing on
 this path covers formats nobody has listed yet.
+
+**How it was verified.** On 50 fixed threads per clone, `v0.76.1` refused 43 on
+the MrCall clone and 34 on Café 124. `v0.77.0` refuses 0 and 5. The five are all
+`draft_exists`, and each has a draft in Gmail. On both clones one run created,
+replaced and trashed real drafts and left Sent unchanged.
+
+**How to diagnose.** Run `cs draft-reply --check --thread-id ROOT`: it writes
+nothing and names one cause. `engine_too_old` means that the engine lacks the
+capability. [`cs/reply_refusals.py`](../cs/reply_refusals.py) lists every cause; for
+one that the engine returned, read the engine's log of that request before the
+customer's mail. `scripts/person_reply_measure.py` counts causes over a fixed list
+of threads.
 
 **Rule.** Do not add a source check in front of a person's reply. A cause that
 must stop it belongs in the engine, in the closed list of
