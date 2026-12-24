@@ -235,6 +235,7 @@ What is not in the brief or above, for whoever writes the code.
 Re-pin the previous tag and run `cs update`. The copy under the state directory is inert without the new supervisor.
 A return to v0.77.1 is safe only while `CS_PAUSE` holds: `CLAUDE_BIN` of both clones names the stable link, which now
 points to 2.1.357, so the runs of that version fail. The pause stays until a version that runs its own copy is back.
+v0.77.1 also skips the `quota_wait` events that v0.78.0 wrote, as malformed.
 
 ## Left out
 
