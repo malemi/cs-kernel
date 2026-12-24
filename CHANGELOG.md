@@ -63,6 +63,12 @@ reply. Run the installed safety suites and the measurement on both clones, creat
 the three live drafts of the release plan on each, replace one and move all to
 Trash, and confirm that Sent holds no new message.
 
+**Current operational pin** (both maintained clones, 2026-12-24): **`v0.77.0`**.
+Both clones install the public tag at `1dfeca58`; `cs verify-install` matches all
+165 files. FULL passes on both, before publication and on the installed package.
+Over the latest 50 customer threads of each clone, `v0.76.1` refused 43 and 34;
+`v0.77.0` refuses 0 and 5, and each of the 5 mails has a draft in Gmail.
+
 ## v0.76.1 — 2026-11-24 (PATCH, local prepublication candidate)
 
 Provider-verified operational originals remain independent conversation candidates
@@ -126,7 +132,7 @@ reference their current mailbox draft. Fixed-template bulk sending uses SMTP.
 permission scopes, ordinary selection on consecutive ticks, current mailbox
 edits, externally removed drafts, direct Sent confirmation and keyed recovery.
 
-**Current operational pin** (both maintained clones, 2026-11-25): **`v0.76.1`**.
+**Historical operational pin** (2026-11-25): **`v0.76.1` on both clones**.
 
 ## v0.74.1 — 2026-11-22 (PATCH, private unpublished release)
 

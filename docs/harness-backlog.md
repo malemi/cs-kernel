@@ -3,6 +3,29 @@
 Enforcement / tooling gaps: what check is missing and what class of error it
 would prevent. Delete an entry as the enforcement lands.
 
+- [ ] **The next step of `cs draft-reply` names a command that does not exist.**
+  Discovered: 2026-12-24, on both clones with `v0.77.0`. `cs/interactive_draft.py`
+  builds every printed command from `settings.prog_name`, which `cs/config.py`
+  declares display only. A person who copies `Next: … <prog_name> draft-reply
+  … --replace HANDLE` gets "command not found"; `.venv/bin/cs` with the same
+  arguments works. Build `reply_refusals.Request.program` from the command that
+  is running: the path of `sys.argv[0]` for the console script, `sys.executable`
+  with `-m cs` for the module, each relative to the current folder. The test runs
+  a printed command as it is. Other messages in `cs/cli.py` and `cs/drive.py`
+  print the same name and need the same helper.
+
+- [ ] **The ten-minute collector stops for good when its state passes 256 KB.**
+  Discovered: 2026-12-24, on both clones; `problems.json` was last written on
+  2026-12-19 and 2026-11-24. `cs/monitor_evaluate.py` keeps up to 512 failures by
+  count, and `cs/monitor_store.py` refuses a value above 262,144 bytes. Between
+  164 and 293 failures already weigh that much, so each scan ends with
+  "Monitoring state limit", prints only "Problem collection unavailable" and never
+  reaches the inbox. New problems, refused replies included, are in the event log
+  (`cs logs`) and not in `cs-diagnose`. Bound the collection by bytes, or raise the
+  store limit above what 512 entries can weigh, and add a test with 512 failures of
+  real size. Name the exception in the collector log, and report an inbox that is
+  older than one hour.
+
 - [ ] **Nothing stops a tag shipping over a red suite** — Discovered:
   2026-07-27, narrowed 2026-07-30 — gate 1 was red at every tag `v0.3.1` …
   `v0.3.7` and they all shipped anyway. The gate itself is FIXED as of

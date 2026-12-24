@@ -1,3 +1,18 @@
+## 2026-12-24 — Before the publication of v0.77.0
+
+````markdown
+- **Latest release tag: `v0.77.0`; Current HEAD status: untagged.** The tag is frozen and local at `1dfeca58`; it is not published. The release branch `release/v0.77.0` starts at `v0.76.1` and carries nothing of `main`; it claims no integration with `main`. The brief and the delivery plan are on `main`.
+- **A person's reply is not compared with Gmail any more.** `cs draft-reply` sends one request to the engine and needs `person_reply: 1`, so the engine of a clone is upgraded before the clone. It gains `--body-file`, `--cc`, `--replace` and `--check`; scheduled replies must name `--source-id` and keep every check. [Contract](draft-lifecycle.md), [incident](known-issues-and-solutions.md). Open: FULL on both clones, publication, adoption by both clones, and a person's reply proven from each. The incident stays open until then.
+- Both maintained clones pin and install the public `v0.76.1` at `6b5fa007`. Hosted engines are released and restarted independently of the clone version.
+
+## Next
+
+1. Run FULL for `v0.77.0` on both clones with the frozen tag, each against an
+   engine that reports `person_reply: 1`. Then publish the release branch and the
+   tag, upgrade both clones and verify public-tag provenance. The recurring
+   schedules stay paused.
+````
+
 ## 2026-12-24 — Before v0.77.0 release metadata
 
 ````markdown

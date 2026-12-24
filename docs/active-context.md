@@ -14,9 +14,9 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## State now
 
-- **Latest release tag: `v0.77.0`; Current HEAD status: untagged.** The tag is frozen and local at `1dfeca58`; it is not published. The release branch `release/v0.77.0` starts at `v0.76.1` and carries nothing of `main`; it claims no integration with `main`. The brief and the delivery plan are on `main`.
-- **A person's reply is not compared with Gmail any more.** `cs draft-reply` sends one request to the engine and needs `person_reply: 1`, so the engine of a clone is upgraded before the clone. It gains `--body-file`, `--cc`, `--replace` and `--check`; scheduled replies must name `--source-id` and keep every check. [Contract](draft-lifecycle.md), [incident](known-issues-and-solutions.md). Open: FULL on both clones, publication, adoption by both clones, and a person's reply proven from each. The incident stays open until then.
-- Both maintained clones pin and install the public `v0.76.1` at `6b5fa007`. Hosted engines are released and restarted independently of the clone version.
+- **Latest release tag: `v0.77.0` (published); Current HEAD status: untagged.** The public tag is immutable at `1dfeca58`. The release branch `release/v0.77.0` starts at `v0.76.1` and carries nothing of `main`; it claims no integration with `main`. The brief and the delivery plan are on `main`.
+- **A person's reply is not compared with Gmail any more.** `cs draft-reply` sends one request to the engine and needs `person_reply: 1`, so the engine of a clone is upgraded before the clone and rolled back after it. It has `--body-file`, `--cc`, `--replace` and `--check`; scheduled replies must name `--source-id` and keep every check. [Contract](draft-lifecycle.md), [incident](known-issues-and-solutions.md). A person's reply is proven from both clones. The incident stays open until the final review of the delivery plan.
+- Both maintained clones pin and install the public `v0.77.0` at `1dfeca58`. Hosted engines are released and restarted independently of the clone version; the two engines the clones compose with report `person_reply: 1`.
 - The private release supports scheduled assignment reads by position. [Design and verification](execution-plans/2026-11-22-scheduled-selected-reads.md).
 - Both recurring clone schedules are paused. The operators use pinned Claude Code 2.1.296 and an 8 USD cap. Signup onboarding uses no model.
 - Earlier paid evaluation cohorts remain stopped. The previously recorded aggregate ceiling and uncertain charges remain binding for their owner. The production scheduled-read repair uses offline checks.
@@ -84,9 +84,7 @@ protected executor acceptance.
 
 ## Next
 
-1. Run FULL for `v0.77.0` on both clones with the frozen tag, each against an
-   engine that reports `person_reply: 1`. Then publish the release branch and the
-   tag, upgrade both clones and verify public-tag provenance. The recurring
-   schedules stay paused.
+1. Print next steps that a person can run as they are; see the first item of the
+   [harness backlog](harness-backlog.md).
 2. Integrate the release in `main` as separate reviewed work.
 3. The earlier protected acceptance remains open under its existing owner.
