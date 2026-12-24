@@ -84,6 +84,7 @@ HEAD_TAGGED_RE = re.compile(
 # Frozen but unpublished candidates are not required public Git refs.
 # Preserve their objects whenever these exact local refs are available.
 LOCAL_CANDIDATE_TARGETS = {
+    "v0.77.0": "1dfeca586352e60449a9eb658aebbd5aa82e68a5",
     "v0.76.0": "06568d5e0fdd848876e64603e59f98e9dc686d12",
     "v0.75.1": "78faeab178ffb3d1d491e3d076509fedb582af55",
     "v0.75.0": "6022ec6fd96a07d5db99068553ae0a5dd05ea893",
