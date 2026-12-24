@@ -16,10 +16,10 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 - **Latest release tag: `v0.78.1`; Current HEAD status: untagged.** The tag is public and immutable at `03785fdc`, a commit of `main`. `main` holds nine embedded Desktop modules, which no `cs` command imports; the [main integration plan](execution-plans/2026-11-25-mailbox-main-integration.md) owns their verification.
 - **From `v0.78.0` the scheduled run does not depend on what the operator's Claude Code account holds or updates.** Each clone runs its own copy of the reviewed build with the settings the kernel writes. No clone schedules such a run again before `cs cron install --copy-only` and the trial of the [delivery plan](execution-plans/2026-12-24-cron-survives-claude-updates.md). [Contract](operator-runtime.md#the-scheduled-run-build-settings-and-engine-methods).
-- **A person's reply is not compared with Gmail any more.** `cs draft-reply` sends one request to the engine and needs `person_reply: 1`, so the engine of a clone is upgraded before the clone and rolled back after it. It has `--body-file`, `--cc`, `--replace` and `--check`; scheduled replies must name `--source-id` and keep every check. From `v0.77.1` each next step it prints runs as printed. [Contract](draft-lifecycle.md), [incident](known-issues-and-solutions.md), [delivery plan](execution-plans/2026-12-23-person-reply-never-refused.md). A person's reply is proven from both clones. The incident stays open until the final review of the delivery plan.
+- **A person's reply is not compared with Gmail any more.** `cs draft-reply` sends one request to the engine and needs `person_reply: 1`, so the engine of a clone is upgraded before the clone and rolled back after it. It has `--body-file`, `--cc`, `--replace` and `--check`; scheduled replies must name `--source-id` and keep every check. From `v0.77.1` each next step it prints runs as printed, and from `v0.78.1` the thread ID goes to the engine as typed. [Contract](draft-lifecycle.md), [incident](known-issues-and-solutions.md), [delivery plan](execution-plans/2026-12-23-person-reply-never-refused.md). A person's reply is proven from both clones. The incident stays open until the final review of the delivery plan.
 - **The ten-minute collector starts again by itself since `v0.77.1`.** Three limits had stopped it for good. [Contract](operator-observability.md), [incident](known-issues-and-solutions.md). Both clones write their inbox again since 2026-12-24 18:20 UTC, their own refused replies among the shown problems. The engine's problems follow over about 125 runs, which is 21 hours; until then the inbox reports `collector-lag`.
 - **A scheduled run goes on when a part of the review cannot be read.** It still stops without the list of drafts. Without the clone's own records it answers nobody and ends as failed until it can read them. [What the run does for each part](operator-runtime.md#when-a-part-cannot-be-read).
-- Both maintained clones pin and install the public `v0.77.1` at `feafef4a`. Hosted engines are released and restarted independently of the clone version; the two engines the clones compose with report `person_reply: 1`.
+- Support pins and installs the public `v0.78.1` at `03785fdc`, Café 124 the public `v0.78.0` at `b844ddf7`. Hosted engines are released and restarted independently of the clone version; the two engines the clones compose with report `person_reply: 1`.
 
 The mailbox delivery is complete with explicit qualifications. Gmail acceptance
 covers saved-body public-MCP send, recoverable unflagged Trash and external send
@@ -106,5 +106,8 @@ Historical deployment observations and verification sequences remain archived.
 Preserve recurring pauses, exact cron, spending controls and uncertain receipts.
 Continue unrelated kernel work only under its existing owner and acceptance.
 
-1. Repair the log cleanup, the first item of the [harness backlog](harness-backlog.md).
-   It causes nine in ten of the open problems on both clones.
+1. Repair the log cleanup, which refuses every old operator run
+   ([harness backlog](harness-backlog.md)). It causes nine in ten of the open problems
+   on both clones.
+2. Finish the reply that a person asks for: the proof between our own addresses, then
+   the final review of its [delivery plan](execution-plans/2026-12-23-person-reply-never-refused.md).

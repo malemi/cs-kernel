@@ -5,8 +5,9 @@ the next person would re-diagnose it from scratch.
 
 ## 2026-12-24 — The problem inbox stopped, and its log blamed the configuration
 
-**Repaired in kernel `v0.77.1`, which both maintained clones run.** The first run of
-the collector after the installation started again from the state on disk.
+**Repaired in kernel `v0.77.1`.** Both maintained clones run a later release, which
+contains it. The first run of the collector after the installation started again from
+the state on disk.
 
 **Symptom.** `cs-diagnose` shows nothing new for days, although commands fail.
 `problems.json` is old: 2026-12-19 on the MrCall clone, 2026-11-24 on Café 124.
@@ -53,10 +54,10 @@ stops the job for good. Test each one with a store that is already full.
 
 ## 2026-12-23 — A person's reply was refused because two copies of the mail differed
 
-**Repaired in kernel `v0.77.0`, which both maintained clones run.** The engine
-must report `person_reply: 1` (`hosted-engine-0.1.57.dev84` or later). The final
-review of the [delivery plan](execution-plans/2026-12-23-person-reply-never-refused.md)
-is pending.
+**Repaired in kernel `v0.77.0`.** Both maintained clones run a later release, which
+contains it. The engine must report `person_reply: 1` (`hosted-engine-0.1.57.dev84` or
+later). The final review of the
+[delivery plan](execution-plans/2026-12-23-person-reply-never-refused.md) is pending.
 
 **Symptom.** `cs draft-reply` exits 3 with "Gmail and engine source do not
 identify the same latest inbound", "latest inbound source body is incomplete" or
@@ -79,11 +80,13 @@ files required the refusal, so a green suite proved that it worked.
 
 **Fix.** The comparison is deleted, not extended. The engine's row, named by ID,
 is the source. The kernel test that forbids any mailbox read or quote parsing on
-this path covers formats nobody has listed yet.
+this path covers formats nobody has listed yet. From `v0.78.1` the thread ID goes to
+the engine as typed; before, the kernel rewrote three rare forms of it, and the engine
+then found no mail.
 
 **How it was verified.** On 50 fixed threads per clone, `v0.76.1` refused 43 on
-the MrCall clone and 34 on Café 124. `v0.77.0` refuses 0 and 5. The five are all
-`draft_exists`, and each has a draft in Gmail. On both clones one run created,
+the MrCall clone and 34 on Café 124. `v0.77.0` and `v0.77.1` refuse 0 and 5. The five
+are all `draft_exists`, and each has a draft in Gmail. On both clones one run created,
 replaced and trashed real drafts and left Sent unchanged.
 
 **How to diagnose.** Run `cs draft-reply --check --thread-id ROOT`: it writes

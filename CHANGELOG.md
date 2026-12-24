@@ -312,8 +312,8 @@ On a fixed list of 50 threads per clone, `v0.76.1` refused 43 and 34; `v0.77.0`
 refuses 0 and 5, and each of the 5 mails has a draft in Gmail. On the MrCall clone
 37 of the 50 are automatic notifications. On 122 other threads there, after the
 automatic senders recognised by address were left out, `v0.76.1` refused 57 and
-`v0.77.0` refuses 1, wrongly: its thread ID is stored in two forms (see the
-harness backlog).
+`v0.77.0` refuses 1, wrongly: its thread ID is stored in two forms, which the engine
+reads as one from `hosted-engine-0.1.57.dev88` on.
 
 ## v0.76.1 — 2026-11-24 (PATCH, local prepublication candidate)
 

@@ -410,15 +410,50 @@ REVISE: the scheduled material check refused `problem_collection`, which would h
 repaired commit, which also holds the older gap of the same check, went back to that reviewer. The second review, on
 `49c77a8`, returned REVISE with one blocking finding: a run that could not read the clone's own records held every
 conversation and ended as completed, so nobody would have known. The third review approved `feafef4`, which repairs it
-and is the public tag. Both clones install it since 2026-12-24; the results are in the `v0.77.1` section of
-`CHANGELOG.md`.
+and is the public tag. The results on both clones are in the `v0.77.1` section of `CHANGELOG.md`.
 
 The approved commit also renews two records that bind template texts to a review, because no gate had reached the
 steps 63 and 64 that compare them: `tests/fixtures/mailbox-guidance.json` for four templates of this release, and
 `tests/fixtures/reviewed-stripe-recovery-guidance.json` for the sentence of `cs-stripe` that `main` corrected on
 2026-11-30 (`66bd3f7`). The reviewer read these texts too.
 
+### R2. The thread ID goes to the engine as typed (kernel worker, `v0.78.1`)
+
+The kernel normalised a typed thread ID before the request. It undid an HTML escape, removed a line break and decoded a
+MIME word. The engine finds a mail under the ID it stored, and reads only `<ID>` and its escaped form as one. For an
+escaped ID inside brackets, two IDs separated by a line break and a MIME-encoded ID, a person was told that the thread
+holds no mail to answer.
+
+Files: `cs/interactive_draft.py`, `cs/reply_refusals.py`, `docs/draft-lifecycle.md`, `tests/test_person_reply.py`.
+
+- The request and the printed next commands carry the ID as typed. The request key and the diagnostic records keep the
+  normalised form, so a draft under one form still clears the refusal under another. Scheduled replies are unchanged.
+- `cs unanswered` still prints the normalised form, because that field is also the identity of the conversation in the
+  scheduled run and in the keys against double sending. The refusal for a thread without an answerable mail therefore
+  names `cs thread ADDRESS`, which prints the stored IDs. The rest is an entry of the
+  [backlog](../harness-backlog.md).
+
+Verification: seven stored forms, each with and without `--source-id`, in `tests/test_person_reply.py`; 12 of the 14
+fail on the old line, and all pass against the engine's own code. Commit `89e430e`, reviewed and approved with
+`v0.78.1`.
+
 ## 5. Release, deployment, verification, rollback
+
+### Delivered state, 2026-12-24
+
+D1 to D8 below are the approved instructions. This table says what was done, with the commits, and what is open. The
+incident record of the meta-repository, `docs/known-issues/2026-12-23-person-reply-refused-by-source-comparison.md`,
+says what each engine release repairs and holds the evidence of both clones.
+
+| Step | State | Commits, releases and differences |
+|---|---|---|
+| D1 | Done | `dev84` at `4ae15711`. The checks on production found more causes, so six releases followed: `dev85` `7332e90f`, `dev86` `5e8607d2`, `dev87` `efc21fef`, `dev88` `2bbe9d2a`, `dev89` `d3654d68`, `dev90` `8be2bb3a`. Each has the tag `hosted-engine-0.1.57.devNN` |
+| D2, D3 | Done | Support and Café 124 passed the checks and the live drafts on `dev86`, and one generated draft each on `dev87`. Certified mail is proven by synthetic tests only, as D3 states |
+| D4 | Done | `v0.77.0`: public tag `1dfeca58`, gate at the tag, FULL on both clones before publication and on the installed package. Support `b2266c9`, Café 124 `99ac655`. The branch `release/v0.77.0` ends at `efa9800`, with three later corrections of documents |
+| D5 | Done | Acceptance 5 and 6 pass on both clones. The measurement also covers 131 further threads on Support and 158 on Café 124 |
+| D6 | Done, one reading open | `C06x…`, `ZwpL…` and `x59G…` moved to `dev87`, `YZNI…` and `HxiZ…` to `dev88`; the engine table of `mrcall-desktop/docs/active-context.md` names the release of all seven. `model_cleanup.py apply` was not used: the one role that cannot run, narration on three engines, is not repaired by it. **Open:** the first day's spending of `YZNI…` and `ZwpL…`, complete on 2026-12-25 |
+| D7 | Done | Merge `62913fd8`, approved. `901be594` and `67192355` bring the later corrections of the release branch. `main` was published with `v0.77.1` at `feafef4a`; the complete gate on that commit covers the merge |
+| D8 | Open | `v0.77.1` (R1): public tag `feafef4a`, Support `d6475b9`, Café 124 `67f8c49`. `v0.78.0`, `b844ddf7`, contains it: Support `98328a2`, Café 124 `69bd03c`. `v0.78.1` (R2): public tag `03785fdc`, Support `7d72b05`; Café 124 follows once its engine runs `dev90`. **Open:** the proof between our own addresses, on `v0.78.1` and `dev90`, and the separate final review |
 
 No restart between 23:30 and 00:15 UTC. `CS_PAUSE` is present in both clones; leave it as found. The base checkout
 `/home/mrcalld/mrcall-desktop` is already at `64ea534d` (fast-forwarded on 2026-12-23 at 22:32 UTC). After every push

@@ -119,18 +119,16 @@ would prevent. Delete an entry as the enforcement lands.
   the same helper there, and add a test that refuses a literal `cs <verb>` in a
   printed message.
 
-- [ ] **A conversation whose ID a mail program HTML-escaped is held in two halves.**
-  Discovered: 2026-12-24; 1 of the latest 300 threads of the MrCall mailbox, none of
-  300 on Café 124. Owner: the engine, `Storage.get_thread_emails`. Rows are stored under `&lt;ID&gt;` and
-  under `<ID>`. The kernel asks for the second form (`cs/thread_key.py`), so
-  `cs draft-reply` sees that half only: with `--source-id` of a mail in the other
-  half it answers `source_unknown`, and without it, it answers an older mail.
-  Read both forms as one thread in the engine, and test a person's reply to a mail
-  of each half.
-  One more thread in each mailbox is held apart for another reason: its mail has a
-  MIME-encoded `References` header and the engine stores the first encoded word as
-  the ID. A reply to that mail is accepted, but without a warning about an answer
-  that is stored in the other half.
+- [ ] **`cs unanswered` prints a thread ID that the engine does not know, for three rare
+  stored forms.** Discovered: 2026-12-24. Two conversations of the MrCall clone and one
+  automatic mail of Café 124 are stored under such an ID: an escaped ID inside brackets,
+  and two IDs separated by a line break. The third form is a MIME-encoded ID, where the
+  printed one names the other part of the conversation. `cs draft-reply` with the printed
+  ID then ends with 3 and names `cs thread ADDRESS`, which prints the stored one. The
+  field `thread_key` is also the identity of the conversation in the scheduled run and in
+  the keys against double sending, so it must not change. Carry the stored ID in a field
+  of its own, declare it in `cs/operator_inventory_material.py`, and print that one where
+  a person copies it.
 
 - [ ] **Nothing stops a tag shipping over a red suite** — Discovered:
   2026-07-27, narrowed 2026-07-30 — gate 1 was red at every tag `v0.3.1` …
@@ -270,3 +268,4 @@ work and gets its own `OPEN` entry above; `keep whole` carries its reason.
 | docs/execution-plans/2026-10-25-canonical-release-alignment.md | 914 | keep whole — existing release recovery plan and immutable failed-case decisions; read current acceptance and bounded continuation by section | 2026-10-25 |
 | docs/briefs/2026-10-25-canonical-release-alignment.md | 494 | keep whole — the existing reviewed release brief and bounded continuations; read by acceptance section | 2026-10-26 |
 | docs/execution-plans/2026-10-29-executor-first-cause-diagnostics.md | 483 | keep whole — one retained diagnostic and bounded-history workstream; read by milestone | 2026-11-01 |
+| docs/execution-plans/2026-12-23-person-reply-never-refused.md | 573 | keep whole — one approved delivery plan with the state of each step; read by milestone | 2026-12-24 |

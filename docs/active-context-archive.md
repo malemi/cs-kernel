@@ -1,3 +1,14 @@
+## 2026-12-24 — Before v0.78.0 on both clones
+
+````markdown
+- Both maintained clones pin and install the public `v0.77.1` at `feafef4a`. Hosted engines are released and restarted independently of the clone version; the two engines the clones compose with report `person_reply: 1`.
+
+## Next
+
+1. Repair the log cleanup, the first item of the [harness backlog](harness-backlog.md).
+   It causes nine in ten of the open problems on both clones.
+````
+
 ## 2026-12-24 — Before v0.77.1 release metadata
 
 ````markdown
