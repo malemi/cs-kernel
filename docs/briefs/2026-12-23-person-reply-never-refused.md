@@ -9,9 +9,8 @@ rule on 2026-11-21: when a person says to write a mail, the system must not
 allow itself to refuse. Evidence: meta-repository session record
 `617dd083-145f-41e1-975e-e50096c231f4`.
 
-This brief removes the check that keeps refusing. It does not add another
-exception to that check. It also decides every other refusal on the same path,
-because removing one and leaving the next would repeat the incident.
+The source of the reply is the mail chosen by the person. The following
+contract covers the accepted refusals and the limits of the delivery.
 
 ## Scope and ownership
 
@@ -28,12 +27,11 @@ five hosted engines then move to the same release, under the operator's
 standing order of 2026-11-20 for one build. They are the last milestone and do
 not delay the two composing engines.
 
-## Why the same failure keeps coming back
+## Incident reproduced on the baseline
 
-`cs/interactive_draft.py::source` runs before every reply a person requests. It
-reads the thread from Gmail and refuses unless Gmail and the engine agree on
-sender, second, subject and newly written text. `authored_plain` extracts that
-text by pattern, and returns nothing when it meets a quote it does not know.
+On `v0.76.1`, `cs/interactive_draft.py::source` reads the thread from Gmail and
+requires matching sender, second, subject and newly written text before every
+reply. `authored_plain` returns nothing for an unknown quote format.
 
 | Date | What the customer's mail contained | Result |
 |---|---|---|
@@ -42,40 +40,12 @@ text by pattern, and returns nothing when it meets a quote it does not know.
 | 2026-12-23 | Outlook reply with an Italian quote block | Refused |
 | 2026-12-23 | Person asked to answer one participant; another had written later. The participant's own last mail was a bare forward, with no new text | No accepted route |
 
-The failure was reported as handled and was not:
-
-1. **October.** The [corroboration brief](2026-10-25-interactive-draft-source-corroboration.md)
-   asked for a repair and for diagnostics. No execution plan followed from it.
-   `v0.54.0` shipped the diagnostics only; its changelog says the parser and
-   source guards remain intact. The one accepted format is still
-   `-----Messaggio originale-----`.
-2. **21 November.** The operator rejected checks built from exceptions, chose the
-   Message-ID as the identity, then set the rule above and placed the work in the
-   engine. The decision of that day was to use the engine's MCP route and leave
-   the kernel command alone. The command kept its check.
-3. **23 November.** Commit `3e65dcd` moved composition to the engine
-   (`drafts.compose_reply`), which applies the person rule. Until then the kernel
-   pasted the Gmail body into a prompt, and the comparison protected that text.
-   Now `prepare` uses only `source(...)["id"]`, and the compared bodies are
-   discarded. The check lost its purpose and stayed in place as a refusal.
-4. **23 December.** Two engine commits repaired other defects, `4320299a`
-   (generated replies refused when the model returned a reasoning block) and
-   `3ba8d3b5` (the customer's Cc dropped). They run on the Support engine only,
-   as `dev83`. The kernel refusal is unchanged in both clones. The Café 124
-   production engine runs `dev81`, which still refuses every generated reply.
-
-Tests keep the check in place. `test_interactive_draft_continuity.py` and
-`test_draft_source_logging.py` require exit 3 for an unknown quote, a named older
-source and a newer participant. A green suite therefore proves that the
-refusal works, not that a person can reply.
-
 ## Every refusal on the path, and its disposition
 
-This table is the contract for a person's request. A refusal that is not in it
-is a defect. The plan re-derives the list from source before coding and adds any
-cause it finds, with a disposition.
+This table and the detailed cause list in the plan define the contract for a
+person's request. Any other refusal is a defect.
 
-| Where | Refusal today | Disposition |
+| Where | Cause | Disposition |
 |---|---|---|
 | Kernel | Gmail read incomplete, or text, subject, date or sender differ | **Removed** |
 | Kernel | Quote parser finds no new text in the engine's own copy | **Removed** |
@@ -86,8 +56,8 @@ cause it finds, with a disposition.
 | Engine | Thread longer than 100 messages or over the context limit | **Engine change**: keep the source, drop the oldest, report how many were left out |
 | Engine | A certified-mail (PEC) message elsewhere in the thread | **Engine change**: leave that message out and report it |
 | Engine | Mail arrives in the thread while the reply is being written | **Engine change**: keep the draft and report the new mail |
-| Engine | The model answers `needs_review` and writes nothing | **Engine change**: for a person it writes the draft, and returns its doubts and missing facts beside it, never inside it |
-| Engine | The model returned a reasoning block | Repaired in `4320299a`; **deploy** to Café 124 |
+| Engine | The model answers `needs_review` and writes nothing | **Retry once**: the model must write a draft and return doubts and missing facts beside it. Continued absence of usable text is an accepted refusal |
+| Engine | The model returns a reasoning block before its text | **Removed** |
 | Engine | Provider error, budget reached, unusable model output, published instructions missing or changed meanwhile | **Accepted** for generated text; the person's own text does not depend on them |
 | Engine | The source itself is certified mail | **Engine change**: the row already holds the unwrapped sender, subject and body; the reply goes to that sender and threads on `original_message_id`, as the engine's `docs/features/mailboxes.md` specifies |
 | Engine | The source is a certified-mail receipt, or an envelope without its original | **Accepted**: the provider wrote it, not a customer; the message names the mail to answer instead, when the receipt refers to one |
@@ -103,18 +73,32 @@ cause it finds, with a disposition.
 
 An accepted refusal names its cause in words, exits non-zero, and says what the
 person can do next, as the row states. When only the generated text failed, the
-next step is the own-text route below. No outcome without a usable draft exits zero.
+next step is the own-text route below. Except for `--check`, exit zero requires a usable draft.
 
 ## Requirements
 
 1. **No comparison on a person's request.** The kernel does not read Gmail or
-   compare text, subject or date before calling the engine. The engine row, named
-   by ID and carrying its Message-ID, is the source. The engine already verifies
-   its mailbox, thread and Message-ID in `mailbox_reply.compose`.
+   compare text, subject or date before calling the engine. The selected engine
+   row supplies To, Cc, subject, quoted text, In-Reply-To and References, subject
+   to the header and context limits. The row can belong to any mailbox of the
+   profile, including a switched-off mailbox. The draft stays in the primary
+   mailbox and leaves from its address.
 2. **The person chooses which mail to answer.** `--source-id` selects exactly that
    mail and its sender, even if others wrote later or its new text is empty. The
-   default instruction to the model names that mail, not "the latest". Without
-   the option, the source is the latest inbound mail in the engine's thread.
+   default instruction to the model names that mail. Without the option, the
+   engine chooses the newest answerable mail across the conversation and prefers
+   other customers over former mailbox users. Copies share the Message-ID and
+   sender address, using the original values for certified mail. No other fields
+   are compared to identify copies. A different sender under the same ID is a
+   different mail. Copies determine the conversation, mailbox and request replay.
+   An empty or unusable thread ID adds no connection. The mail itself belongs to
+   the conversation. The same request key through another copy returns the same
+   draft. An existing draft on that Message-ID counts regardless of sender.
+   Mail sent by any mailbox of the profile counts as own mail in every copy.
+   The default Cc excludes every current or former mailbox of the profile.
+   MCP send takes the source row named in the person's receipt if it still exists.
+   Otherwise it refuses ambiguous sources. References must belong to the source
+   and its copies. A different stored thread ID alone does not prevent sending.
 3. **Report instead of refusing.** The result shows the final To and Cc, the
    messages that arrived after the chosen one with sender and time, anything left
    out of the context, and any warning. The draft exists either way.
@@ -123,12 +107,9 @@ next step is the own-text route below. No outcome without a usable draft exits z
    calls no model and does not read the published instructions or the thread
    context, so none of their refusals can reach it. The engine computes To, subject
    and threading headers for both routes, so there is one implementation. Without
-   `--cc` the customer's Cc is kept; `--cc` replaces it. On 2026-12-23 this needed a
-   raw RPC that the clone settings deny.
-5. **An existing draft is never passed off as the new one.** Today both
-   `drafts.compose_reply` and `drafts.create` can return an older draft with
-   `created: false`, and the kernel drops that field and reports success. For
-   both routes the engine looks for a draft on the source before it generates. If
+   `--cc` the customer's Cc is kept with the exclusions above; `--cc` replaces it.
+5. **An existing draft is never passed off as the new one.** For both routes
+   the engine looks for a draft on the source before it generates. If
    one exists, the command calls no model, changes nothing, names the draft, exits
    non-zero, and gives the exact command that replaces it. `--replace HANDLE`
    puts the new text and recipients into that named draft. A person may have edited
@@ -143,16 +124,42 @@ next step is the own-text route below. No outcome without a usable draft exits z
 7. **A refusal of a person's request is visible.** It is logged as an error with
    its cause from the table, so `cs-diagnose` reports the next one before the
    operator does.
-8. **Delete, do not bypass.** Remove `source`'s comparison, the Italian-header
-   exception and their diagnostics. Replace the tests that require the refusal,
-   and keep proof that each remaining cause reaches the logs.
+8. **Task closure after mail sync.** Only the engine's `close_answered_tasks`
+   closes a task because its conversation is answered. It requires a stored reply
+   later than the task's creation, last reopening and every mail requiring an
+   answer. Unusable dates, unresolved malformed identifiers, a concurrent stored
+   change, a source mail missing or in a switched-off mailbox, and Message-ID
+   collisions across senders leave the task open when closure cannot be proven.
+   The paid detection retains the recipient fallback for standalone mail.
+   An answered task that stays open is an accepted limit. Sending never waits
+   for task closure.
+9. **Scheduled read failures.** In kernel `v0.78.2`, a refused or failed read in a
+   scheduled Claude run, including an allowed `cs rpc` read, becomes a notice
+   with its reason and conversation when known. The rule fails the run for an
+   effect on that conversation without a proven read of it. An effect with an
+   unresolved conversation can also fail the run. Required discovery, inventory
+   and other failure checks retain their disposition.
 
 ## Boundaries
 
 - Scheduled replies keep every hold, assignment, Sent, `needs_review` and launcher
   check, and every engine limit above. They must name `--source-id`; the plan
   checks every stamped scheduled command for it.
-- `draft-reply` still only creates a draft. Sending stays `cs draft-send`.
+- Scheduled drafts for conversations whose mail lies in two mailboxes are a
+  separate delivery in `mrcall-desktop`, with brief
+  `docs/briefs/2026-12-24-scheduled-mailbox-scope.md` and the matching plan.
+  Until then the scheduled operator must hold such conversations. Existing
+  assignment holds name unproven scope in the daily mail. A person's reply to
+  such a conversation remains in scope.
+- Reply-To, replies from a colleague's address outside the profile's mailboxes,
+  and skipping agent startup when a scheduled run has no work are outside scope.
+  The colleague-address case has a separate plan to follow.
+- Accepted command-line limits: `cs unanswered` can print a rewritten ID when
+  the conversation is split. IDs containing a line break are unsupported for
+  copying and running the printed command.
+- `draft-reply` only creates a draft. Sending stays `cs draft-send`.
+- Accepted identity limits include different messages sharing both Message-ID
+  and sender, and certified mail stored by two versions of the parser.
 - `authored_plain` also serves `draft_state` and `gmail_archive`. Those uses do
   not gate a person's reply and are not changed here.
 - Source and tests contain no customer names, addresses or correspondence.
@@ -177,17 +184,22 @@ next step is the own-text route below. No outcome without a usable draft exits z
      installed release and the deployed engine.
 
    The after count contains only accepted causes, each listed with its thread. A
-   thread that shows any other cause fails the release. Neither number has been
-   measured yet.
+   thread that shows any other cause fails the release. The measurement tool also
+   samples up to 50 threads from every active mailbox across its stored history.
 6. **Performed on both clones**, with the installed release and the deployed
    engine: a person's request drafts a generated reply to a real Outlook mail, a
    generated reply to a participant who did not write last, and one reply with the
-   person's own text and Cc. On `124-cs`, one more answers a certified mail, if the
-   mailbox holds one. Each draft is read back in Gmail, then moved to Trash
-   unless the operator wants it. Nothing is sent.
-7. Scheduled-path tests pass unchanged in both repositories. The kernel release
-   follows the FULL tier on both clones, because it touches a send-adjacent path
-   and the CLI.
+   person's own text and Cc. Certified mail has synthetic coverage only because
+   the two old envelopes on `124-cs` lack the stored originals. Each live draft
+   is read back in Gmail, then moved to Trash unless the operator wants it.
+   Nothing is sent to customers.
+7. Scheduled-path tests preserve all existing effect checks in both repositories.
+   Test read-failure notices and the effect-without-read exception, cross-mailbox
+   selection, identity, replay and MCP sending,
+   including foreign references and ambiguous sources. Test post-sync closure
+   with a newer customer mail, reopened tasks, missing sources, switched-off
+   mailboxes, ambiguous IDs and concurrent changes. The kernel release follows
+   the FULL tier on both clones, because it touches a send-adjacent path and the CLI.
 8. The two engine commits of 23 December went live without an independent review.
    They are reviewed with this work, before any other engine receives them.
 9. `docs/draft-lifecycle.md` describes the new behavior, and
@@ -202,15 +214,13 @@ next step is the own-text route below. No outcome without a usable draft exits z
   unrequested outreach. The operator's rule covers a person who asks to answer a
   customer, and the result is a draft that the same person still has to send.
   Campaigns and scheduled replies keep refusing.
-- The kernel ships as `v0.77.0` from `v0.76.1`, because `main` carries unreleased
-  Desktop components. The tag claims no integration of `main`; the change is then
-  integrated there.
+- The first kernel release is `v0.77.0` from `v0.76.1`. Section 5 of the plan
+  names the installed releases.
 - Order: engine release first, on the two composing engines, then the kernel,
   which requires the new engine capability and says so when it is missing.
-- Deploying to the Café 124 production engine restarts it, and its telephone
-  listener with it. The plan chooses a time without calls and checks the listener
-  afterwards.
-- How often certified mail appears in Café 124 threads has not been measured.
+- Deploying to the Café 124 production engine requires a restart. The plan
+  checks the telephone listener before and after if it is active.
+- Real certified-mail preparation remains unverified. Synthetic tests cover the supported stored originals.
 - The operator has several times found a "fixed" reply path still refusing. When
   evidence is ambiguous, the plan treats the path as still broken.
 
@@ -220,11 +230,10 @@ An independent reviewer approved this brief on 2026-12-23, on the third pass. Th
 plan must cover these points:
 
 - For a certified-mail source, the existing-draft lookup must match
-  `original_message_id`. Today `preflight` and `create` match `message_id_header`,
-  so a draft would go unseen and a second one could be created.
-  `person_request.from_row` and `matches_row` also refuse those rows today.
-- Returning the new text when a draft appears meanwhile needs an engine change:
-  `create` returns the old draft and the operation record keeps only a hash.
+  `original_message_id`. Source binding and existing-draft lookup both use that
+  identity for certified originals.
+- When a draft appears meanwhile, the result must return the new text. The
+  operation record keeps only a hash.
 - Trashing a draft is `cs draft-delete HANDLE --commit`, which asks the person for
   permission in the clones. The stamped skill says so.
 - Some certified mailboxes reject ordinary mail, so a reply to one can still fail

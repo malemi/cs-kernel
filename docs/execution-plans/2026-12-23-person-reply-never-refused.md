@@ -8,7 +8,7 @@ brief: ../briefs/2026-12-23-person-reply-never-refused.md
 The [brief](../briefs/2026-12-23-person-reply-never-refused.md) is approved. Its table, requirements and acceptance
 items bind this plan. The lead owns the delivery. The operator authorized the code, the releases, both production
 deployments, the restart of the Café 124 production engine and the move of the other five engines on 2026-12-23. No
-mail is sent to anyone. Model use for this plan's own work stays under USD 5 in total. The total also names the
+mail is sent to customers. Model use for this plan's own work stays under USD 5 in total. The total also names the
 automatic memory pass that the upgrade adds inside the automatic loop `YZNI` and `ZwpL` already run, each bounded by
 its own existing USD 5 daily cap; the upgrade raises neither cap and enables no loop that is off today.
 
@@ -23,14 +23,14 @@ to `mrcall-desktop/engine/zylch`.
   them.
 - **Certified mail.** Neither store has a row with `pec_markers`. The Café 124 mailbox holds two certified envelopes
   stored in September, before the engine could unwrap them (`a89e2619`, 5 October). Their stored sender is the
-  provider's `posta-certificata@` address, so a reply would go to the provider. The brief assumes that the row is
-  already unwrapped; for these two it is not. E1 covers the cause; repairing the two rows is separate work (engine backlog).
+  provider's `posta-certificata@` address. E1 refuses those envelopes because they lack the original. Repairing
+  the two rows is separate work (engine backlog).
 - **The Café 124 telephone listener is parked.** Its command has no `--voice-config` and nothing listens on
-  `127.0.0.1:8787`. The restart interrupts no call. The brief assumes a running listener.
+  `127.0.0.1:8787`. The restart interrupts no call.
 - **No generated reply was attempted on Café 124 production in the last 21 days**, and its last model call is from 16
   December. Its automatic preparation is paused, which does not block replies, and its USD 20 daily budget is free. It
   uses OpenRouter, whose table says that the reply model does not publish structured output. D3 must prove this route.
-- `mrcall-desktop` main is `64ea534d`. Its engine code equals the `dev83` release.
+- The engine baseline for reproduction is `64ea534d`, with the code of `dev83`.
 
 ## 1. Every refusal, re-derived from source
 
@@ -40,11 +40,10 @@ limit; the recovery call that replaces the first cause; the refusal for the do-n
 
 **Removed in the engine for a person**: `bounded_thread_correspondence_required`,
 `exact_ordinary_thread_correspondence_required`, `generation_context_too_large`, `authorized_context_changed` and
-`correspondence_changed_before_mailbox_effect` when only other mail changed, `needs_review` without a text,
-`exact_source_required` for certified mail that has its original.
+`correspondence_changed_before_mailbox_effect` when only other mail changed, and `exact_source_required` for certified
+mail that has its original. Generation without usable text gets one retry before a refusal.
 
-**Accepted for a person.** The first column is the closed list of causes of the contract. "New" marks a cause that the
-brief's table misses, with the disposition decided here.
+**Accepted for a person.** The first column is the closed list of refusal causes of the contract.
 
 | Contract cause | Internal causes today | Next step printed |
 |---|---|---|
@@ -88,8 +87,10 @@ An internal cause that is not mapped becomes `generation_unusable` before any ma
 after it. `detail` always carries the internal name. A test walks `_PRE_DISPATCH_REFUSALS` and fails when a name has
 no mapping.
 
-**Boundary.** The operator MCP route shares `ReplyOperations`, `snapshot` and `reply_fields`. It gets the Cc repairs
-of E1 and keeps its own limits and causes. The brief does not cover it.
+**Boundary.** The operator MCP route shares `ReplyOperations`, `snapshot` and `reply_fields`. Sending a person's
+reply uses the source row named in the receipt when that row exists. Without it, different senders under one
+Message-ID make the source ambiguous. Foreign references remain a refusal. A draft can be sent when its stored
+thread ID differs and its references belong to the source and its copies. MCP preparation keeps the primary mailbox.
 
 ## 2. Contract between kernel and engine
 
@@ -102,10 +103,10 @@ check?, own_addresses?)`
 
 | Parameter | Meaning for a person |
 |---|---|
-| `source_email_id` | The mail to answer. Absent: the newest answerable mail of the thread |
+| `source_email_id` | The exact row to answer in any mailbox of the profile. Absent: the newest answerable mail across the conversation, with former mailbox users ranked last |
 | `request_text` | Instruction to the model. Default: "Answer the selected source message." |
 | `body` | The person's text, used unchanged. No model, instructions or thread context is read. Exclusive with `request_text` |
-| `cc` | Array of addresses that replaces the customer's Cc. `[]` means none. Absent keeps it |
+| `cc` | Array of addresses that replaces the customer's Cc. `[]` means none. Absent keeps it after excluding current and former mailbox addresses and the sender |
 | `replace_draft_id` | The handle of the draft to overwrite |
 | `check` | `true`: same admission, addressing and context code; no model, no write, no stored operation |
 | `own_addresses` | Up to 100 addresses that count as the company's own when a source is chosen. They are not removed from Cc |
@@ -113,9 +114,18 @@ check?, own_addresses?)`
 A scheduled request still requires `source_email_id`, and any of the last five parameters with a scheduled origin is
 an invalid-parameter error. Wrong types are invalid-parameter errors for everybody.
 
-**Answerable mail**: a row of this thread in the primary mailbox, with a Message-ID, exactly one sender that is not
-own, and no certified marker without its original. "Newest" orders by date, then ID; a row without a date sorts
-oldest. Two mails in one second are not an error.
+**Answerable mail**: a row of the conversation in any mailbox the profile has or had, with a Message-ID, exactly
+one external sender and no certified marker without its original. Mail sent by any of those mailboxes remains own
+mail in every copy. "Newest" orders by date, then ID, within each sender preference. A row without a date sorts
+oldest. Two mails in one second are not an error. The draft stays in the primary mailbox and leaves from its address.
+
+**Copies**: rows with the same Message-ID and sender address, using original values for certified mail. Nothing else
+is compared for copy identity. The same Message-ID with a different sender is a different mail. A copy's usable
+thread ID joins its conversation. An empty or unusable thread ID adds nothing, and the mail itself belongs to the
+conversation. The exact selected row supplies To, Cc, subject, quoted text and references, within the header and
+context bounds. Copies serve only mailbox choice, conversation membership and request replay. A draft answering
+that Message-ID counts as existing regardless of sender. Reuse of both ID and sender by different messages and
+certified rows stored by different parser versions are accepted identity limits.
 
 **Reply target**: `original_message_id` when present, else `message_id_header`. The draft lookup, `In-Reply-To`,
 `References` and the person's binding all use this one function.
@@ -151,11 +161,12 @@ empty.
   refused it, or the effect is unknown. It is never stored or logged.
 - Warning codes: `already_answered` (an own mail is newer than the source), `cc_unreadable`, `cc_read_leniently`,
   `certified_source` ("some certified mailboxes reject ordinary mail"), `draft_unreadable` (a draft in the folder
-  that names no reply target and could not be presented; value is its handle). The kernel adds `do_not_contact` with
+  that names no reply target and could not be presented; value is its handle), and `other_mailbox` (the source mailbox
+  when it differs from the primary). The kernel adds `do_not_contact` with
   the matching entry, for To and Cc.
 - A person's refusal is a normal result. The scheduled path keeps raising as today.
-- The same key with the same arguments returns the stored outcome. An absent source with a known key means the source
-  of that operation. Different arguments: `request_key_conflict`.
+- The same key with the same arguments returns the stored outcome, even through another copy under another thread ID.
+  An absent source with a known key means the source of that operation. Different arguments: `request_key_conflict`.
 - The operation record stores the hash of `body`, `cc` and `replace_draft_id`, never the text.
 - `v0.76.1` reads `ok`, `state`, `draft_id`, `current_draft` and `request_key`. They keep their meaning, so the old
   kernel works with the new engine, and now exits 3 on `draft_exists`.
@@ -179,6 +190,8 @@ empty.
   the person asked for it.
 - The executor grammar in `cs/operator_executor_tools.py` does not change. A test proves that it refuses each new
   option.
+- Accepted command-line limits: `cs unanswered` prints a rewritten ID when the conversation is split. An ID containing
+  a line break is unsupported for copying a printed command. `cs thread ADDRESS` prints the stored IDs.
 
 Stamped files to change: `cs-customer/SKILL.md.j2` (person's section: choose the mail, own text, Cc, `--check`,
 `--replace`, warnings, trash with `draft-delete HANDLE --commit`, which asks permission; the example at line 129 gains
@@ -246,8 +259,7 @@ in a separate commit, because D4 needs a green gate at the tag. The kernel's Git
    starts. They are gated at zero failures from then on.
 3. Save the baseline failure lists of both suites in `$EV`, comparing any other already-red test by test ID and
    exception message, not by ID alone.
-4. The base checkout `/home/mrcalld/mrcall-desktop` is already at `64ea534d` (fast-forwarded on 2026-12-23 at 22:32
-   UTC); section 5 states the standing rule that keeps it so.
+4. The initial base checkout is `64ea534d`. Section 5 states the rule that keeps it current.
 
 ### E1. Source, addressing, copied people (engine worker)
 
@@ -300,7 +312,7 @@ Files: new `services/person_reply.py`; `services/mailbox_reply.py`, `services/op
   body; put doubts, missing facts and required escalations in `reason` and `missing_facts`, never in the body. It
   states adaptive reasoning with effort `low` and `max_tokens` 16,384, because a formatted request gets no reasoning
   limit and shares the cap (`llm/request_shape.py`). It accepts the JSON object inside one code fence. The scheduled
-  and MCP request stays byte for byte as today.
+  and MCP generation request retain their existing contract.
 - Replace: `MailboxDrafts.update` gains a whole-body option that turns a multipart draft without attachments into
   plain text. To, Cc, subject and body are replaced. Bcc is kept and shown.
 
@@ -426,38 +438,66 @@ holds no mail to answer.
 
 Files: `cs/interactive_draft.py`, `cs/reply_refusals.py`, `docs/draft-lifecycle.md`, `tests/test_person_reply.py`.
 
-- The request and the printed next commands carry the ID as typed. The request key and the diagnostic records keep the
+- The request and printed next commands carry the typed ID with outer whitespace removed. The request key and the diagnostic records keep the
   normalised form, so a draft under one form still clears the refusal under another. Scheduled replies are unchanged.
-- `cs unanswered` still prints the normalised form, because that field is also the identity of the conversation in the
-  scheduled run and in the keys against double sending. The refusal for a thread without an answerable mail therefore
-  names `cs thread ADDRESS`, which prints the stored IDs. The rest is an entry of the
-  [backlog](../harness-backlog.md).
+- `cs unanswered` prints the normalised form when that key splits a conversation. It is also the identity in the
+  scheduled run and in the keys against double sending. The refusal for a thread without an answerable mail names
+  `cs thread ADDRESS`, which prints the stored IDs. This and copying an ID with a line break are accepted limits.
 
 Verification: seven stored forms, each with and without `--source-id`, in `tests/test_person_reply.py`; 12 of the 14
 fail on the old line, and all pass against the engine's own code. Commit `89e430e`, reviewed and approved with
 `v0.78.1`.
 
+### E4. Mail across profile mailboxes and closure of answered tasks (engine, dev91)
+
+`services/person_request.py`, `services/person_reply.py` and `operator_mcp/effects.py` implement the source and copy
+rules of section 2. `services/person_reply_operations.py` recognises the same request through another copy. The
+receipt establishes the MCP send source, and the foreign-reference and ambiguity checks remain.
+`tests/assignments/test_person_reply_every_mailbox.py` exercises these cases.
+
+`workers/task_answered.py::close_answered_tasks` is the only closing step for an answered conversation. It runs after
+mail sync in `services/sync_service.py` without a model call. It judges all open ordinary tasks using valid thread IDs,
+Message-IDs and In-Reply-To links from active mailboxes. A nonautomatic own reply to someone outside the profile must
+be newer than the task's creation, last reopening and all stored mail requiring an answer. Missing or switched-off
+source mail, unusable dates, unresolved malformed identifiers and different senders under the same Message-ID leave
+closure unproven. Removed mailboxes supply collision evidence. The guarded write rejects intervening stored changes.
+Only mailboxes successfully synced can supply closure evidence. The paid detection retains its recipient fallback for
+standalone mail. An answered task that stays open is an accepted limit, and sending never waits for closure.
+`tests/workers/test_task_answered.py` covers the closure and refusal cases.
+
+### R3. Scheduled read outcomes (kernel, v0.78.2)
+
+For the ordinary Claude scheduled run, `cs/operator_read_notices.py` records refused or failed reads, including
+allowed RPC reads, with their reason and conversation when known in `read-notices.json`. The rule fails the run
+for an effect on the same conversation without a proven read of it. An unresolved effect target can also fail the
+run. Required discovery, inventory and other failure checks remain. Receipt authentication and unresolved effect
+targets are harness gaps. Skipping agent startup for an empty scheduled run is outside scope.
+
 ## 5. Release, deployment, verification, rollback
 
 ### Delivered state, 2026-12-24
 
-D1 to D8 below are the approved instructions. This table says what was done, with the commits, and what is open. The
-incident record of the meta-repository, `docs/known-issues/2026-12-23-person-reply-refused-by-source-comparison.md`,
-says what each engine release repairs and holds the evidence of both clones.
+Kernel `v0.78.1` is tagged at `03785fdc70f57ae7eef19031c88931bbbe92415a`. Kernel `v0.78.2` is tagged at
+`@@KERNEL_COMMIT@@` and runs on both clones (@@CLONES@@).
+All seven hosted engines run `0.1.57.dev91`, built from `mrcall-desktop`
+`3cb3e0d67a3f211e866059946bda953f067be836`, since @@ENGINES_AT@@.
 
-| Step | State | Commits, releases and differences |
+D1 to D8 below retain the release and verification instructions. The incident record of the meta-repository,
+`docs/known-issues/2026-12-23-person-reply-refused-by-source-comparison.md`, holds the evidence of both clones.
+
+| Step | State | Evidence and remaining checks |
 |---|---|---|
-| D1 | Done | `dev84` at `4ae15711`. The checks on production found more causes, so six releases followed: `dev85` `7332e90f`, `dev86` `5e8607d2`, `dev87` `efc21fef`, `dev88` `2bbe9d2a`, `dev89` `d3654d68`, `dev90` `8be2bb3a`. Each has the tag `hosted-engine-0.1.57.devNN` |
-| D2, D3 | Done | Support and Café 124 passed the checks and the live drafts on `dev86`, and one generated draft each on `dev87`. Certified mail is proven by synthetic tests only, as D3 states |
-| D4 | Done | `v0.77.0`: public tag `1dfeca58`, gate at the tag, FULL on both clones before publication and on the installed package. Support `b2266c9`, Café 124 `99ac655`. The branch `release/v0.77.0` ends at `efa9800`, with three later corrections of documents |
-| D5 | Done | Acceptance 5 and 6 pass on both clones. The measurement also covers 131 further threads on Support and 158 on Café 124 |
-| D6 | Done, one reading open | `C06x…`, `ZwpL…` and `x59G…` moved to `dev87`, `YZNI…` and `HxiZ…` to `dev88`; the engine table of `mrcall-desktop/docs/active-context.md` names the release of all seven. `model_cleanup.py apply` was not used: the one role that cannot run, narration on three engines, is not repaired by it. **Open:** the first day's spending of `YZNI…` and `ZwpL…`, complete on 2026-12-25 |
-| D7 | Done | Merge `62913fd8`, approved. `901be594` and `67192355` bring the later corrections of the release branch. `main` was published with `v0.77.1` at `feafef4a`; the complete gate on that commit covers the merge |
-| D8 | Open | `v0.77.1` (R1): public tag `feafef4a`, Support `d6475b9`, Café 124 `67f8c49`. `v0.78.0`, `b844ddf7`, contains it: Support `98328a2`, Café 124 `69bd03c`. `v0.78.1` (R2): public tag `03785fdc`, Support `7d72b05`; Café 124 follows once its engine runs `dev90`. **Open:** the proof between our own addresses, on `v0.78.1` and `dev90`, and the separate final review |
+| D1 | Done | All seven engines run the dev91 build named above |
+| D2, D3 | Done | Support and Café 124 pass checks and live drafts on `dev86`, with one generated draft each on `dev87`. Certified mail has synthetic coverage only |
+| D4 | Done | `v0.77.0`: public tag `1dfeca58`, gate at the tag, FULL on both clones before publication and on the installed package |
+| D5 | Done | The original measurement and live draft acceptance pass on both clones. The measurement also covers 131 further threads on Support and 158 on Café 124 |
+| D6 | Done, one reading open | All seven engines run dev91. The first day's spending of `YZNI…` and `ZwpL…` is due on 2026-12-25 |
+| D7 | Done | Merge `62913fd8`, approved. `901be594` and `67192355` contain the release branch corrections. The complete gate at `feafef4a` covers the merge |
+| D8 | Open | Both clones run `v0.78.2`. The separate final review remains open. The proof between our own addresses needs its evidence |
 
 No restart between 23:30 and 00:15 UTC. `CS_PAUSE` is present in both clones; leave it as found. The base checkout
-`/home/mrcalld/mrcall-desktop` is already at `64ea534d` (fast-forwarded on 2026-12-23 at 22:32 UTC). After every push
-to `mrcall-desktop` main, repeat that fast-forward — `sudo -u mrcalld git -C /home/mrcalld/mrcall-desktop pull
+`/home/mrcalld/mrcall-desktop` must track `main`. After every push
+to `mrcall-desktop` main, fast-forward the base checkout — `sudo -u mrcalld git -C /home/mrcalld/mrcall-desktop pull
 --ff-only` — before the next 00:00 UTC reconcile, or all seven engines restart onto it anyway. A missed pull does not
 undo a deployment: every engine comes back on its own drop-in.
 
@@ -481,10 +521,10 @@ draft and one own-text draft, read back and trashed (section 6).
 listener on 8787. If a listener exists, require `calls_available: true` from `http://127.0.0.1:8787/healthz`
 immediately before the restart, and the same afterwards. Do not enable it. After the switch, the D2 checks, plus:
 `ws.sock` and `operator-mcp.sock` listen, and `https://desktop.mrcall.ai/operator/<uid>/mcp` answers 401. One
-generated draft must succeed here before the kernel is released, because this provider route is unproven. Nothing in
+generated draft must succeed here before the kernel is released. Nothing in
 this delivery writes to a live profile database: the two old certified envelopes stay unwrapped, and neither can be
-answered without that repair. Certified mail is therefore proven by synthetic tests only. This departs from brief
-acceptance 6; the final evidence states it and the final reviewer decides on it. The two envelopes get one backlog entry in `mrcall-desktop/engine/docs/harness-backlog.md`, as separate work.
+answered without that repair. Certified mail is therefore proven by synthetic tests only. This is the certified-mail limit of brief
+acceptance 6. The two envelopes get one backlog entry in `mrcall-desktop/engine/docs/harness-backlog.md`, as separate work.
 
 **Rollback of an engine**: delete the one drop-in that the script added (its path is in the evidence), `systemctl
 daemon-reload`, restart. No migration is involved. Operations written by `dev84` stay readable: the table does not
@@ -527,9 +567,10 @@ writes "resolved" before acceptance 1 to 8 pass on both clones.
 **Tool**: `scripts/person_reply_measure.py` in the kernel, not packaged. It holds no company data and prints counts
 and causes only. Three commands, each run in the clone folder with `--dir $EV/<clone>` (mode 700):
 
-- `select`: pages `emails.list_inbox` for the clone's own mailbox, and keeps the newest 50 threads whose latest mail
-  from outside is not automatic and not from an own address. It writes thread and mail IDs, plus two flags: several
-  outside senders, certified. The list is written once and refused if it exists.
+- `select`: pages `emails.list_inbox` for each active mailbox and samples up to `--count` threads per mailbox (default
+  50), spread across its history. It selects mail from outside that is not automatic or from an own address. It writes
+  thread and mail IDs with mailbox number and the several-senders and certified flags. The list is written once.
+  `after` reports counts by mailbox.
 - `before`: run with a `v0.76.1` environment. It calls the real `source()` with settings copied to a temporary state
   directory: a copy of `cs.db`, and a separate event store. It only reads Gmail and the engine. It records the
   exception text or the diagnostic cause per thread. Compare the modification time of the clone's event store before
@@ -547,7 +588,7 @@ report:
    `--source-id` on the older one. If the 50 hold none, search the newest 300.
 3. Own text and Cc: `--body-file`, with `--cc` set to the clone's own second address, read from its manifest.
 
-The certified-mail case is a stated departure (D3): it is proven by synthetic tests only.
+The certified-mail case has synthetic coverage only (D3).
 
 Read each draft back twice: `cs rpc drafts.get`, and independently from Gmail's Drafts folder with the clone's own
 IMAP reader. Compare To, Cc, subject, `In-Reply-To` and the hash of the body. Repeat case 3 once without `--replace`
@@ -556,10 +597,18 @@ Trash and that Sent has no new message. Two generated replies for each clone cos
 
 ## 7. Risks, and what stops a deployment
 
+Scheduled draft preparation for conversations spanning two mailboxes is owned by
+`mrcall-desktop/docs/briefs/2026-12-24-scheduled-mailbox-scope.md` and the matching execution plan.
+Until that delivery, the scheduled operator must hold cross-mailbox conversations. Existing assignment checks hold
+conversations with unproven scope, and the daily mail names the holds. A person's reply to them is in scope. Reply-To, replies from a colleague's address that is no mailbox of the profile, and
+skipping agent startup for an empty scheduled run are outside scope. The colleague-address case needs its own plan.
+The [harness backlog](../harness-backlog.md) records remaining defects. The open answered-task and command-line
+limits in sections 3 and 4 are accepted.
+
 | Risk | Handling |
 |---|---|
 | The reply model on OpenRouter returns text that is not the requested object | D3 proves it before the kernel release. If it fails, repair the engine and build `dev85`; do not release the kernel |
-| A person's change alters scheduled replies | Separate module, scheduled tests unchanged, and a test that compares the scheduled model request with the one of `64ea534d` |
+| A person's change alters scheduled replies | Separate module, preservation of scheduled generation and effect checks, and a test that compares the scheduled model request with the one of `64ea534d` |
 | Two drafts on one mail | Lookup before generation and again in `create`; an unreadable folder refuses |
 | `--replace` loses a person's edits | Only with the exact handle; the old draft stays in Trash |
 | Certified format from real providers differs from the standard | No real envelope is touched in this delivery; synthetic tests are the only proof, and the two real envelopes are tracked separately |

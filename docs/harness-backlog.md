@@ -9,19 +9,13 @@ would prevent. Delete an entry as the enforcement lands.
   checks. The typed proof capture
   still has these gaps:
   (a) A damaged typed receipt can discard unrelated proofs.
-  (b) Capture-failure notes count toward the receipt limit.
+  (b) Capture-failure notes count toward the receipt limit of 24 files.
   (c) Output above 30000 characters cannot be proven.
   (d) Stderr can invalidate otherwise complete typed evidence.
   (e) The 4.5-second capture budget includes hashing the 256 MB Claude binary.
   (f) Thread IDs with control characters need shell quoting in printed commands.
   (g) An effect whose conversation cannot be resolved, such as a campaign
   mutation by contact ID, can still make an unrelated failed read fatal.
-
-- [ ] **Skip a scheduled run with no work.** The supervisor performs mail intake
-  before launch. The agent reads discovery, draft/task review and campaign
-  eligibility after launch, so the supervisor cannot yet establish that no work
-  exists. A prelaunch complete inventory and normal result/held-conversation
-  publication are required to record `nothing_to_do` safely.
 
 - [ ] **IMPORTANT: `cs update` silently drops refusals that a clone added by hand.**
   Discovered: 2026-12-24, at the upgrade of Café 124 to `v0.78.0`. `.claude/settings.json`
@@ -33,25 +27,44 @@ would prevent. Delete an entry as the enforcement lands.
   lacks. Until then compare both files with their state before the upgrade
   ([upgrade procedure](release-procedure.md#upgrade-each-clone--in-order)).
 
-- [ ] **The log cleanup refuses every old operator run, and reports it all day.**
-  Discovered: 2026-12-24, on both clones. `cs/observability_retention.py` deletes a
-  folder `<state>/operator-runs/run-*` only when it knows every file name in it. Runs
-  also hold `executor-cli/`, `executor.jsonl`, `executor-config.json`,
-  `business-reads/failure-<pid>.json`, `context-capacity-notice-<token>` and
-  UUID-named `*.bin`, `*.stdout` and `*.stderr`, which that list lacks. Every pass
-  therefore ends in one ERROR `cleanup/failed/logging`: about 230 a day on the
-  MrCall clone and 170 on Café 124, nine in ten of their open problems. The runs of
-  the MrCall clone take 157 MB against a limit of 96 MiB. Take the names from the
-  modules that write them (`cs/operator_recovery.py`, `cs/operator_executor_*.py`,
-  `cs/operator_discovery_receipt.py`, `cs/operator_context_delivery.py`), and test
-  that no file a run can write is unknown to the cleanup. The first pass after the
-  repair deletes all runs older than seven days.
-  While the unknown files alone exceed the limit, every pass also deletes the known
-  files of every finished run, its `native-stream.jsonl` included. A run neither stops
-  nor fails over this; it loses its record when the wrapper's closing call runs the
-  pass. On the MrCall clone the run folders older than seven days are set aside in
-  `<state>/operator-runs-past-retention-2026-12-24`; delete that folder with the repair.
-  The limit is exceeded again when the new runs add 96 MiB of unknown files.
+- [ ] **Log retention never removes expired operator-run folders.**
+  Discovered: 2026-12-24, on both clones. `cs/observability_retention.py:20–47,153–170`
+  recognises a fixed set of files and unlinks individual files. It leaves even empty
+  directories behind. Unknown executor, business-read and context files remain, so
+  cleanup repeatedly reports `cleanup/failed/logging`. Once those files exceed 96 MiB,
+  cleanup can also erase the known evidence of recent finished runs. The Support clone's
+  runs take 157 MB. Its expired run folders are set aside in
+  `<state>/operator-runs-past-retention-2026-12-24`, awaiting the repaired procedure.
+  Inventory the layouts from the modules that write them, including
+  `cs/operator_recovery.py`, `cs/operator_executor_*.py`, `cs/operator_discovery_receipt.py`
+  and `cs/operator_context_delivery.py`. Safely remove expired inactive run trees and
+  empty directories while preserving live runs. Test expiration and size limits with
+  every producer's files.
+
+- [ ] **Scheduled read receipts do not authenticate their producer.**
+  Discovered: 2026-12-24. `cs/operator_health.py:65–103` and
+  `cs/operator_read_outcomes.py:469–538` check ownership and internal consistency.
+  A trusted supervisor or isolated reader must produce evidence through a channel
+  reserved for that producer. Verify its origin before accepting the proof.
+
+- [ ] **A scheduled tick starts the agent even with an empty selection.**
+  Discovered: 2026-12-24. After mail intake, `cs/operator_recovery.py:1481–1504`
+  starts the primary executor. `cs/cli.py:530–531` and `cs/operator_workset.py:327–340`
+  reserve the complete workset later from discovery, tasks and draft review.
+  Move complete inventory and reservation to the supervisor before the executor starts.
+  Record a successful empty tick only when all sources are complete. Preserve the
+  incomplete-source outcome otherwise.
+  The supervisor takes the mail in before the launch, but discovery, the review of drafts and
+  tasks and the eligibility of campaigns are read by the agent after it. A complete inventory
+  before the launch is what lets the supervisor record `nothing_to_do` safely.
+
+- [ ] **The scheduled operator indefinitely holds conversations with unusable mail identifiers.**
+  Discovered: 2026-12-24. The delivery reports 28 affected mails for Support and 8 for
+  Café 124. `cs/unanswered.py:653–658` excludes missing keys from projection.
+  `cs/task_assignment.py:70–75,798–820` holds unknown authority.
+  `cs/operator_workset.py:192–200,266–269` excludes non-exact roots.
+  Resolve the exact engine source from the provider's stable message identity before
+  assignment and selection. Retain the hold for genuinely ambiguous or unresolved sources.
 
 - [ ] **One assignment check writes about a hundred progress events.**
   Owner: the engine, `tasks.assignment.project`. Discovered: 2026-12-24, in the logs
@@ -119,16 +132,12 @@ would prevent. Delete an entry as the enforcement lands.
   the same helper there, and add a test that refuses a literal `cs <verb>` in a
   printed message.
 
-- [ ] **`cs unanswered` prints a thread ID that the engine does not know, for three rare
-  stored forms.** Discovered: 2026-12-24. Two conversations of the MrCall clone and one
-  automatic mail of Café 124 are stored under such an ID: an escaped ID inside brackets,
-  and two IDs separated by a line break. The third form is a MIME-encoded ID, where the
-  printed one names the other part of the conversation. `cs draft-reply` with the printed
-  ID then ends with 3 and names `cs thread ADDRESS`, which prints the stored one. The
-  field `thread_key` is also the identity of the conversation in the scheduled run and in
-  the keys against double sending, so it must not change. Carry the stored ID in a field
-  of its own, declare it in `cs/operator_inventory_material.py`, and print that one where
-  a person copies it.
+- [ ] **`cs unanswered` can print an ID that differs from the stored escaped ID.**
+  Discovered: 2026-12-24. An escaped ID inside brackets is one of the stored forms.
+  `cs draft-reply` names `cs thread ADDRESS` when the printed ID finds no mail.
+  Carry the stored ID in a field of its own for copying. Preserve the normalised
+  `thread_key` that the scheduled run uses for conversation identity and dedup.
+  The split-conversation and line-break limits are accepted in the delivery brief.
 
 - [ ] **Nothing stops a tag shipping over a red suite** — Discovered:
   2026-07-27, narrowed 2026-07-30 — gate 1 was red at every tag `v0.3.1` …
@@ -243,10 +252,6 @@ would prevent. Delete an entry as the enforcement lands.
   2026-12-24. A successful fallback spends money on the OpenRouter key, leaves a
   warning in the private problem inbox and exits 0; the daily alert reports only
   stops.
-
-Observed in a trial run on 2026-12-24 and first to repair: a `cs rpc emails.list_by_thread` of a conversation outside the
-selected workset exits 3 without a read proof, so it fails the run (`cs/cli.py`, the workset check of that method;
-`emails.search` records its deferral with `capture_workset_deferral`).
 
 ## Oversized docs — reviewed
 
