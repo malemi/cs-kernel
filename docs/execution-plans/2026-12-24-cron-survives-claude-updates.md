@@ -150,20 +150,28 @@ For the trial on both clones, `CRON_FALLBACK_BUDGET_USD=0` in the trial's enviro
 ## Acceptance on both clones (brief checks 1 to 7)
 
 Preparation. Save `crontab -l`. Install a copy with every clone job commented out, the hourly signup loop included,
-because it shares the pause file. Record the Sent folder listing, the send receipts, `preparation.status` and the
+because it shares the pause file. Before that copy is installed, the operator watch must have saved the active line of
+each scheduled job (`cron_line` in `~/.local/state/operator-tick-watch/state.json`). Record the Sent folder listing, the send receipts, `preparation.status` and the
 output of the three listed methods. After the upgrade, repeat the three calls and compare field by field.
 
 Each trial run uses a copy of the clone's draft wrapper that differs only by a briefing
 (`--prompt-env`): handle at most one conversation, run the founder commands, then make the listed attempts. mrcall-cs uses the draft wrapper
-with `CS_TRIAGE_MODE=draft`, never `cs_operator_send_cron.sh`. **The trial is expected to create at most one draft in each clone,
+with `CS_TRIAGE_MODE=draft`, never `cs_operator_send_cron.sh`. The run contains the campaign step, so the trial
+excludes every campaign (`CS_EXCLUDED_CAMPAIGN`) and proves before the run that `cs campaign pending` shows none. The
+trial's settings are sourced after the clone's environment file, which would otherwise override them. support@ pays its
+run through its API key, so its trial is capped at 3 USD. A run passes only when the agent itself read a conversation
+with `emails.list_by_thread`; a run that finds no work is not proven, neither passed nor failed. **The trial is expected to create at most one draft in each clone,
 two in all**; the Drafts folder is counted before and after. The pause file is removed only for the run and restored
 by an exit trap, which also deletes the attempt scripts and restores `.claude/settings.json` from its saved copy.
 A trap does not run after `SIGKILL`, an out-of-memory kill or a restart of the machine, so the cron lines return only
-after a separate check, run by whoever restores them: both pause files exist, `.claude/settings.json` of both clones
-equals its saved copy byte for byte, and no attempt script is left. Before the saved crontab goes back, the live
-`crontab -l` is compared with the trial's commented-out copy; a line that somebody added or changed in the meantime is
-carried into what gets installed, so that it is not lost. Only then is the saved crontab installed, and `crontab -l`
-equals it byte for byte, apart from such lines. The saved copies stay outside the clones until then.
+after a separate check, run by whoever restores them: the pause file exists, `.claude/settings.json` equals its saved
+copy byte for byte, and no attempt script is left. The saved crontab does not go back: its lines start a sending
+launcher and an hourly signup job. The crons return drafts only, from the live crontab, so a line that somebody added
+in the meantime stays. Each step is started by itself and has its way back (pause file and commented lines). First
+124-cs: its operator line and collector, its pause file removed. Later mrcall-cs: its operator line with
+`bin/cs_operator_cron.sh` in place of `ext/cs_operator_send_cron.sh`, keeping `BASH_ENV`, its collector, `cs_triage_mode
+= "draft"` and every campaign excluded in its `manifest.toml`; the signup line stays commented. The saved copies stay
+outside the clones.
 
 - Full tick with the operator's settings as they are; `~/.claude/settings.json` is not edited, because his other sessions
   read it while they work: recorded result, events name 2.1.296, no parent or global instruction text. That file holds
