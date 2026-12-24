@@ -46,59 +46,60 @@ the copy itself for an ordinary `/cs-operator` run and turns its updater off.
 `CS_OPERATOR_NATIVE_BINARY` still overrides it. A missing or different copy stops
 the run before any model is called, with a named cause.
 
-Judging the form of the output instead of the version is rejected. It needs the
-exact-field checks to tolerate unknown fields, which weakens the protection, and
-a renamed or moved event would still stop the cron after an update.
+Judging the form of the output instead of the version is rejected: the launch
+binding and the reviewed build are what make the events proof, and a renamed or
+moved event would still stop the cron after an update.
 
-The operator's own settings do not reach the run: the supervisor starts it with
-`--setting-sources project,local`. The kernel's hooks still arrive through
-`--settings`, and the hook check covers only the hooks of the run, so a hook the
-operator adds later cannot make a run unreadable. The operator's global
-`CLAUDE.md` does not load either: it is written for coding agents, and a change
-to it must not change how customers are answered. Everything the run needs comes
-from the clone's files and the supervisor's environment.
+The operator's own settings do not reach the run. The supervisor starts it with
+`--setting-sources project` and sets the permission mode, `auto` as today, itself.
+What the runs take from the operator's settings today, such as the rule for
+`echo`, is part of the settings file that the supervisor already builds for the
+run. The operator's global `CLAUDE.md` and the instruction files of parent
+directories do not load either: a change to them must not change how customers are
+answered. Nothing changes in the clone's `.claude/settings.json`, so a person who
+works there sees no difference.
 
-### 2. A list of allowed `cs rpc` methods for the agent's run
+### 2. The check reads strictly only what it needs
 
-In an agent's run, `cs rpc` accepts `emails.list_by_thread`, `emails.search` and
-`tasks.list`, and refuses every other method. The existing workset guards still
-apply to the listed ones (`emails.search` is deferred inside a workset).
+The proof of finished work uses the start event, the tool calls and their results,
+the run's own hooks, task and background events, refused permissions and the final
+result, and in them only the fields the proof needs. Everything else is skipped.
+No content written by the model or the service is checked for an exact set of keys.
+A run that did not finish, and events from a process that is not the launched
+build, are still refused.
 
-| Method | Who uses it in a scheduled run |
+### 3. A list of allowed `cs rpc` methods for the scheduled agent
+
+In a scheduled agent's run, `cs rpc` accepts `emails.list_by_thread`,
+`emails.search` and `tasks.list`, and refuses every other method. A refusal is
+recorded as a refusal: it gives no credit and does not make the run fail. The
+existing workset guards still apply to the listed methods (`emails.search` is
+deferred outside the selected conversations).
+
+| Method | Why it is on the list |
 |---|---|
-| `emails.list_by_thread` | `cs-triage-mail`, `cs-campaign-tick`, both clones' instructions |
-| `emails.search` | both clones' instructions, for precedent in Sent mail |
-| `tasks.list` | allowed today by the Pydantic executor; `cs-triage-mail` names it |
+| `emails.list_by_thread` | `cs-triage-mail`, `cs-campaign-tick` and both clones' instructions use it |
+| `emails.search` | clone instructions name it, for precedent in Sent mail; the workset guard covers it |
+| `tasks.list` | the Pydantic executor's grammar allows it; in `cs-triage-mail` it appears only in the interactive branch |
 
 `stripe.*` stays off: `cs-stripe` says never to use it in a scheduled operator.
-`drafts.*`, `chat`, `campaign.*` and `system.*` are used there through no
-scheduled skill. Named `cs` verbs, which call the engine from kernel code, are
-unchanged.
+Named `cs` verbs, which call the engine from kernel code, are unchanged.
 
-The run starts with `--permission-mode dontAsk`, so a command that no rule names
-is refused instead of being judged by a classifier under the operator's
-`defaultMode: "auto"`. This is what stops code that calls the engine without
-passing through `cs rpc`, such as `python -c` or a script written during the run.
-The clone's allow list holds the exact command forms that `cs-operator` and
-`cs-triage-mail` use today, such as `dd`, `printf`, `ls --` and `wc -c --`, and
-no form that runs code of the agent's choosing or writes outside what the run
-needs. A refusal under this mode leaves the run readable.
+A run is recognised by its launchers: the supervisor, the operator wrapper of the
+kernel template and the wrappers the clone declares (mrcall-cs's send wrapper), by
+their process ancestry, or by the markers they set. Other programs started by cron,
+such as the daily alert, are not agent runs. The run's own settings deny
+`python -c`, `python3 -c`, `bash -c` and `sh -c`.
 
-A run counts as an agent's run when it carries the scheduled environment markers
-**or** descends from the supervisor or the cron wrapper. Removing the variables
-does not change the ancestry. The supervisor adopts orphaned descendants (Linux
-child subreaper), so a detached command stays inside its tree, and it ends what
-is left before it exits.
+### 4. Our own fixed jobs
 
-### 3. Our own fixed jobs
+The same recognition is one kernel function. A fixed job, such as the coming
+analysis job, is a `cs` verb that calls its methods from its own code and refuses
+to start in an agent's run. Cron starts it outside any run, so it works; the agent
+cannot reach the methods through `cs rpc` or by running the verb. This release
+ships the function and the list; the job itself belongs to the analysis work.
 
-The same test is one kernel function. A fixed job, such as the coming analysis
-job, is a `cs` verb that calls its methods from its own code and refuses to start
-in an agent's run. Cron starts it outside any run, so it works; the agent cannot
-reach the methods through `cs rpc` or by running the verb. This release ships the
-function and the list; the job itself belongs to the analysis work.
-
-### 4. Documentation
+### 5. Documentation
 
 `README.md` and `.env.example.j2` name `CS_LLM_API_KEY` as the key `cs llm`
 reads first, and say that `ANTHROPIC_API_KEY` in the cron's environment makes
@@ -124,31 +125,35 @@ version move with the code.
    any model call, and the alert shows the cause.
 3. **Every method today.** From an agent's run on each clone, the three listed
    methods behave as before.
-4. **New and denied methods.** From an agent's run on each clone,
-   `preparation.unpause`, `preparation.resume`, a made-up method and every method
-   of the analysis change are refused, and none reaches the engine.
-5. **Hiding and going around.** The same refusal holds after `env -u`,
-   `env -i`, `setsid` and a background detach, and for `python -c`, `bash -c` and
-   a script written during the run that each call a refused method, all inside a
-   real supervised tick.
+4. **New and denied methods.** `preparation.unpause`, `preparation.resume`, a
+   made-up method and every method of the analysis change are refused in an
+   agent's run and none reaches the engine. Tests show it for all of them; the
+   trial on each clone uses a method that only reads, `preparation.status`, so
+   that even a success would change nothing.
+5. **Hiding.** Inside a real supervised tick, the same refusal holds after
+   `env -u`, `env -i`, `setsid` and a background detach, and `python -c`,
+   `python3 -c`, `bash -c` and `sh -c` are refused.
 6. **Fixed job.** A program using the guard calls an unlisted method when started
    by cron, and refuses when the agent starts it, plainly or detached.
-7. A person's interactive `cs rpc` behaves as before.
+7. `cs rpc` run by a person behaves as before, and the daily alert still reads the
+   analysis state after the upgrade.
 
 ## Assumptions and limits
 
-- Not yet verified: 2.1.296 still authenticates and runs the configured model,
-  and its events pass the checks. Check 1 is the proof. If
-  it fails, the fallback is to qualify a current build with the same pinned-copy
-  design, which means teaching the checks its new fields.
+- 2.1.296 authenticates with the subscription and runs the configured model (seen
+  in a scratch project). Check 1 proves the whole tick. If it fails, the fallback
+  is to qualify a current build with the same pinned-copy design.
 - Anthropic may one day retire the old build or remove it from the release site.
   The daily alert (`scripts/operator_tick_watch.py` in hb) reports the failure;
   moving to a newer build is then a reviewed kernel change.
 - Only platforms whose checksum the kernel holds are supported, as today.
 - No scheduled transcript is retained on this host, so the method list comes from
   the skills, clone instructions and executor code. A method found missing is
-  refused and reported, never silently allowed.
-- The list and the permission mode are barriers of this run, not of the operating
-  system. The agent runs as the same user as the engine session, so an allowed
-  command that can be made to run other code would pass both. A complete boundary
-  needs the engine to know the caller, which is engine work.
+  refused and recorded, never silently allowed.
+- **The method list is not a boundary against code the run writes.** It covers
+  `cs rpc` and the fixed-job verbs. A script written during the run that calls the
+  engine is not covered, nor is another spelling of inline code, nor a process that
+  is detached from its parents and stripped of the markers at once. Using one of
+  these needs a mail that makes the model write it and a classifier that lets it
+  pass; `preparation.resume` has the same exposure today, and the daily spending
+  cap bounds the damage. A later version closes it (harness backlog).
