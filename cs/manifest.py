@@ -228,6 +228,18 @@ class Connections(BaseModel):
     vonage: VonageConnection = Field(default_factory=VonageConnection)
 
 
+class Analysis(_Table):
+    """`cs analysis run`: the engine's mail analysis on a subscription."""
+
+    new_since: str = ""      # YYYY-MM-DD; new mail counts from here
+    backlog_since: str = ""  # YYYY-MM-DD; empty = no backlog
+    timezone: str = ""       # IANA name the night window is read in
+    backlog_from: int = Field(default=23, ge=0, le=23)
+    backlog_to: int = Field(default=4, ge=0, le=23)
+    week_ceiling: float = Field(default=0.7, ge=0, le=1)
+    model: str = "sonnet"
+
+
 class Manifest(_Table):
     company: Company = Company()
     operator: Operator = Operator()
@@ -238,6 +250,7 @@ class Manifest(_Table):
     knobs: Knobs = Knobs()
     sms: Sms = Sms()
     drive: Drive = Drive()
+    analysis: Analysis = Analysis()
     env: EnvTable = EnvTable()
     connections: Connections = Field(default_factory=Connections)
     observability: Observability = Field(default_factory=Observability)
@@ -330,6 +343,8 @@ def settings_overrides(m: Manifest) -> dict:
     put("accounts_default", m.engine.accounts.get("default", ""))
     put("founder_sweep_enabled", m.engine.founder_sweep.enabled)
     put("founder_sweep_account", m.engine.founder_sweep.account)
+    for name in Analysis.model_fields:
+        put(f"analysis_{name}", getattr(m.analysis, name))
 
     put("crm_adapter", m.crm.adapter)
     if m.crm.shopify is not None:

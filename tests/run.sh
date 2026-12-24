@@ -486,7 +486,7 @@ SPELLINGS = [
 ]
 VERBS = [
     "reply-send", "rpc drafts.compose_reply", "rpc drafts.send", "rpc drafts.trash", "rpc drafts.create", "rpc drafts.update",
-    "draft-send", "chat", "rpc chat", "campaign send-draft", "rpc settings.update", "monitor",
+    "draft-send", "chat", "rpc chat", "campaign send-draft", "rpc settings.update", "monitor", "analysis",
     "instructions", "rpc instructions.store",
     "handled", "escalated", "draft-delete", "rpc drafts.discard",
     "connection vonage provision", "connection vonage allow-ip",
@@ -1458,6 +1458,9 @@ if "$VENV/bin/python" -m unittest discover -s "$ROOT/tests" -p test_operational_
 
 step "67. installed package bytes match immutable release content"
 if "$VENV/bin/python" "$ROOT/tests/test_package_integrity.py"; then echo "OK"; else echo "FAIL: immutable installed package integrity verification regressed"; FAIL=1; fi
+
+step "68. the analysis job: closed environment, stops, new mail first, backlog window and ceiling"
+if "$VENV/bin/python" "$ROOT/tests/test_analysis.py"; then echo "OK"; else echo "FAIL: cs analysis run or its closed environment regressed"; FAIL=1; fi
 
 echo
 if [ "$FAIL" -ne 0 ]; then echo "RESULT: FAIL"; exit 1; fi

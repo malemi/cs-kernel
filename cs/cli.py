@@ -57,6 +57,7 @@ from . import project_init, project_update
 from . import instructions as instructions_mod
 from . import project_memory as project_memory_mod
 from . import cron as cron_mod
+from . import analysis as analysis_mod
 
 
 def _print_json(obj) -> None:
@@ -2486,6 +2487,15 @@ def main(argv=None) -> int:
     instructions_mod.add_subparsers(sub)
     from . import standing_instructions
     standing_instructions.add_subparsers(sub)
+
+    # --- analysis: the engine's mail analysis on a subscription ---
+    pan = sub.add_parser("analysis", help="answer the engine's mail analysis with a Claude subscription")
+    ansub = pan.add_subparsers(dest="analysis_action", required=True)
+    for name, func, text in (
+            ("run", analysis_mod.cmd_run, "answer pending requests, then stop"),
+            ("install", analysis_mod.cmd_install, "add the job to the crontab"),
+            ("uninstall", analysis_mod.cmd_uninstall, "remove the job from the crontab")):
+        ansub.add_parser(name, help=text).set_defaults(func=func)
 
     # --- cron: manage crontab entry (requires manifest) ---
     try:
