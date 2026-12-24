@@ -394,8 +394,8 @@ run that stops: `cs/operator_recovery.py`, `cs/operator_executor.py`, `cs/operat
   drafts.
 - **What a stop leaves.** Without the clone's own records any conversation could belong to a person, so the run
   answers nobody. It then ends with exit 1 and the notice `local_state_unreadable`, at every tick. The open problem
-  closes by itself with the first run that completes, also when that run could not read one mailbox or one
-  conversation completely. A program that watches the schedule sees the exit code, and can tell the operator.
+  closes by itself with the first run that completes, also when that run could not tell who owns one conversation.
+  A program that watches the schedule sees the exit code, and can tell the operator.
 
 Verification: the first scans on the stored state of both clones, loaded into memory from a read-only store, until the
 inbox has caught up; a next step run exactly as printed in each clone's folder; the real review payload of both clones
