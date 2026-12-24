@@ -645,6 +645,17 @@ def queue_draft(settings, contact_id: str, *, commit: bool = False,
 # --------------------------------------------- fixed-template pack senders
 
 
+def _drafts_only_refusal(settings, email: str) -> Optional[dict]:
+    """A reminder and an SMS have no draft form: a scheduled run of a clone in
+    drafts-only mode sends neither. An agent run that dropped its markers is
+    still recognised by its ancestors."""
+    from .agent_run import agent_run
+    if (settings.cs_triage_mode or "draft").lower() == "send" or not agent_run():
+        return None
+    return {"ok": False, "email": email,
+            "blocked": "CS_TRIAGE_MODE=draft: a scheduled run sends no reminder and no SMS"}
+
+
 def _pack_send_preamble(settings, contact_id: str, *, now: Optional[datetime] = None):
     """Shared gates for the pack senders. Returns (contact, pack, error_dict);
     error_dict is None when clear to proceed."""
@@ -727,6 +738,8 @@ def send_reminder(settings, contact_id: str, *, commit: bool = False,
         subject, plain, html = pack.build_reminder(row)
     except campaign_pack.PackError as e:
         return {"ok": False, "email": email, "error": f"pack render failed: {e}"}
+    if commit and (refused := _drafts_only_refusal(settings, email)):
+        return refused
     if not commit:
         return {"ok": True, "dry_run": True, "email": email, "pack": pack.name,
                 "subject": subject,
@@ -891,6 +904,8 @@ def send_sms(settings, contact_id: str, *, commit: bool = False,
         text = pack.sms_text(row)
     except campaign_pack.PackError as e:
         return {"ok": False, "email": email, "error": f"pack render failed: {e}"}
+    if commit and (refused := _drafts_only_refusal(settings, email)):
+        return refused
     if not commit:
         return {"ok": True, "dry_run": True, "email": email, "pack": pack.name,
                 "phone": phone, "sms": text,

@@ -332,6 +332,10 @@ or by an ancestor that is the supervisor or a cron wrapper of the clone; a wrapp
 `bin/cs_operator_cron.sh` is declared in `[local_scripts].agent_wrappers`. This is no boundary
 against code that the run writes itself.
 
+In a scheduled run of a clone whose `cs_triage_mode` is not `send`, `cs campaign
+send-reminder` and `send-sms` refuse, because neither has a draft form, and `send-first`
+makes a mailbox draft.
+
 The check of a finished run reads strictly what its proof needs and skips every other event.
 It accepts a run without a task event and a result that is not the last event, records at most
 16 refused calls, and gives no credit for a failed command that is not a `cs` business

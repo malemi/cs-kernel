@@ -27,6 +27,11 @@ turns finished work into a failure.
 `emails.list_by_thread`, `emails.search` and `tasks.list`; anything else is refused with
 exit 3. A clone with a wrapper of its own names it in `[local_scripts].agent_wrappers`.
 
+**A drafts-only clone sends no reminder and no SMS from a scheduled run.** `cs campaign
+send-reminder` and `send-sms` looked at neither `cs_triage_mode` nor the scheduled run, so
+only `CS_PAUSE` stopped them. In a scheduled run of a clone whose mode is not `send` they
+now refuse; `send-first` already made a draft there.
+
 **A subscription's quota is waited for.** With `cron_fallback_budget_usd = 0` a quota
 refusal before any work records `quota_wait`, exits 75 and writes
 `<state>/operator-quota-wait.json`; no other service is used.

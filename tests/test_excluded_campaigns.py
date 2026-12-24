@@ -27,6 +27,7 @@ Hermetic: stubs `cs.rpc.call_sync`; no engine, no mailbox, no network.
 """
 from __future__ import annotations
 
+import os
 import types
 
 from cs import campaign, config, config_report, manifest, rpc
@@ -237,7 +238,43 @@ def test_config_report_renders_several_readably() -> None:
     print("OK: cs config prints several excluded campaigns readably")
 
 
+def test_drafts_only_run_sends_no_reminder_or_sms() -> None:
+    """A reminder and an SMS have no draft form, so a scheduled run of a
+    drafts-only clone sends neither; a person, and a run in send mode, do."""
+    s = _settings("")
+    s.sms_enabled, s.sms_proxy_base, s.email_address = True, "https://sms.test", None
+    pack = types.SimpleNamespace(
+        name="p", build_reminder=lambda row: ("s", "t", "h"), sms_text=lambda row: "t")
+    contact = {"id": "c", "email": "p@x.test", "state": "sent", "dossier": {"phone": "+393331234567"}}
+    saved = {n: getattr(campaign, n) for n in (
+        "_pack_send_preamble", "_inbound_since", "_pack_windows", "_is_it_mobile")}
+    campaign._pack_send_preamble = lambda *a, **k: (contact, pack, None)
+    campaign._inbound_since = lambda *a, **k: ([], [])
+    campaign._pack_windows = lambda *a: (0, 0, 3)
+    campaign._is_it_mobile = lambda phone: True
+    _stub_engine([])
+    rpc.call_sync = lambda *a, **k: (_ for _ in ()).throw(AssertionError("stamped or sent"))
+    marker = os.environ.get("CS_OPERATOR_HEADLESS")
+    try:
+        os.environ["CS_OPERATOR_HEADLESS"] = "1"
+        s.cs_triage_mode = "draft"
+        for verb in (campaign.send_reminder, campaign.send_sms):
+            out = verb(s, "c", commit=True)
+            assert out["ok"] is False and "CS_TRIAGE_MODE=draft" in out["blocked"], out
+            assert verb(s, "c", commit=False)["dry_run"] is True
+        s.cs_triage_mode = "send"
+        assert campaign._drafts_only_refusal(s, "p@x.test") is None
+    finally:
+        os.environ.pop("CS_OPERATOR_HEADLESS")
+        if marker is not None:
+            os.environ["CS_OPERATOR_HEADLESS"] = marker
+        for name, value in saved.items():
+            setattr(campaign, name, value)
+    print("OK: a scheduled run in drafts-only mode sends no reminder and no SMS")
+
+
 def main() -> int:
+    test_drafts_only_run_sends_no_reminder_or_sms()
     test_parsing()
     test_prefix_is_not_a_match()
     test_pending_skips_every_excluded_name()
