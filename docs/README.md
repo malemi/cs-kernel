@@ -72,7 +72,7 @@ Index of transversal docs; the repo inventory / roles / ownership live only in t
 
 - [Kernel charter](kernel-charter.md) — mandatory anti-fork rules; read before source investigation.
 
-- [Exact draft lifecycle](draft-lifecycle.md) — native mailbox handles, engine reply preparation, receipt recovery and the scheduled send boundary; [current delivery plan](execution-plans/2026-11-23-mailbox-drafts.md). The [September paired-draft plan](execution-plans/2026-09-16-exact-draft-identity.md) is historical.
+- [Exact draft lifecycle](draft-lifecycle.md) — how a person's reply is prepared, checked, replaced or refused with a named cause; native mailbox handles, receipt recovery and the scheduled send boundary; [current delivery plan](execution-plans/2026-11-23-mailbox-drafts.md). The [September paired-draft plan](execution-plans/2026-09-16-exact-draft-identity.md) is historical.
 
 - [Conversational standing instructions](execution-plans/2026-10-07-cs-instructions-skill.md) — canonical three-host workflow; [brief](briefs/2026-10-07-cs-instructions-skill.md).
 
