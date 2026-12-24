@@ -10,6 +10,9 @@ server and no refresh token, and never with an API key. New mail goes first; an
 older range is worked through at night up to a ceiling on the week's use. New
 manifest table `[analysis]`; new verbs `cs analysis run|install|uninstall`, denied
 to scheduled operator runs. The host needs `bubblewrap` and a logged-in `claude`.
+Claude Code opens a file that a prompt names as `@path`, even with no tool: the
+job switches attachments off, proves before the first call of each run that the
+installed build opens nothing, and hands the access token in on a pipe.
 
 ## v0.77.1 — 2026-12-24 (PATCH)
 

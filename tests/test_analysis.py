@@ -13,6 +13,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -45,7 +46,8 @@ class Engine:
     failed = 0
 
     def status(self, params):
-        return {"pending_backlog": len(self.queues[True]) if self.ran_backlog() else None,
+        return {"pending_new": len(self.queues[False]),
+                "pending_backlog": len(self.queues[True]) if self.ran_backlog() else None,
                 "failed": self.failed}
 
     def ran_backlog(self):
@@ -160,6 +162,15 @@ class JobRuns(unittest.TestCase):
         self.assertEqual(agent.asked, [])
         self.assertEqual(engine.answers[0]["failure"], "isolation")
 
+    def test_the_check_is_made_before_the_first_request_is_fetched(self):
+        engine, agent = Engine(new=["a"]), Agent()
+        checked_at = []
+        real = agent.check
+        agent.check = lambda: (checked_at.append(len(engine.calls)), real())[1]
+        run(engine, agent)
+        methods = [method for method, _ in engine.calls]
+        self.assertLess(checked_at[0], methods.index("preparation.external_start") + 1)
+
     def test_a_login_about_to_expire_takes_no_request(self):
         engine, agent = Engine(new=["a"]), Agent(ready=False)
         self.assertEqual(run(engine, agent)[0], 0)
@@ -237,12 +248,6 @@ class ClosedEnvironment(unittest.TestCase):
             reply = jail.interpret(events(result={"is_error": True}, kinds=[kind]), 1)
             self.assertEqual(reply.text, "")
 
-    def test_the_login_copy_cannot_renew(self):
-        login = {"accessToken": "a", "expiresAt": 1, "refreshToken": "r",
-                 "refreshTokenExpiresAt": 2, "somethingNew": "s"}
-        self.assertEqual(json.loads(jail.jail_login(login)),
-                         {"claudeAiOauth": {"accessToken": "a", "expiresAt": 1}})
-
     def test_the_command_line_holds_no_text_and_no_tool(self):
         argv = jail.jail_argv(Path("/c"), ["/lib/x"], 8, 9, "sonnet", 100)
         self.assertEqual(argv[argv.index("--tools") + 1], "")
@@ -270,6 +275,21 @@ class ClosedEnvironment(unittest.TestCase):
             self.assertEqual(caught.exception.code, "login")
             self.assertTrue(jail.Claude().ready())  # the call reports it
 
+    def test_no_mail_reaches_a_build_that_opens_mentions(self):
+        agent = jail.Claude()
+        agent._binary, agent._libs = Path("/c"), []
+        refused = Failure("isolation", "claude opened a file that the prompt mentions")
+        with patch.object(jail, "prove_no_mentions", side_effect=refused) as proof, \
+                patch.object(jail, "read_login", return_value={
+                    "accessToken": "a", "expiresAt": 4102444800000}), \
+                patch.object(jail.subprocess, "run") as started:
+            self.assertTrue(agent.ready())  # the call reports it
+            for _ in range(2):
+                with self.assertRaises(Failure):
+                    agent.ask("s", "@/h/x")
+        started.assert_not_called()
+        self.assertEqual(proof.call_count, 1)
+
     def test_renewal(self):
         with tempfile.TemporaryDirectory() as home, \
                 patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": home}, clear=True):
@@ -282,6 +302,7 @@ class ClosedEnvironment(unittest.TestCase):
             now = jail.time.time()
             agent = jail.Claude()
             agent._binary = Path("/c")
+            agent._proven = True
             write(now + 100)
             with patch.object(jail, "renew_outside_jail") as renew:
                 self.assertFalse(agent.ready())
@@ -312,6 +333,32 @@ class Declared(unittest.TestCase):
         self.assertIn("flock -n", line)
         self.assertIn(">> $HOME/.acme-cs/analysis.log 2>&1", line)
         self.assertTrue(line.endswith("# cs-analysis:acme"))
+
+
+def _installed() -> bool:
+    try:
+        jail.claude_binary()
+    except Failure:
+        return False
+    return shutil.which("bwrap") is not None
+
+
+@unittest.skipUnless(_installed(), "claude and bubblewrap not installed")
+class Mentions(unittest.TestCase):
+    """Real build, real jail, a server on this machine: no login, no provider."""
+
+    def setUp(self):
+        self.binary = jail.claude_binary()
+        self.libs = jail.libraries(self.binary)
+
+    def test_the_installed_build_opens_no_mentioned_file(self):
+        jail.prove_no_mentions(self.binary, self.libs)
+
+    def test_the_check_sees_an_opened_file(self):
+        with patch.dict(jail.JAIL_ENV, {"CLAUDE_CODE_DISABLE_ATTACHMENTS": "0"}), \
+                self.assertRaises(Failure) as caught:
+            jail.prove_no_mentions(self.binary, self.libs)
+        self.assertEqual(caught.exception.code, "isolation")
 
 
 @unittest.skipUnless(os.environ.get("CS_TEST_REAL_CLAUDE") == "1", "real subscription calls")

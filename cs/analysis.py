@@ -109,9 +109,28 @@ class Job:
         # Unknown use is not permission to spend.
         return used is not None and used < ceiling
 
+    async def _check_before_fetching(self) -> None:
+        """The fixed-text call of a run, unless the engine says no mail waits."""
+        if self._checked or self._broken is not None:
+            return
+        status = await self._engine("preparation.status")
+        if status.get("pending_new") == 0:
+            return  # None: the engine has not been asked for new mail yet
+        try:
+            await asyncio.to_thread(self.agent.check)
+            self._checked = True
+        except Failure as failure:
+            self._broken = failure  # the first fetched request reports it
+
     async def _batch(self, since, until, limit, max_seconds, backlog_state=None) -> bool:
         """Run one engine batch. True when a failure stopped the agent."""
         kind = "backlog" if until else "new"
+        # Before the engine starts counting: what proves the jail and the login.
+        # An answer has 300 s from the fetch, and one call may take 240.
+        if not await asyncio.to_thread(self.agent.ready):
+            log("login-renewal-pending")
+            return False
+        await self._check_before_fetching()
         async with self.connect() as client:
             started = await client.call("preparation.external_start", {
                 "since": since, "until": until, "limit": limit,
@@ -160,7 +179,7 @@ class Job:
         try:
             if self._broken is not None:
                 raise self._broken
-            if not self._checked:
+            if not self._checked:  # the mail arrived after the status was read
                 await asyncio.to_thread(self.agent.check)
                 self._checked = True
             reply = await asyncio.to_thread(

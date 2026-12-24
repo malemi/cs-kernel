@@ -2,10 +2,15 @@
 
 The mail analysis hands this module text written by strangers, so the call is
 built to be unable to act: `bubblewrap` with an empty HOME and only the
-`claude` binary and the libraries it loads, no tool and no MCP server, a copy
-of the login that carries the access token and no refresh token, and a command
-line that holds nothing taken from a mail. The paid API is excluded by the
-empty environment and checked on the start event of every call.
+`claude` binary and the libraries it loads, no tool and no MCP server, and a
+command line that holds nothing taken from a mail. The paid API is excluded by
+the empty environment and checked on the start event of every call.
+
+Claude Code opens a file named in the prompt as `@path`, with no tool allowed
+too. Attachments are therefore switched off, and `prove_no_mentions` shows
+before the first call of a run that the installed build opens nothing. The
+login is no file in there: the access token alone goes in on a pipe, which
+Claude empties.
 """
 
 from __future__ import annotations
@@ -14,8 +19,11 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
+import threading
 import time
 from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 CALL_TIMEOUT = 240
@@ -30,9 +38,11 @@ PAID_ENV = (
     "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
     "CLAUDE_CODE_OAUTH_TOKEN",
 )
-# What the copy of the login keeps. An allow list, so a future field that can
-# renew the login does not travel into the jail by default.
-LOGIN_FIELDS = ("accessToken", "expiresAt", "scopes", "subscriptionType", "rateLimitTier")
+# No `@path` attachment, no telemetry.
+JAIL_ENV = {
+    "CLAUDE_CODE_DISABLE_ATTACHMENTS": "1",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+}
 
 _FLAGS = ("--tools", "", "--strict-mcp-config", "--setting-sources", "",
           "--no-session-persistence")
@@ -88,11 +98,6 @@ def seconds_left(login: dict, now: float | None = None) -> float:
     return login["expiresAt"] / 1000 - (time.time() if now is None else now)
 
 
-def jail_login(login: dict) -> bytes:
-    copy = {k: login[k] for k in LOGIN_FIELDS if k in login}
-    return json.dumps({"claudeAiOauth": copy}).encode()
-
-
 def _clean_env() -> dict:
     return {"HOME": str(Path.home()), "TERM": "dumb",
             "PATH": "/usr/local/bin:/usr/bin:/bin",
@@ -130,17 +135,29 @@ def _memfile(data: bytes) -> int:
     return fd
 
 
-def jail_argv(binary: Path, libs: list[str], login_fd: int, system_fd: int,
-              model: str, max_tokens: int) -> list[str]:
+def _pipe(data: bytes) -> int:
+    """The read end of a pipe holding `data` (far below the pipe's buffer)."""
+    read, write = os.pipe()
+    try:
+        os.write(write, data)
+    finally:
+        os.close(write)
+    return read
+
+
+def jail_argv(binary: Path, libs: list[str], token_fd: int, system_fd: int,
+              model: str, max_tokens: int, extra: tuple = ()) -> list[str]:
     argv = [
         "bwrap", "--unshare-all", "--share-net", "--die-with-parent", "--new-session",
         "--clearenv", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
         "--tmpfs", "/h", "--tmpfs", "/w", "--chdir", "/w",
         "--ro-bind", "/etc/ssl/certs", "/etc/ssl/certs",
         "--setenv", "HOME", "/h", "--setenv", "TERM", "dumb",
-        "--setenv", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1",
+        "--setenv", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR", str(token_fd),
         "--setenv", "CLAUDE_CODE_MAX_OUTPUT_TOKENS", str(max_tokens),
     ]
+    for key, value in JAIL_ENV.items():
+        argv += ["--setenv", key, value]
     for name in ("/etc/resolv.conf", "/etc/hosts", "/etc/nsswitch.conf"):
         if os.path.exists(name):
             argv += ["--ro-bind", os.path.realpath(name), name]
@@ -148,12 +165,70 @@ def jail_argv(binary: Path, libs: list[str], login_fd: int, system_fd: int,
         argv += ["--ro-bind", os.path.realpath(lib), lib]
     argv += [
         "--ro-bind", str(binary), "/claude",
-        "--ro-bind-data", str(login_fd), "/h/.claude/.credentials.json",
         "--ro-bind-data", str(system_fd), "/h/system.txt",
+        *extra,
         "--", "/claude", "-p", "--output-format", "stream-json", "--verbose",
         "--model", model, "--system-prompt-file", "/h/system.txt", *_FLAGS,
     ]
     return argv
+
+
+def prove_no_mentions(binary: Path, libs: list[str]) -> None:
+    """Show that this build opens no file that the prompt names with `@`.
+
+    One call in the jail against a server on this machine, with no login: files
+    holding a marker are mounted, the prompt mentions them, and the request the
+    server receives must not hold the marker. Nothing reaches the provider.
+    """
+    marker = "MENTION-" + os.urandom(8).hex()
+    bodies: list[bytes] = []
+
+    class Capture(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers.get("content-length") or 0))
+            if self.path.startswith("/v1/messages"):
+                bodies.append(body)
+            reply = (b'{"type":"error","error":{"type":"invalid_request_error",'
+                     b'"message":"local check"}}')
+            self.send_response(400)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(reply)))
+            self.end_headers()
+            self.wfile.write(reply)
+
+        do_GET = do_POST
+
+    with tempfile.TemporaryDirectory() as directory:
+        # Ordinary files: Claude does not attach what `--ro-bind-data` makes.
+        Path(directory, "file.txt").write_text(marker + "\n")
+        Path(directory, marker + ".listed").write_text("")
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Capture)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        fds = (_pipe(b"no-login"), _memfile(b"local check"))
+        try:
+            subprocess.run(
+                jail_argv(binary, libs, *fds, "haiku", 64, extra=(
+                    "--ro-bind", directory, "/w/check",
+                    "--setenv", "ANTHROPIC_BASE_URL",
+                    f"http://127.0.0.1:{server.server_port}")),
+                input="@check/file.txt @/w/check/file.txt @check/", text=True,
+                capture_output=True, timeout=60, pass_fds=fds, check=False,
+                env={"PATH": "/usr/bin:/bin"},
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise Failure("error", f"mention check did not run ({type(exc).__name__})") from None
+        finally:
+            for fd in fds:
+                os.close(fd)
+            server.shutdown()
+            server.server_close()
+    if not bodies:
+        raise Failure("error", "mention check: claude sent no request")
+    if any(marker.encode() in body for body in bodies):
+        raise Failure("isolation", "claude opened a file that the prompt mentions")
 
 
 def read_events(stdout: str) -> list[dict]:
@@ -229,19 +304,41 @@ class Claude:
         self._libs: list[str] | None = None
         self._binary: Path | None = None
         self._renewed_for: float | None = None
+        self._proven = False
+        self._refused: Failure | None = None
 
     def binary(self) -> Path:
         if self._binary is None:
             self._binary = claude_binary()
         return self._binary
 
+    def libs(self) -> list[str]:
+        if self._libs is None:
+            self._libs = libraries(self.binary())
+        return self._libs
+
+    def prove(self) -> None:
+        """Once per run and build: no call with mail text before this passes."""
+        if self._refused is not None:
+            raise self._refused
+        if not self._proven:
+            try:
+                prove_no_mentions(self.binary(), self.libs())
+            except Failure as failure:
+                self._refused = failure
+                raise
+            self._proven = True
+
     def ready(self) -> bool:
         """False while the login is about to expire and cannot yet be renewed.
+
+        Also runs the mention check, so that its time is not an answer's time.
 
         The job then takes no request. A login that is missing or has expired is
         not "wait": the next call raises, so the engine learns why.
         """
         try:
+            self.prove()
             login = read_login()
             if seconds_left(login) >= RENEW_MARGIN:
                 return True
@@ -264,13 +361,12 @@ class Claude:
         if seconds_left(login) <= 0:
             raise Failure("login", "the login has expired")
         binary = self.binary()
-        if self._libs is None:
-            self._libs = libraries(binary)
-        fds = (_memfile(jail_login(login)), _memfile(system.encode()))
+        self.prove()
+        fds = (_pipe(login["accessToken"].encode()), _memfile(system.encode()))
         began = time.monotonic()
         try:
             done = subprocess.run(
-                jail_argv(binary, self._libs, *fds, self.model,
+                jail_argv(binary, self.libs(), *fds, self.model,
                           max(1, min(int(max_tokens), MAX_OUTPUT_TOKENS))),
                 input=prompt, text=True, capture_output=True, timeout=timeout,
                 pass_fds=fds, check=False, env={"PATH": "/usr/bin:/bin"},
