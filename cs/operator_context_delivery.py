@@ -116,8 +116,7 @@ def current_snapshot(context, session):
 
 # A scheduled run loads the project's settings only, so what it took from the
 # operator's own settings, and the rules for its own steps, are stated here.
-RUN_ENV = {'CLAUDE_CODE_DISABLE_AUTO_MEMORY': '1', 'DISABLE_AUTOUPDATER': '1',
-           'MRCALL_KIT_SESSION_MEMORY': 'off'}
+RUN_ENV = {'CLAUDE_CODE_DISABLE_AUTO_MEMORY': '1', 'DISABLE_AUTOUPDATER': '1'}
 RUN_KEYS = {'autoMemoryEnabled': False, 'autoCompactWindow': 232000,
             'switchModelsOnFlag': True, 'idleCompaction': False,
             'promptSuggestionEnabled': False}
