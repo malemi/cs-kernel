@@ -102,7 +102,9 @@ adoption and actual-byte integrity verification.
      so a clone's permission strings must enumerate every spelling that
      reaches it — deny sets all six, the allow list the four canonical ones.
      `tests/run.sh` gate 17 asserts the enumeration and is where the
-     spellings are written down. `prog_name` is display-only.
+     spellings are written down. `prog_name` is display-only: a message that
+     tells a person to run something names the running program with
+     `cs/invocation.py`.
    - Engine RPC response shapes are kernel-owned (`emails.search→{threads}`,
      `list_by_thread→{emails}`, `tasks/campaign.*/drafts.list→bare arrays`,
      `settings.get→{values}`, `settings.get_secret→{key,value}`).

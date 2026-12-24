@@ -55,7 +55,9 @@ next steps. A cause outside the list is printed as the engine sent it. Text that
 was written and that no draft holds is returned in `unsaved_body` and printed,
 never stored or logged. A person's draft is never overwritten without
 `--replace`: an existing draft exits 3 and prints the exact command that
-replaces it.
+replaces it. A printed command begins with the program that is running, as the
+current folder reaches it, for example `.venv/bin/cs draft-reply …`. It runs as
+printed from the same folder.
 
 Some certified mailboxes reject ordinary mail. A reply to a certified mail is
 drafted with a warning and can still fail when it is sent.

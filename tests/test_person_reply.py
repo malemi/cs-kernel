@@ -104,10 +104,11 @@ class Outcomes(unittest.TestCase):
         self.assertEqual((reply.code, value['ok'], value['draft_id']), (3, False, None))
         self.assertIn(HANDLE + ', to ' + CUSTOMER, value['message'])
         command = shlex.split(value['next_step'].split('all its text: run: ')[1])
-        self.assertEqual(command, ['cs', 'draft-reply', 'Say "yes" & thank', '--thread-id', ROOT, '--source-id',
-                                   SOURCE_ID, '--cc', COLLEAGUE, '--replace', HANDLE])
+        words = command[command.index('draft-reply') + 1:]
+        self.assertEqual(words, ['Say "yes" & thank', '--thread-id', ROOT, '--source-id', SOURCE_ID, '--cc', COLLEAGUE,
+                                 '--replace', HANDLE])
         replaced = run(Engine(answer=lambda params: result(params['request_key'], draft_id=NEW_HANDLE, created=False,
-                       replaced=params['replace_draft_id'])), *command[2:])
+                       replaced=params['replace_draft_id'])), *words)
         self.assertEqual((replaced.code, replaced.value['message']), (0, 'Draft replaced in Gmail Drafts: ' + NEW_HANDLE))
 
     def test_a_draft_that_appeared_meanwhile_returns_the_written_text(self):

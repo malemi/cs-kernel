@@ -46,7 +46,7 @@ from datetime import datetime, timedelta, timezone
 
 from websockets.exceptions import WebSocketException
 
-from . import _time, config, crm, ingest, rpc
+from . import _time, config, crm, ingest, invocation, rpc
 from ._version import kernel_version
 from . import campaign as campaign_mod
 from . import filter as filt
@@ -290,7 +290,7 @@ def cmd_contacted(args) -> int:
         return 3
     from . import mailboxes
 
-    prog = settings.prog_name or "cs"
+    prog = invocation.program()
     try:
         fan = mailboxes.sent_to_here(settings, args.email, days=args.days)
     finally:
@@ -653,7 +653,7 @@ def cmd_unanswered(args) -> int:
                 f"  {r['email']:38.38} waiting {r['days_waiting']:>3}d  "
                 f"with {who}{since}{why}"
             )
-        print(f"  (hand one back: {settings.prog_name or 'cs'} escalated <email> "
+        print(f"  (hand one back: {invocation.program()} escalated <email> "
               f"--undo --commit)")
     if held:
         # Say WHY these are not in the list. A contact that silently stops being
@@ -665,7 +665,7 @@ def cmd_unanswered(args) -> int:
                 f"  {r['email']:38.38} resolved "
                 f"{_fmt_local(r['handled_at'], settings.timezone)}{why}"
             )
-        print(f"  (put one back: {settings.prog_name or 'cs'} handled <email> --undo)")
+        print(f"  (put one back: {invocation.program()} handled <email> --undo)")
     if resumed:
         # NOT filtered away: re-labelled, like every other section here. We
         # answered in this conversation and they wrote again after — usually a
@@ -1144,10 +1144,10 @@ def cmd_escalated(args) -> int:
           f"{' — ' + reason if reason else ''}")
     print("  the operator will not draft or write to them, and no campaign "
           "will deliver to them, until you release it:")
-    print(f"  release with `{settings.prog_name or 'cs'} escalated {email} "
+    print(f"  release with `{invocation.program()} escalated {email} "
           f"{' '.join('--also ' + a for a in aliases)}"
           f"{' ' if aliases else ''}--undo --commit`, or close it with "
-          f"`{settings.prog_name or 'cs'} handled {email} --why \"…\"` once it "
+          f"`{invocation.program()} handled {email} --why \"…\"` once it "
           f"is resolved.")
     # Deliberately NO engine write. `handled` closes the contact's tasks
     # because the work is over; here it is not, and closing the task would
@@ -1270,7 +1270,7 @@ def _dossier_report(settings, args, *, selected=None, deadline=None, owned_proce
     if older:
         # Outside the window is NOT outside the history: this is the line that
         # says the contact is not cold even when the dedup answer is "no".
-        print(f"  … plus {older} older message(s) to them — `{settings.prog_name or 'cs'} "
+        print(f"  … plus {older} older message(s) to them — `{invocation.program()} "
               f"history {email}` for all of it")
     print(f"  {fan.scope_line()}")
     if not fan.complete:
@@ -2529,10 +2529,10 @@ def main(argv=None) -> int:
                 f"read over IMAP, and --account switches only the engine profile.\n"
                 f"Answering anyway would report on the wrong mailbox. Ask a wider "
                 f"or an engine-backed question instead:\n"
-                f"  {settings.prog_name or 'cs'} history <email>"
+                f"  {invocation.program()} history <email>"
                 f"   — configured scope with read, unreadable and self-owner skips\n"
-                f"  {settings.prog_name or 'cs'} --account {args.account} thread <email>\n"
-                f"  {settings.prog_name or 'cs'} --account {args.account} ask \"<question>\"",
+                f"  {invocation.program()} --account {args.account} thread <email>\n"
+                f"  {invocation.program()} --account {args.account} ask \"<question>\"",
                 file=sys.stderr,
             )
             return 2
@@ -2550,7 +2550,7 @@ def main(argv=None) -> int:
                 f"--account switches only the engine profile, so it cannot narrow "
                 f"or widen that scope. Run it without the flag; to ask about one "
                 f"account's engine archive instead:\n"
-                f"  {settings.prog_name or 'cs'} --account {args.account} thread <email>",
+                f"  {invocation.program()} --account {args.account} thread <email>",
                 file=sys.stderr,
             )
             return 2

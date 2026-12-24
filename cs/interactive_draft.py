@@ -20,7 +20,7 @@ from uuid import UUID, uuid4
 
 from websockets.exceptions import InvalidHandshake
 
-from . import config, observability_operations, reply_refusals, rpc, state
+from . import config, invocation, observability_operations, reply_refusals, rpc, state
 from . import observability_causal as causal
 from .addr_match import AddrSet
 from .observability_producers import emit, observe
@@ -302,7 +302,7 @@ def _person_reply(settings, args):
                           "give a readable UTF-8 file, or - for standard input")
     key = _key(args, "draft", root)
     request = reply_refusals.Request(
-        program=settings.prog_name or "cs", root=root, key=key, instruction=instruction, body_file=body_file,
+        program=invocation.program(), root=root, key=key, instruction=instruction, body_file=body_file,
         source_id=(getattr(args, "source_id", None) or "").strip() or None, cc=None if cc is None else _addresses(cc),
         replace=named.strip() if named else None, check=check)
     own = sorted({settings.email_address.strip().lower(), *settings.self_email_set} - {""})

@@ -331,6 +331,8 @@ if "$VENV/bin/python" "$ROOT/tests/test_operator_request_guard.py"; then echo "O
 # reaches the engine once, opens no mailbox, reads no quoted text, and every
 # cause that remains is named with a next step that works.
 if "$VENV/bin/python" "$ROOT/tests/test_interactive_draft_continuity.py" && "$VENV/bin/python" "$ROOT/tests/test_person_reply.py"; then echo "OK"; else echo "FAIL: a person's reply is refused, compared, or left without a cause and a next step"; FAIL=1; fi
+# A next step is worth nothing when the shell does not know its first word.
+if "$VENV/bin/python" "$ROOT/tests/test_printed_command.py"; then echo "OK"; else echo "FAIL: a printed next step does not run as printed"; FAIL=1; fi
 if "$VENV/bin/python" "$ROOT/tests/test_draft_identity.py"; then echo "OK"; else echo "FAIL: authored MIME evidence regressed"; FAIL=1; fi
 # The tool that counts refusals before and after a release runs in both clones.
 if "$VENV/bin/python" "$ROOT/tests/test_person_reply_measure.py"; then echo "OK"; else echo "FAIL: the reply measurement miscounts, exposes private data or writes to the clone"; FAIL=1; fi

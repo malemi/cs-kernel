@@ -73,7 +73,7 @@ ADDRESS = "ADDRESS"
 class Request:
     """The command a person typed, so the next one can be printed exactly."""
 
-    program: str
+    program: str  # Shell text, as `invocation.program` gives it.
     root: str
     key: str
     instruction: str | None = None
@@ -85,7 +85,7 @@ class Request:
 
     def command(self, *, operation_id: str | None = None, **changes) -> str:
         value = dataclasses.replace(self, **changes)
-        parts = [value.program, "draft-reply"]
+        parts = ["draft-reply"]
         if value.instruction and value.body_file is None:
             parts.append(value.instruction)
         parts += ["--thread-id", value.root]
@@ -102,7 +102,7 @@ class Request:
             parts.append("--check")
         if operation_id:
             parts += ["--operation-id", operation_id]
-        return shlex.join(parts)
+        return f"{value.program} {shlex.join(parts)}"
 
 
 def clean(value) -> str:
