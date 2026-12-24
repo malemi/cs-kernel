@@ -448,24 +448,23 @@ def _automatic_completion(events, use, raw_use, raw_result, child, producer):
             isinstance(producer.get('file_identity'), list) and len(producer['file_identity']) == 5)
     from .operator_native_hooks import hook_indices
     hooks = hook_indices(events)
-    first = next(e for i, e in enumerate(events) if i not in hooks)
-    require(first.get('type') == 'system' and first.get('subtype') == 'init')
+    first = next(e for e in events if e.get('type') == 'system' and e.get('subtype') == 'init')
     session = first.get('session_id')
     require(isinstance(session, str) and re.fullmatch(r'[A-Za-z0-9-]+', session))
     require(first.get('claude_code_version') == CLAUDE_VERSION)
     require(sum(e.get('type') == 'system' and e.get('subtype') == 'init' for e in events) == 1)
     require(sum(e.get('type') == 'result' for e in events) == 1)
-    terminal = events[-1]
-    require(terminal.get('type') == 'result' and terminal.get('subtype') == 'success' and
+    terminal = next(e for e in events if e.get('type') == 'result')
+    require(terminal.get('subtype') == 'success' and
             terminal.get('is_error') is False and terminal.get('terminal_reason') == 'completed' and
             type(terminal.get('num_turns')) is int and terminal['num_turns'] > 0 and
             type(terminal.get('safety_stops')) is int and terminal['safety_stops'] == 0 and
             terminal.get('api_error_status') is None)
     require(type(terminal.get('result_index')) is int and terminal['result_index'] == 0 and
             terminal.get('origin') is None)
-    ids = [e.get('uuid') for e in events]
+    ids = [e['uuid'] for e in events if 'uuid' in e]
     require(all(isinstance(v, str) and v for v in ids) and len(ids) == len(set(ids)))
-    require(all(e.get('session_id') == session for e in events))
+    require(all(e.get('session_id', session) == session for e in events))
     starts = [(i, e) for i, e in enumerate(events) if e.get('type') == 'system' and
               e.get('subtype') == 'task_started' and e.get('tool_use_id') == use['tool_use_id']]
     require(len(starts) == 1)
@@ -497,10 +496,9 @@ def _automatic_completion(events, use, raw_use, raw_result, child, producer):
         if event.get('type') != 'system':
             continue
         subtype = event.get('subtype')
-        if index in hooks:
+        if index in hooks or subtype not in ('background_tasks_changed', 'task_started',
+                                             'task_updated', 'task_notification'):
             continue
-        require(subtype in ('init', 'background_tasks_changed', 'task_started',
-                            'task_updated', 'task_notification'))
         if subtype == 'background_tasks_changed':
             listing = event.get('tasks')
             require(isinstance(listing, list))
@@ -519,13 +517,13 @@ def _automatic_completion(events, use, raw_use, raw_result, child, producer):
             require(event.get('run_id') == run and index > start_index)
             if subtype == 'task_updated':
                 patch = event.get('patch')
+                require(isinstance(patch, dict))
                 if state == 'started':
-                    require(advertised and patch == {'is_backgrounded': True})
+                    require(advertised and patch.get('is_backgrounded') is True and 'status' not in patch)
                     state = 'backgrounded'
-                else:
+                elif 'status' in patch:
                     require(state == 'backgrounded' and result_index is not None and
-                            isinstance(patch, dict) and set(patch) == {'status', 'end_time'} and
-                            patch['status'] in ('completed', 'failed') and type(patch['end_time']) is int)
+                            patch['status'] in ('completed', 'failed'))
                     state = patch['status']
             elif subtype == 'task_notification':
                 require(state in ('completed', 'failed') and event.get('status') == state and

@@ -3,6 +3,8 @@
 import hashlib
 import json
 
+from .operator_native_composition import INIT_KEYS
+
 
 def continuation(events):
     """Return a complete multi-segment lifecycle proof, or None when unsupported."""
@@ -29,7 +31,6 @@ def _continuation(events):
     first = events[0]
     require(first.get('type') == 'system' and first.get('subtype') == 'init')
     session = identity(first['session_id'])
-    configuration = {k: v for k, v in first.items() if k != 'uuid'}
     uuids, tools, tool_results, tasks, runs = set(), {}, set(), {}, set()
     advertised, callbacks, completed = {}, [], []
     active, init_count, result_count, origin_run, terminal = False, 0, 0, None, None
@@ -43,7 +44,7 @@ def _continuation(events):
             subtype = event.get('subtype')
             if subtype == 'init':
                 require(not active)
-                require({k: v for k, v in event.items() if k != 'uuid'} == configuration)
+                require(all(event.get(k) == first.get(k) for k in INIT_KEYS))
                 if init_count:
                     require(bool(callbacks) and not advertised)
                     origin_run = callbacks.pop(0)

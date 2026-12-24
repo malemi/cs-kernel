@@ -375,11 +375,11 @@ def join(events, child, owner, producer=None, lifecycle=None, context_value=None
         from .operator_native_composition import composition
         if lifecycle is not None and composition(events, producer) != lifecycle:
             return []
-        sessions = {event.get('session_id') for event in events}
+        sessions = {event['session_id'] for event in events if 'session_id' in event}
         if len(sessions) != 1 or not next(iter(sessions)):
             return []
         session = next(iter(sessions))
-        uuids = [event.get('uuid') for event in events]
+        uuids = [event['uuid'] for event in events if 'uuid' in event]
         if (any(not isinstance(value,str) or not value for value in uuids)
                 or len(set(uuids)) != len(uuids)):
             return []

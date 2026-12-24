@@ -52,7 +52,7 @@ class ConstructedLifecycleTests(unittest.TestCase):
 
     def test_constructed_negative_field_mutations(self):
         mutations = [
-            (9, 'session_id', 'foreign'), (9, 'model', 'changed'),
+            (9, 'session_id', 'foreign'), (9, 'cwd', '/elsewhere'),
             (9, 'uuid', 'uuid-0'), (3, 'run_id', 'foreign'),
             (3, 'tool_use_id', 'foreign'), (3, 'task_type', 'agent'),
             (3, 'is_backgrounded', False), (6, 'task_id', 'foreign'),

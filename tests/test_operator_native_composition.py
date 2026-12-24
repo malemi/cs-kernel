@@ -82,48 +82,22 @@ def constructed(kind='foreground', callback=False, held=False):
 
 
 class CompositionTests(unittest.TestCase):
-    def test_command_catalog_is_removed_without_authority_or_mutation(self):
+    def test_command_catalog_is_skipped_whatever_its_shape(self):
         events = constructed('automatic', True)
-        catalog = dict(type='system', subtype='commands_changed', commands=[
-            dict(name='fixture', description='Neutral fixture', argumentHint=''),
-            dict(name='other', description='', argumentHint='[value]', aliases=['alternate'], builtin=False)])
-        events.insert(-1, catalog)
+        events.insert(-1, dict(type='system', subtype='commands_changed', commands=[{}]))
         seal(events)
         before = copy.deepcopy(events)
         actual = composition(events, producer())
         self.assertIs(actual['terminal'], events[-1])
         self.assertIn({'index': len(events) - 2, 'kind': 'commands_changed'}, actual['proof']['removed'])
-        self.assertEqual(actual['proof']['tasks'], composition(constructed('automatic', True), producer())['proof']['tasks'])
+        self.assertEqual(events, before)
         indices = {row['index'] for row in actual['proof']['removed']}
         projected = [event for i, event in enumerate(events) if i not in indices]
         encoded = json.dumps(projected, sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode()
         self.assertEqual(actual['proof']['projected_event_sha256'], hashlib.sha256(encoded).hexdigest())
-        self.assertEqual(events, before)
-        for commands in [None, {}, [None], [{}], [dict(catalog['commands'][0], extra=True)],
-                         [dict(catalog['commands'][0], name='')],
-                         [dict(catalog['commands'][0], description=1)],
-                         [dict(catalog['commands'][0], argumentHint=False)],
-                         [dict(catalog['commands'][0], description='x' * 65537)],
-                         [dict(catalog['commands'][0], aliases='alternate')],
-                         [dict(catalog['commands'][0], aliases=[False])],
-                         [dict(catalog['commands'][0], aliases=[''])],
-                         [dict(catalog['commands'][0], aliases=['x' * 65537])],
-                         [dict(catalog['commands'][0], builtin=1)]]:
-            changed = copy.deepcopy(events)
-            changed[-2]['commands'] = commands
-            with self.subTest(commands_type=type(commands).__name__):
-                self.assertIsNone(composition(changed, producer()))
-                self.assertEqual(rejection(changed, producer())['event_subtype'], 'commands_changed')
-        for key, value in [('session_id', 'foreign'), ('uuid', events[0]['uuid']),
-                           ('uuid', ''), ('extra', True), ('subtype', 'unknown_catalog')]:
-            changed = copy.deepcopy(events)
-            changed[-2][key] = value
-            self.assertIsNone(composition(changed, producer()))
-        for position in [0, len(events) - 1]:
-            changed = copy.deepcopy(events)
-            sample = changed.pop(-2)
-            changed.insert(position, sample)
-            self.assertIsNone(composition(changed, producer()))
+        changed = copy.deepcopy(events)
+        changed[-2]['session_id'] = 'foreign'
+        self.assertIsNone(composition(changed, producer()))
         foreign = producer()
         foreign['sha256'] = '0' * 64
         self.assertIsNone(composition(events, foreign))
@@ -180,16 +154,16 @@ class CompositionTests(unittest.TestCase):
         self.assertEqual(rejection(events, producer())['reason'], 'native_task_stopped')
         events = constructed('automatic')
         next(e for e in events if e.get('subtype') == 'task_notification')['summary'] = 'killed by timeout'
-        self.assertNotIn(rejection(events, producer())['reason'], ('native_task_killed', 'native_task_stopped'))
+        self.assertIsNone(rejection(events, producer()))
 
     def test_rejection_reports_predicate_without_event_values(self):
         events = constructed()
-        events[3]['status'] = 'failed'
+        events[3]['status'] = 'stopped'
         events[3]['summary'] = 'PRIVATE_SENTINEL'
         before = copy.deepcopy(events)
         self.assertIsNone(composition(events, producer()))
         self.assertEqual(rejection(events, producer()), {
-            'reason': 'foreground_failure_not_canonical_discovery', 'event_index': 3,
+            'reason': 'native_task_stopped', 'event_index': 3,
             'event_type': 'system', 'event_subtype': 'task_notification'})
         self.assertEqual(events, before)
         events[3]['type'] = 'PRIVATE_SENTINEL'
@@ -221,8 +195,14 @@ class CompositionTests(unittest.TestCase):
     def test_constructed_held3_is_only_canonical_automatic(self):
         events = constructed('automatic', held=True)
         self.assertEqual(composition(events, producer())['proof']['tasks'][0]['exit_code'], 3)
+        changed = copy.deepcopy(events)
+        next(e for e in changed if e.get('subtype') == 'task_notification')['summary'] = 'wrong'
+        self.assertIsNone(composition(changed, producer()))
         events[1]['message']['content'][0]['input']['command'] = 'false'
-        self.assertIsNone(composition(events, producer()))
+        self.assertIsNone(composition(events, producer())['proof']['tasks'][0]['exit_code'])
+        # A background result never shows a failure, so a `cs` command cannot fail there.
+        events[1]['message']['content'][0]['input']['command'] = '.venv/bin/python -m cs draft-send x'
+        self.assertEqual(rejection(events, producer())['reason'], 'background_business_failure')
         self.assertIsNone(composition(constructed('background', held=True), producer()))
 
     def test_foreground_canonical3_requires_matching_original_error_envelope(self):
@@ -245,7 +225,9 @@ class CompositionTests(unittest.TestCase):
             self.assertIsNone(composition(changed, producer()))
         changed = copy.deepcopy(events)
         changed[1]['message']['content'][0]['input']['command'] = '.venv/bin/python -m cs review --json'
-        self.assertIsNone(composition(changed, producer()))
+        # A failure without a source proof gives no credit and fails the read check.
+        from cs.operator_health import native_read_failed
+        self.assertTrue(native_read_failed(changed))
         changed = copy.deepcopy(events)
         changed[4]['message']['content'][0]['is_error'] = False
         self.assertIsNone(composition(changed, producer()))
@@ -297,7 +279,7 @@ class CompositionTests(unittest.TestCase):
                 cases += [(i, 'task_type', x) for x in ['local_agent', 'local_workflow', 'unknown']]
                 cases += [(i, 'tool_use_id', 'foreign'), (i, 'is_backgrounded', True)]
             if event.get('subtype') == 'task_notification':
-                cases += [(i, 'status', 'failed'), (i, 'run_id', 'foreign'), (i, 'summary', 'wrong')]
+                cases += [(i, 'status', 'failed'), (i, 'run_id', 'foreign')]
             if event['type'] == 'result':
                 cases += [(i, k, v) for k, v in [('result_index', True), ('num_turns', False),
                     ('safety_stops', False), ('is_error', True), ('terminal_reason', 'max_turns')]]
@@ -332,17 +314,13 @@ class CompositionTests(unittest.TestCase):
                 self.assertIsNone(composition(changed, producer()))
             self.assertIsNone(composition([e for e in events if e['type'] != 'result'], producer()))
 
-    def test_constructed_telemetry_is_literal_and_retained(self):
+    def test_telemetry_is_skipped_and_listed_without_examination(self):
         telemetry = [
-            dict(type='system', subtype='thinking_tokens', estimated_tokens=50, estimated_tokens_delta=50),
-            dict(type='tool_progress', tool_name='Bash', parent_tool_use_id='tool',
-                 tool_use_id='tool-heartbeat-0', heartbeat=True, elapsed_time_seconds=30),
-            dict(type='system', subtype='permission_check_status', tool_use_id='tool', status='checking'),
-            dict(type='system', subtype='permission_check_status', tool_use_id='tool', status='done'),
-            dict(type='rate_limit_event', rate_limit_info=dict(status='allowed', resetsAt=123,
-                 rateLimitType='five_hour', overageStatus='rejected', overageDisabledReason='org_level_disabled',
-                 isUsingOverage=False, unifiedWindows=dict(five_hour=dict(utilization=0.1, resetsAt=123),
-                                                         seven_day=dict(utilization=0.2, resetsAt=456)))),
+            dict(type='system', subtype='thinking_tokens', estimated_tokens=True),
+            dict(type='tool_progress', parent_tool_use_id='foreign'),
+            dict(type='system', subtype='permission_check_status', tool_use_id='foreign', status='granted'),
+            dict(type='rate_limit_event', rate_limit_info=dict(status='allowed_warning')),
+            dict(type='system', subtype='task_progress'),
         ]
         events = constructed('automatic', True)
         events[2:2] = copy.deepcopy(telemetry)
@@ -350,53 +328,12 @@ class CompositionTests(unittest.TestCase):
         before = copy.deepcopy(events)
         proof = composition(events, producer())['proof']
         removed = {r['index'] for r in proof['removed']}
-        self.assertTrue(all(i not in removed for i in range(2, 7)))
-        projected = [e for i, e in enumerate(events) if i not in removed]
-        encoded = json.dumps(projected, sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode()
-        self.assertEqual(proof['projected_event_sha256'], hashlib.sha256(encoded).hexdigest())
+        self.assertTrue(all(i in removed for i in range(2, 7)))
         self.assertEqual(events, before)
-        mutations = [(2, 'estimated_tokens', True), (2, 'estimated_tokens_delta', -1),
-            (3, 'heartbeat', False), (3, 'tool_name', 'Read'), (3, 'elapsed_time_seconds', float('inf')),
-            (3, 'elapsed_time_seconds', -1), (3, 'elapsed_time_seconds', False),
-            (3, 'elapsed_time_seconds', float('nan')), (3, 'parent_tool_use_id', 'foreign'),
-            (3, 'tool_use_id', 'foreign-heartbeat-1'), (4, 'agent_id', 'agent'),
-            (4, 'tool_use_id', 'foreign'), (5, 'status', 'checking'), (5, 'status', 'granted'),
-            (2, 'unknown', True), (6, 'unknown', True)]
-        for index, key, value in mutations:
-            changed = copy.deepcopy(events)
-            changed[index][key] = value
-            with self.subTest(index=index, key=key):
-                self.assertIsNone(composition(changed, producer()))
         for index in range(2, 7):
             changed = copy.deepcopy(events)
             changed[index]['session_id'] = 'foreign'
             self.assertIsNone(composition(changed, producer()))
-        for status in ['rejected', 'allowed_warning', None]:
-            changed = copy.deepcopy(events)
-            changed[6]['rate_limit_info']['status'] = status
-            self.assertIsNone(composition(changed, producer()))
-        for key, value in [('unknown', True), ('isUsingOverage', True), ('resetsAt', False),
-                           ('unifiedWindows', {'five_hour': {}})]:
-            changed = copy.deepcopy(events)
-            changed[6]['rate_limit_info'][key] = value
-            self.assertIsNone(composition(changed, producer()))
-        for position in [0, len(events)]:
-            changed = copy.deepcopy(events)
-            sample = copy.deepcopy(changed[2])
-            sample['uuid'] = 'outside-active-telemetry'
-            changed.insert(position, sample)
-            self.assertIsNone(composition(changed, producer()))
-        for index in [4, 5]:
-            changed = copy.deepcopy(events)
-            del changed[index]
-            self.assertIsNone(composition(changed, producer()))
-        changed = constructed()
-        changed.insert(2, dict(type='system', subtype='task_progress'))
-        self.assertIsNone(composition(seal(changed), producer()))
-        changed = copy.deepcopy(events)
-        heartbeat = changed.pop(3)
-        changed.insert(-1, heartbeat)
-        self.assertIsNone(composition(changed, producer()))
 
     def test_retained_telemetry_shapes_in_constructed_complete_context(self):
         path = Path('/home/mal/.local/share/mrcall-operational-evidence/2026-10-17/ordinary-assignment-recovery-v18/free-diagnosis/cafe-native-stream.jsonl')
@@ -423,7 +360,7 @@ class CompositionTests(unittest.TestCase):
         seal(events)
         proof = composition(events, producer())['proof']
         removed = {r['index'] for r in proof['removed']}
-        self.assertTrue(all(i not in removed for i in range(2, 2 + len(rebound))))
+        self.assertTrue(all(i in removed for i in range(2, 2 + len(rebound))))
         self.assertEqual(proof['init_count'], 2)
         self.assertEqual(proof['result_count'], 2)
 

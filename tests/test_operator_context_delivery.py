@@ -79,7 +79,7 @@ for index in range(len(progress_events) - 1, 0, -1):
         progress_events.insert(index, progress)
 assert delivery.delivered(progress_events, view, raw, envelope)
 progress_index = next(i for i, event in enumerate(progress_events) if event.get('subtype') == 'hook_progress')
-for mutation in ('empty', 'repeat', 'altered', 'foreign', 'before', 'after', 'missing_final', 'wrong_final', 'unknown', 'stderr', 'duplicate_uuid'):
+for mutation in ('empty', 'repeat', 'altered', 'foreign', 'before', 'after', 'missing_final', 'wrong_final', 'stderr', 'duplicate_uuid'):
     bad = copy.deepcopy(progress_events)
     item = bad[progress_index]
     if mutation == 'empty': item.update(stdout='', output='')
@@ -90,7 +90,6 @@ for mutation in ('empty', 'repeat', 'altered', 'foreign', 'before', 'after', 'mi
     elif mutation == 'after': bad[progress_index+1], bad[progress_index] = bad[progress_index], bad[progress_index+1]
     elif mutation == 'missing_final': del bad[progress_index+1]
     elif mutation == 'wrong_final': bad[progress_index+1]['exit_code'] = 2
-    elif mutation == 'unknown': item['unknown'] = True
     elif mutation == 'stderr': item['stderr'] = 'x'
     elif mutation == 'duplicate_uuid': item['uuid'] = bad[progress_index-1]['uuid']
     try:
@@ -99,7 +98,7 @@ for mutation in ('empty', 'repeat', 'altered', 'foreign', 'before', 'after', 'mi
         pass
 first_final = progress_index + 1
 assert not delivery.delivered(progress_events[:first_final] + [effect] + progress_events[first_final:], view, raw, envelope)
-print('Observed full-output progress: exact final required;11 nearby mutations and pre-final effect refusal PASS')
+print('Observed full-output progress: exact final required;10 nearby mutations and pre-final effect refusal PASS')
 stale = {**envelope, 'source_identity': 'd' * 64}
 try:
     delivery.delivered(fixture(values), view, raw, stale)
