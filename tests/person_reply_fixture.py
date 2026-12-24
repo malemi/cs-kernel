@@ -121,14 +121,15 @@ def settings(**changes):
                            engine_ws_url='wss://engine.example', cs_triage_mode='draft', **changes)
 
 
-def run(engine, *arguments, home=None, changes=None, messages=(), env=None, stdin=None):
+def run(engine, *arguments, home=None, changes=None, messages=(), env=None, stdin=None, gmail_reader=None):
     """Run the real command line; return its exit code, JSON object and spoken text.
 
     Every path of the clone derives from HOME, so a test never touches a real one.
     """
     if home is None:
         with tempfile.TemporaryDirectory() as home:
-            return run(engine, *arguments, home=home, changes=changes, messages=messages, env=env, stdin=stdin)
+            return run(engine, *arguments, home=home, changes=changes, messages=messages, env=env, stdin=stdin,
+                       gmail_reader=gmail_reader)
 
     def read(chosen, address, **options):
         options['observation']['inventory_complete'] = True
@@ -140,7 +141,7 @@ def run(engine, *arguments, home=None, changes=None, messages=(), env=None, stdi
         stack.enter_context(patch.dict(os.environ, {'HOME': str(home), **scheduled, **(env or {})}))
         stack.enter_context(patch.object(config, 'load', return_value=settings(**(changes or {}))))
         stack.enter_context(patch.object(rpc, 'call_sync', side_effect=engine.call))
-        stack.enter_context(patch.object(gmail_archive, 'thread_with', side_effect=read))
+        stack.enter_context(patch.object(gmail_archive, 'thread_with', side_effect=gmail_reader or read))
         if stdin is not None:
             stack.enter_context(patch('sys.stdin', SimpleNamespace(buffer=io.BytesIO(stdin), isatty=lambda: False)))
         stack.enter_context(contextlib.redirect_stdout(out))

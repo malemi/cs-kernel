@@ -84,7 +84,7 @@ class NoComparison(unittest.TestCase):
             for arguments in ((), ('--source-id', SOURCE_ID)):
                 with self.subTest(arguments=arguments):
                     engine.calls.clear()
-                    reply = run(engine, 'Answer', '--thread-id', ROOT, *arguments)
+                    reply = run(engine, 'Answer', '--thread-id', ROOT, *arguments, gmail_reader=forbidden)
                     self.assertEqual(reply.code, 0, reply.value)
                     self.assertEqual(engine.methods(), ['system.capabilities', 'drafts.compose_reply'])
 
