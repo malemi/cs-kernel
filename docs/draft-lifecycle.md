@@ -63,6 +63,11 @@ Each refusal is one ERROR in the diagnostic log and appears in the problem inbox
 until a draft is prepared on the same thread. `--check` logs INFO only. See
 [operator observability](operator-observability.md#refused-replies-of-a-person).
 
+`scripts/person_reply_measure.py` counts refusals by cause over a fixed list of
+threads of one clone: `select` writes the list, `before` replays the comparison
+of `v0.76.1`, and `after` runs `--check`. It creates nothing and prints counts
+only; it fails on a cause outside the closed list.
+
 ### A scheduled session replies
 
 The launcher's mode selects the verb. Draft mode uses `cs draft-reply` and an

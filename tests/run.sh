@@ -332,6 +332,8 @@ if "$VENV/bin/python" "$ROOT/tests/test_operator_request_guard.py"; then echo "O
 # cause that remains is named with a next step that works.
 if "$VENV/bin/python" "$ROOT/tests/test_interactive_draft_continuity.py" && "$VENV/bin/python" "$ROOT/tests/test_person_reply.py"; then echo "OK"; else echo "FAIL: a person's reply is refused, compared, or left without a cause and a next step"; FAIL=1; fi
 if "$VENV/bin/python" "$ROOT/tests/test_draft_identity.py"; then echo "OK"; else echo "FAIL: authored MIME evidence regressed"; FAIL=1; fi
+# The tool that counts refusals before and after a release runs in both clones.
+if "$VENV/bin/python" "$ROOT/tests/test_person_reply_measure.py"; then echo "OK"; else echo "FAIL: the reply measurement miscounts, exposes private data or writes to the clone"; FAIL=1; fi
 
 step "9. unanswered open-logic (deterministic Sent-anchored sweep)"
 # `cs unanswered` replaced a NON-DETERMINISTIC LLM discovery query (incident

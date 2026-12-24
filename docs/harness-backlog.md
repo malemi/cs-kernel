@@ -65,6 +65,13 @@ would prevent. Delete an entry as the enforcement lands.
   calls them. Remove both with `_window_thread_ids` and their tests, after
   checking that no clone's `ext/` uses them. Discovered: 2026-12-24.
 
+- [ ] **`tests/test_operator_dossier.py` is not in the gate and is stale.**
+  Owner: cs-kernel. Its `M2_NATIVE` settings lack `cs_triage_mode`, so the cases
+  that expect one assignment check stop before it, on `v0.76.1` too. Its
+  two-second limits also fail on a loaded host. Repair the fixture, measure the
+  limits from the start of the work as `test_operator_executor.py` does, and add
+  the file to `tests/run.sh`. Discovered: 2026-12-24.
+
 ## Oversized docs — reviewed
 
 Verdicts recorded for every document the gate's size advisory names. `split` is
