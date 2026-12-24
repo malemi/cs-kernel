@@ -58,7 +58,9 @@ WARNINGS = {
 WAITS = {
     "source_create_unconfirmed": "another draft for this mail is still being written",
     "source_update_unconfirmed": "the draft that answers this mail is still being changed",
+    "source_operation_unconfirmed": "an earlier operation on this mail is not finished",
     "source_send_unconfirmed": "an answer to this mail was sent, or is being sent, and is not confirmed in Sent yet",
+    "legacy_send_unconfirmed": "an answer to this mail was sent, or is being sent, and is not confirmed in Sent yet",
     "draft_update_operation_unconfirmed": "the draft you named is still being changed by an earlier request",
     "draft_send_operation_unconfirmed": "the draft you named was already sent, or is being sent",
 }
@@ -168,11 +170,13 @@ def _after_waiting(result: dict, request: Request) -> str:
     """The engine settles a write from Drafts after five minutes, and a send from Sent only."""
     if _waiting(result) == "draft_send_operation_unconfirmed":
         named = shlex.quote(request.replace or "HANDLE")
-        return (f"look in Sent; if the reply is there, nothing is left to do. To write another one, move that draft to "
-                f"Trash ({request.program} draft-delete {named} --commit) and " + _with_text(result, request, replace=None))
-    if _waiting(result) == "source_send_unconfirmed":
-        return ("look in Sent; if the reply is there, nothing is left to do. If it is not there after a few minutes, "
-                "answer in Gmail, or " + _with_text(result, request))
+        return (f"look in Sent. If the reply is not there after a few minutes, send that draft from Gmail. If it is there "
+                f"and you want to write another one, move that draft to Trash ({request.program} draft-delete {named} "
+                "--commit) and " + _with_text(result, request, replace=None))
+    if _waiting(result) in ("source_send_unconfirmed", "legacy_send_unconfirmed"):
+        # Repeating the command ends the wait only once Sent shows the reply.
+        return ("look in Sent. If the reply is there and you want to write another one, " + _with_text(result, request)
+                + ". If it is not there after a few minutes, answer in Gmail")
     return "wait five minutes, look in Drafts, then " + _with_text(result, request)
 
 
@@ -313,7 +317,9 @@ def spoken(result: dict) -> list[str]:
               f"{clean(row.get('subject')) or '(no subject)'}" for row in result.get("answerable") or []]
     lines += _facts(result)
     if result.get("unsaved_body"):
-        lines += ["The text of the reply, which no draft holds:", str(result["unsaved_body"])]
+        unknown = result.get("state") == "uncertain" and not _waiting(result)
+        lines += ["The text of the reply, " + ("in case no draft holds it:" if unknown else "which no draft holds:"),
+                  str(result["unsaved_body"])]
     return lines
 
 

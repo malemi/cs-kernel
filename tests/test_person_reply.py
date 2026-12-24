@@ -341,7 +341,9 @@ class Waiting(unittest.TestCase):
     CASES = {
         'source_create_unconfirmed': ((), 'another draft for this mail', 'five minutes'),
         'source_update_unconfirmed': ((), 'the draft that answers this mail', 'five minutes'),
+        'source_operation_unconfirmed': ((), 'an earlier operation on this mail', 'five minutes'),
         'source_send_unconfirmed': ((), 'an answer to this mail', 'look in Sent'),
+        'legacy_send_unconfirmed': ((), 'an answer to this mail', 'look in Sent'),
         'draft_update_operation_unconfirmed': (('--replace', HANDLE), 'the draft you named', 'five minutes'),
         'draft_send_operation_unconfirmed': (('--replace', HANDLE), 'the draft you named', 'look in Sent'),
     }
@@ -359,6 +361,11 @@ class Waiting(unittest.TestCase):
                 self.assertNotIn('--operation-id', reply.value['next_step'])
                 self.assertIn('draft-reply Answer --thread-id', reply.value['next_step'])
 
+    def test_a_send_that_never_shows_in_sent_ends_in_gmail_and_not_in_a_loop(self):
+        step = run(Engine(answer=waits('source_send_unconfirmed')), *BASE).value['next_step']
+        self.assertIn('If it is not there after a few minutes, answer in Gmail', step)
+        self.assertLess(step.index('draft-reply'), step.index('If it is not there'))
+
     def test_a_draft_that_was_sent_is_not_named_again_as_the_one_to_replace(self):
         reply = run(Engine(answer=waits('draft_send_operation_unconfirmed')), *BASE, '--replace', HANDLE)
         self.assertIn('draft-delete ' + HANDLE + ' --commit', reply.value['next_step'])
@@ -368,6 +375,18 @@ class Waiting(unittest.TestCase):
         reply = run(Engine(answer=waits('source_create_unconfirmed', unsaved_body='Written text.')), *BASE)
         self.assertIn('Written text.', reply.spoken)
         self.assertIn('--body-file TEXT_FILE', reply.value['next_step'])
+
+
+class UnsavedText(unittest.TestCase):
+    def test_the_text_is_not_called_lost_while_a_draft_may_hold_it(self):
+        unknown = run(Engine(answer=lambda params: result(params['request_key'], ok=False, state='uncertain',
+            cause='effect_unconfirmed', detail='draft_creation_unconfirmed', effect_certainty='unconfirmed',
+            draft_id=None, created=None, current_draft=None, unsaved_body='Written text.')), *BASE)
+        self.assertIn('Written text.', unknown.spoken)
+        self.assertNotIn('which no draft holds', unknown.spoken)
+        refused = run(Engine(answer=lambda params: refusal(params['request_key'], 'draft_not_saved',
+                                                          unsaved_body='Written text.')), *BASE)
+        self.assertIn('which no draft holds', refused.spoken)
 
 
 class CopiedPeople(unittest.TestCase):
