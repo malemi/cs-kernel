@@ -119,6 +119,12 @@
       "Bash(cs draft-delete:*)"
     ],
     "deny": [
+      "Bash(.venv/bin/python -m cs analysis:*)",
+      "Bash(.venv/bin/python3 -m cs analysis:*)",
+      "Bash(.venv/bin/cs analysis:*)",
+      "Bash(python -m cs analysis:*)",
+      "Bash(python3 -m cs analysis:*)",
+      "Bash(cs analysis:*)",
       "Bash(.venv/bin/python -m cs rpc operator.rules.decide:*)",
       "Bash(.venv/bin/python3 -m cs rpc operator.rules.decide:*)",
       "Bash(.venv/bin/cs rpc operator.rules.decide:*)",
