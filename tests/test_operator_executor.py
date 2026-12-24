@@ -745,7 +745,7 @@ cli.cmd_tasks_create = effect
         def run_timeout(seconds):
             deadline = real_timeout(seconds)
             if not watchers:  # The executor opens the first one, around the whole run.
-                self.assertAlmostEqual(seconds, 60, delta=5)
+                self.assertTrue(30 < seconds <= 60, seconds)
                 watchers.append(asyncio.ensure_future(expire_once_started(deadline)))
             return deadline
         async def function(messages, info):

@@ -165,9 +165,9 @@ class AliasRuntimeTests(base.ExecutorTests):
 
     def test_actual_child_uses_absolute_deadline_and_reaps_existing_cli_control(self):
         import time
-        absolute=time.monotonic_ns()+2000000000
+        # The shared case checks a budget of one minute: the job's own deadline governs, not the 10800 seconds.
         with patch.object(self,'runtime',side_effect=lambda **kwargs:base.ExecutorTests.runtime(self,
-                deadline_seconds=10800,job_deadline_monotonic_ns=absolute)):
+                deadline_seconds=10800,job_deadline_monotonic_ns=time.monotonic_ns()+60*10**9)):
             base.ExecutorTests.test_executor_deadline_has_finite_diagnostic_and_reaps_child(self)
 
     def test_real_trickling_http_and_dns_abort_reap_owned_worker_before_ten_seconds(self):
