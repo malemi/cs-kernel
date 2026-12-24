@@ -735,10 +735,24 @@ cli.cmd_tasks_create = effect
         self.install_services()
         site = self.base/'fixture-services/sitecustomize.py'
         site.write_text(site.read_text() + '\nimport time\ndef sleeping_ask(args):\n open(os.environ["FIXTURE_EFFECT_COUNT"],"w").write("read-started")\n time.sleep(90)\n return 0\ncli.cmd_ask = sleeping_ask\n')
-        runtime = self.runtime(deadline_seconds=2)
+        runtime = self.runtime(deadline_seconds=60)
+        real_timeout, watchers = asyncio.timeout, []
+        async def expire_once_started(deadline):
+            # The run's deadline passes while the child works, never while Python starts.
+            while not (self.base/'effects.txt').exists():
+                await asyncio.sleep(0.05)
+            deadline.reschedule(asyncio.get_running_loop().time() + 0.5)
+        def run_timeout(seconds):
+            deadline = real_timeout(seconds)
+            if not watchers:  # The executor opens the first one, around the whole run.
+                self.assertAlmostEqual(seconds, 60, delta=5)
+                watchers.append(asyncio.ensure_future(expire_once_started(deadline)))
+            return deadline
         async def function(messages, info):
             return ModelResponse(parts=[ToolCallPart('run_cs',{'argv':['ask','fixture sleep']},tool_call_id='fixture')])
-        terminal = self.run_async(runtime.run('Fixture deadline',model=FunctionModel(function)))
+        with patch('cs.operator_executor.asyncio.timeout', run_timeout):
+            terminal = self.run_async(runtime.run('Fixture deadline',model=FunctionModel(function)))
+        self.assertEqual(len(watchers), 1)
         self.assertEqual(terminal,'timeout')
         rows = [r.payload for r in parse_journal(Path(self.config.journal_path))]
         self.assertEqual(rows[-1].diagnostic.cause,'executor_deadline')
