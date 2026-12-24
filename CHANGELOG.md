@@ -1,6 +1,39 @@
 # Changelog — cs-kernel
 
-## Unreleased
+## v0.78.0 — 2026-12-24 (MINOR)
+
+The scheduled run keeps working when Claude Code updates itself on the machine, a run
+that finished is recorded as finished, and a subscription can answer the engine's mail
+analysis. The run now starts its own copy of the reviewed build and reads its own
+settings, so `cs cron install --copy-only` must run on each clone after the pin moves.
+
+**Each clone keeps its own copy of Claude Code 2.1.296.** The scheduled run starts
+`<state>/claude/versions/2.1.296`, checked by its SHA-256, and never the build that
+`CLAUDE_BIN` names. `cs cron install` fetches it and writes no crontab line without it;
+`--copy-only` fetches it and leaves the crontab as it is. A missing or altered copy stops
+the run before any call, with the notice `reviewed_build_unavailable`.
+
+**The run owns its settings.** It loads the settings of the project only, so no hook,
+plugin, MCP server or instruction file of the operator's account reaches it. What it needs
+is stated by the kernel: auto mode, the effort (`CS_OPERATOR_EFFORT`, default `xhigh`),
+allow rules for its own steps and deny rules for inline code. The rules for a founder
+account exist only where the founder sweep is on, and only for that account.
+
+**A finished run is recorded as finished.** The check of the run's events reads strictly
+what its proof needs and skips the rest, so a new event or field of the build no longer
+turns finished work into a failure.
+
+**An agent run calls three engine methods.** Through `cs rpc` it may call
+`emails.list_by_thread`, `emails.search` and `tasks.list`; anything else is refused with
+exit 3. A clone with a wrapper of its own names it in `[local_scripts].agent_wrappers`.
+
+**A subscription's quota is waited for.** With `cron_fallback_budget_usd = 0` a quota
+refusal before any work records `quota_wait`, exits 75 and writes
+`<state>/operator-quota-wait.json`; no other service is used.
+
+**A crontab that cannot be read is never rewritten.** A failed `crontab -l` read as an
+empty crontab, so the next write deleted every line. Now only the message that the user
+has no crontab reads as empty.
 
 **`cs analysis run` answers the engine's mail analysis with a Claude subscription.**
 The engine hands out one model request at a time (`preparation.external_start`,
@@ -24,6 +57,17 @@ the mailbox ended with 1 already, but its notice named damaged evidence; it now 
 `mailbox_read_incomplete`. Neither run closes an earlier problem. One conversation with an
 unknown owner, while the rest was worked, still ends with 0. `cs unanswered --json` has
 the new field `assignments_unreadable`, true or false.
+
+**Migration.** Run `cs update`, then `cs cron install --copy-only`. A clone that runs on
+a subscription sets `cron_fallback_budget_usd = 0`; a clone with its own cron wrapper
+declares it in `agent_wrappers`. `cs analysis` does nothing until the clone has an
+`[analysis]` table and runs `cs analysis install`.
+
+**Re-collaudo tier: full on BOTH maintained clones.** The release changes what starts a
+scheduled run, what the run may do and how its result is judged. The checks send nothing
+and create at most one draft in each clone; the
+[delivery plan](docs/execution-plans/2026-12-24-cron-survives-claude-updates.md) lists
+them.
 
 ## v0.77.1 — 2026-12-24 (PATCH)
 

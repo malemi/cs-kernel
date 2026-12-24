@@ -310,6 +310,33 @@ or invalid input stays incomplete and held; the larger envelope grants no replay
 assignment or send permission. The existing release plan owns adoption and
 unchanged strict BOTH-clone acceptance.
 
+## The scheduled run: build, settings and engine methods
+
+The supervisor starts `<state>/claude/versions/2.1.296`, the clone's own copy of the
+reviewed build, checked by its SHA-256 before every launch
+([`operator_discovery_receipt.py`](../cs/operator_discovery_receipt.py)). `CLAUDE_BIN` and the
+build that the operator's account updates do not matter to it. `cs cron install` fetches the
+copy, and `cs cron install --copy-only` does only that. Without a matching copy the run stops
+before any call, with the notice `reviewed_build_unavailable`.
+
+The run passes `--setting-sources project --permission-mode auto --strict-mcp-config` and
+`--effort` (`CS_OPERATOR_EFFORT`, default `xhigh`), and writes its own settings file next to
+its hooks: no automatic memory, no update, allow rules for the steps the templates name, and
+deny rules for inline code. It excludes the instruction files above the clone. The founder
+account gets a rule only where `founder_sweep.enabled` is set.
+
+In a scheduled run `cs rpc` answers only `emails.list_by_thread`, `emails.search` and
+`tasks.list` ([`agent_run.py`](../cs/agent_run.py)); anything else exits 3 with
+`Method not allowed in a scheduled agent run`. A run is recognised by its environment markers
+or by an ancestor that is the supervisor or a cron wrapper of the clone; a wrapper other than
+`bin/cs_operator_cron.sh` is declared in `[local_scripts].agent_wrappers`. This is no boundary
+against code that the run writes itself.
+
+The check of a finished run reads strictly what its proof needs and skips every other event.
+It accepts a run without a task event and a result that is not the last event, records at most
+16 refused calls, and gives no credit for a failed command that is not a `cs` business
+command.
+
 ## Deterministic ordinary-run health
 
 The local [ordinary-health repair](execution-plans/2026-10-15-ordinary-operator-health.md)
