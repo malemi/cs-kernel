@@ -363,8 +363,9 @@ class Waiting(unittest.TestCase):
 
     def test_a_send_that_never_shows_in_sent_ends_in_gmail_and_not_in_a_loop(self):
         step = run(Engine(answer=waits('source_send_unconfirmed')), *BASE).value['next_step']
-        self.assertIn('If it is not there after a few minutes, answer in Gmail', step)
-        self.assertLess(step.index('draft-reply'), step.index('If it is not there'))
+        self.assertIn('If the reply is not there after a few minutes, answer in Gmail', step)
+        self.assertLess(step.index('answer in Gmail'), step.index('draft-reply'))
+        self.assertTrue(step.endswith(SOURCE_ID), step)  # Nothing follows the command, so it can be copied.
 
     def test_a_draft_that_was_sent_is_not_named_again_as_the_one_to_replace(self):
         reply = run(Engine(answer=waits('draft_send_operation_unconfirmed')), *BASE, '--replace', HANDLE)

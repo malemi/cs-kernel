@@ -175,8 +175,8 @@ def _after_waiting(result: dict, request: Request) -> str:
                 "--commit) and " + _with_text(result, request, replace=None))
     if _waiting(result) in ("source_send_unconfirmed", "legacy_send_unconfirmed"):
         # Repeating the command ends the wait only once Sent shows the reply.
-        return ("look in Sent. If the reply is there and you want to write another one, " + _with_text(result, request)
-                + ". If it is not there after a few minutes, answer in Gmail")
+        return ("look in Sent. If the reply is not there after a few minutes, answer in Gmail. If it is there and you "
+                "want to write another one, " + _with_text(result, request))
     return "wait five minutes, look in Drafts, then " + _with_text(result, request)
 
 
