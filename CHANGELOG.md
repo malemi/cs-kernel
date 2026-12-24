@@ -35,8 +35,15 @@ seen for 30 days is deleted.
 
 **An old inbox is reported.** `cs monitor status`, `cs monitor events` and `cs logs`
 return `inbox`, with the time of the last collection and `stale`, which is true
-after one hour. `cs review` and `cs-diagnose` say it too. When a collection fails,
-its log names the exception class and the kernel source line.
+after one hour. `cs review` and `cs-diagnose` say it too. These readers wait up to two
+seconds for a collection that is writing, instead of reporting the store as
+unreadable. When a collection fails, its log names the exception class and the kernel
+source line.
+
+**A scheduled run reads the new line too.** `cs review --json` has one new field,
+`problem_collection`: this line, or null. The scheduled run validates every field of
+that review before it selects mail, and refuses the whole run on a field it does not
+know. `cs/operator_inventory_material.py` declares the new one.
 
 **After the upgrade.** The first run writes the inbox with the clone's own problems,
 refused replies among them. The engine's events since the stop, about 450,000 per
@@ -63,11 +70,23 @@ templates of `cs-stripe` and `docs/ARCHITECTURE.md`.
 **Migration.** Run `cs update`: it changes `cs-diagnose`, `cs-stripe` and
 `docs/ARCHITECTURE.md`. The store needs no step, and the engine stays as it is.
 
-**Re-collaudo tier: live read-only on BOTH maintained clones.** The release touches
-no send path, campaign, mailbox reader, auth boundary or permission rule. On each
-clone run `cs draft-reply --check` on a real conversation and one next step that it
-prints, let the collector run once, and confirm that `cs monitor status` reports
-`stale: false`.
+**Re-collaudo tier: live read-only on BOTH maintained clones, with one scheduled
+pass.** Nothing is sent and no draft is created. The release changes no campaign,
+mailbox reader, auth boundary or permission rule. It does change what a scheduled run
+reads before it selects mail, and the MrCall clone sends from such a run. On each clone:
+
+1. Before and after the installation, one pass with scheduled origin in the clone's
+   folder: the `CS_OPERATOR_HEALTH_CONTEXT` of a scheduled run with `workset_enabled`
+   true and a new private directory, then `cs tasks --json`, `cs review --json` and
+   `cs unanswered --days 14 --json --all-buckets`. The last command needs exactly
+   these arguments in this order; any other form does not validate the review. It
+   passes when `inventory-view-envelope.json` exists in that directory and
+   `triage_workset.complete` is true. Compare Sent and Drafts before and after: the
+   pass sends nothing and creates no draft. It syncs the mailbox, moves the turn of at
+   most two conversations in the scheduled queue, and the engine may ask its model
+   whether a new mail needs a reply.
+2. `cs draft-reply --check` on a real conversation, and one next step that it prints.
+3. One run of the collector. `cs monitor status` then reports `stale: false`.
 
 ## v0.77.0 — 2026-12-24 (MINOR)
 

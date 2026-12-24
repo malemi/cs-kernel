@@ -10,6 +10,7 @@ import io
 import json
 import os
 from pathlib import Path
+import sqlite3
 import tempfile
 import threading
 import time
@@ -345,6 +346,20 @@ class Reports(Fixture):
         self.assertEqual(overdue(settings), "The age of the problem inbox is unknown: DatabaseError")
         settings.engine_owner_uid = "another"
         self.assertEqual(overdue(settings), "The age of the problem inbox is unknown: ValueError")
+
+    def test_a_running_collection_is_not_reported_as_an_unreadable_inbox(self):
+        from cs.operational_inbox import overdue
+        settings = SimpleNamespace(state_dir=self.root, engine_owner_uid="owner", slug="example",
+                                   observability=SimpleNamespace(monitor_config_path=str(self.root / "monitor.json")))
+        self.collect([])
+        self.run_cli("status")
+        for read in (lambda: self.assertIsNone(overdue(settings)), lambda: self.assertEqual(self.run_cli("status").code, 0)):
+            collection = sqlite3.connect(Path(self.config.state_dir) / "monitor.sqlite3", check_same_thread=False)
+            collection.execute("BEGIN EXCLUSIVE")
+            finished = threading.Timer(0.4, collection.close)
+            finished.start()
+            read()
+            finished.join()
 
     def test_a_technical_notice_does_not_make_a_stopped_collection_look_alive(self):
         from cs.operational_inbox import publish

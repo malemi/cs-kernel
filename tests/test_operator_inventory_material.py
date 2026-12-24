@@ -171,3 +171,91 @@ class MaterialTests(unittest.TestCase):
             if payload in invalid:
                 with self.assertRaises(ValueError):material.load_sources(Path('.'),context,{'triage_workset':{}},lambda path:files[path.name])
             else:material.load_sources(Path('.'),context,{'triage_workset':{}},lambda path:files[path.name])
+
+
+class ProducerTests(unittest.TestCase):
+    """The scheduled run stops when a real command writes a field that the material
+    does not declare, so these tests take every payload from the command itself."""
+
+    def scheduled(self, collector):
+        """`cs tasks --json`, `cs review --json`, then the discovery's own reader."""
+        import argparse, contextlib, io, os, tempfile, time
+        from datetime import datetime, timedelta, timezone
+        from email.utils import format_datetime
+        from pathlib import Path
+        from unittest.mock import patch
+        from assignment_fixture import normal_projection
+        from cs import cli, draft_state, engine_view, gmail_archive, operator_inventory_view as view, review, task_assignment, unanswered
+        from cs.config import Settings
+        from cs.monitor_config import Component, MonitorConfig
+        from cs.operator_health import identity
+        from cs.operator_workset import reserve
+        from cs.state import State
+        now = datetime.now(timezone.utc)
+        taken, waiting = '<taken@example.test>', '<waiting@example.test>'
+        draft = {'id': 'draft-a', 'mailbox_id': 'box', 'owner_id': 'owner@example.test', 'status': 'draft',
+                 'to_addresses': ['waiting@example.test'], 'subject': 're: a request', 'body': 'Short reply',
+                 'created_at': format_datetime(now - timedelta(hours=1)), 'thread_id': waiting}
+        task = {'id': 'task-a', 'contact_email': 'waiting@example.test',
+                'title': 'A request', 'sources': {'thread_id': waiting}}
+        inbound = [{'thread_key': root, 'email': root.strip('<>'), 'date': now - timedelta(hours=2),
+                    'subject': 'A request', 'message_id': root} for root in (taken, waiting)]
+        def call(settings, method, params=None, **kwargs):
+            if method == 'drafts.list':return [draft]
+            if method == 'tasks.list':return [task]
+            if method == 'tasks.assignment.list':
+                return {'version': 1, 'actor_uid': 'owner', 'space_id': 'fixture-space', 'complete': True, 'items': []}
+            raise AssertionError(method)
+        def many(account, method, requests, **kwargs):
+            return {key: task_assignment.rpc_reads.ReadOutcome(value=normal_projection(account, params))
+                    for key, params in requests.items()}
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp).resolve();directory = home/'run';directory.mkdir(mode=0o700)
+            context = {'directory': str(directory), 'nonce': 'a'*32, 'supervisor': identity(os.getpid())[0],
+                       'workset_enabled': True, 'owner_uid': 'owner'}
+            with patch.dict(os.environ, {'HOME': temp, 'CS_OPERATOR_HEALTH_CONTEXT': json.dumps(context)}):
+                settings = Settings(_env_file=(), slug='example', engine_owner_uid='owner', accounts='',
+                                    email_address='owner@example.test', db_path=str(home/'state.db'))
+                State(settings.db_path).mark_escalated('taken@example.test', owner='human', reason='answers in person')
+                State(settings.db_path).mark_handled('called@example.test', reason='solved by telephone')
+                if collector:
+                    deployment = settings.state_dir/'observability'/'deployment'
+                    deployment.mkdir(mode=0o700, parents=True)
+                    config = MonitorConfig(mode='filesystem', monitor_id='a'*32, owner_uid='owner', scan_seconds=600,
+                        state_dir=str(home/'monitor'), expected_start_utc=int(time.time()),
+                        components=[Component(id='operator', kind='kernel', local_root=str(home/'source'))])
+                    (deployment/'monitor.json').touch(0o600)
+                    (deployment/'monitor.json').write_text(config.model_dump_json())
+                def gather(selected):
+                    return review._public(review._aggregate(selected), owner_uid=selected.engine_owner_uid)
+                with patch.object(cli.config, 'load', side_effect=lambda **kw: settings.model_copy(update=kw)), \
+                     patch.object(review, 'gather', gather), \
+                     patch.object(review.rpc, 'call_sync', side_effect=call), \
+                     patch.object(review.campaign, 'list_campaigns', return_value=[]), \
+                     patch.object(gmail_archive, 'inbound_recent', return_value=inbound), \
+                     patch.object(gmail_archive, 'sent_recent', return_value=[]), \
+                     patch.object(gmail_archive, 'sent_body_match', return_value=(None, None)), \
+                     patch.object(draft_state, '_bulk_across', lambda *args: lambda settings, addrs, since: ({}, {})), \
+                     patch.object(engine_view, 'classify', return_value=({}, None)), \
+                     patch.object(engine_view, 'settled', return_value=({}, None)), \
+                     patch.object(task_assignment.rpc_reads, 'read_many', side_effect=many), \
+                     contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as spoken:
+                    self.assertEqual(cli.cmd_tasks(argparse.Namespace(json=True, all=False, limit=200)), 0, spoken.getvalue())
+                    self.assertEqual(cli.cmd_review(argparse.Namespace(json=True)), 0, spoken.getvalue())
+                    discovery = unanswered.sweep(settings, days=14)
+                    discovery['triage_workset'] = reserve(settings, discovery)
+                discovery = json.loads(json.dumps(discovery, default=str))
+                records, _ = material.load_sources(directory, context, discovery, view.read_private)
+                return records['workset-review.json']['payload'], material.project(records)
+
+    def test_the_review_command_writes_material_that_discovery_accepts(self):
+        for collector in (False, True):
+            with self.subTest(collector=collector):
+                payload, projected = self.scheduled(collector)
+                line = payload['problem_collection']
+                if collector:self.assertIn('No complete collection of the problem inbox is recorded.', line)
+                else:self.assertIsNone(line)
+                index = projected.index({'table': 'workset-review.json:problem_collection', 'columns': ['value']})
+                self.assertEqual(projected[index+1], [line])
+                for name in ('drafts', 'tasks', 'escalated', 'handled_out_of_band'):
+                    self.assertTrue(payload[name], name)

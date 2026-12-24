@@ -56,10 +56,11 @@ Historical deployment observations and verification sequences remain archived.
   in `--all-buckets` under `human_work`. `v0.76.1` does the same.
 - A fixed-template campaign can keep returning a previously classified reply. Deep reads outside the current selection can cause an execution failure. The source candidate instructs scheduled operators to defer pending items that lack an exact selected match. Campaign state and read authority are unchanged.
 
-- `campaigns/*/flagged` is one of the sixteen list paths of the discovery
+- `campaigns/*/flagged` is one of the list paths of the discovery
   material schema without an element shape, and `cs/review.py` fills it when a
   campaign contact's dossier is escalated: that tick's discovery publication
-  fails.
+  fails. An open company assignment and four error fields of the review do the
+  same; the [harness backlog](harness-backlog.md) owns the repair.
 - The Pydantic executor's OpenRouter route refuses a cached run with
   `wire_usage_bucket_binding_differs` when the package is installed in a fresh
   environment. No test covers that route's cache accounting. No maintained clone
@@ -109,7 +110,7 @@ Preserve recurring pauses, exact cron, spending controls and uncertain receipts.
 Continue unrelated kernel work only under its existing owner and acceptance.
 
 1. Review `v0.77.1`, publish it together with `main` and install it on both clones.
-   Then confirm on each clone that `cs monitor status` reports `stale: false`, and
-   run one next step of `cs draft-reply` as it is printed.
+   Before and after the installation run the live checks that its `CHANGELOG.md`
+   section names, the pass with scheduled origin first.
 2. Repair the log cleanup, the first item of the [harness backlog](harness-backlog.md).
    It causes nine in ten of the open problems on both clones.

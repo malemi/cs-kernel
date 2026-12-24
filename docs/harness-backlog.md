@@ -26,6 +26,31 @@ would prevent. Delete an entry as the enforcement lands.
   clone's own problems do not wait. Write progress at most once every few seconds for
   each call, and test the number of events of one long check.
 
+- [ ] **The collector can lose problems without saying so.**
+  Discovered: 2026-12-24, in the review of `v0.77.1`. Three places remove data and
+  leave the wrong trace, or none.
+  1. `MonitorStore.prune` (`cs/monitor_store.py`) makes room at three quarters of
+     64 MiB. It deletes open problems before old events that were already read, and the
+     limit of 10,000 events sets the same marker, so the loss of a problem looks like
+     ordinary cleaning. Delete the events already read first, and give deleted problems
+     their own gap.
+  2. `bound_state` (`cs/monitor_evaluate.py`) drops the oldest spans first. A stage that
+     stalled long ago can then appear only as the gap `observer-capacity`, without a
+     problem of its own. Turn a span into a problem before it is dropped.
+  3. A scan that reads more than 10,000 events can prune events that the state has not
+     seen, and nothing compares `observed_sequence` with the oldest event left. Report a
+     gap when the sequence jumps.
+
+- [ ] **An error in one part of the review stops the whole scheduled run.**
+  Discovered: 2026-12-24; older than `v0.77.1`. `cs/review.py` writes
+  `campaigns_error`, `tasks_error`, `escalated_error` or `handled_out_of_band_error`
+  when it cannot read that part. `cs/operator_inventory_material.py` declares none of
+  them, so the discovery of that run fails with `material_unknown_field`. The same
+  happens with `material_type_invalid` for a review with an open company assignment
+  (`assignments`) and for the other lists without an element shape in
+  `tests/test_operator_inventory_material.py`. Declare the fields and shapes, and extend
+  the test there that takes its payload from the real `cs review --json`.
+
 - [ ] **About fifty messages tell a person to run a bare `cs …`.**
   Discovered: 2026-12-24. `cs/invocation.py` replaced the clone's display name in
   printed commands. Messages that write `cs` as a literal remain, for example in

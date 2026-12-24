@@ -311,7 +311,9 @@ def snapshot(
     _check(directory, directory=True)
     path = directory / "monitor.sqlite3"
     _check(path)
-    db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0.1)
+    # A running collection writes thousands of short transactions. A reader that waits
+    # only 0.1 seconds usually finds the store locked, and reports it as unreadable.
+    db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=2)
     try:
         if db.execute("SELECT owner FROM identity").fetchone() != (owner_uid,):
             raise ValueError("Monitoring owner mismatch")
