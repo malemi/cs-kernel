@@ -155,10 +155,11 @@ does not authorize drafting or dropping a triage candidate.
    cause with a next step; `--source-id` answers one exact mail, `--body-file`
    uses the person's own text, `--cc` changes who is copied, `--check` creates
    nothing and `--replace HANDLE` overwrites a named draft. A scheduled request
-   accepts only the instruction and `--source-id`. Review and edit the mailbox
-   draft in any client. `cs draft-send HANDLE` sends its current saved content
-   after a human instruction. An authorized scheduled `cs reply-send` answers
-   directly with a single delivery confirmed by Sent.
+   must name `--source-id` and accepts none of `--body-file`, `--cc`, `--replace`
+   and `--check`. Review and edit the mailbox draft in any client.
+   `cs draft-send HANDLE` sends its current saved content after a human
+   instruction. An authorized scheduled `cs reply-send` answers directly with a
+   single delivery confirmed by Sent.
 
 ### The two records the mailbox cannot hold
 
