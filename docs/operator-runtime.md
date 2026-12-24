@@ -45,6 +45,16 @@ budget flag before invoking Claude. Inspect that executable as well as the
 supervisor: the generic primary flags do not establish the clone's actual
 billing route or cap.
 
+A `knobs.cron_fallback_budget_usd` of `0` turns this backend's fallback off, and
+no refusal moves the run to another service. It belongs on every clone whose cron
+runs on the operator's subscription. A structured 429 that did no work records
+status `waiting`, reason `quota_wait`, with the limit's window (`five_hour` or
+`seven_day`) and reset time, as a warning in the problem inbox, and exits `75`. A
+402 records its own cause and stops. A quota 429 after work started is a stop.
+Every quota refusal replaces `<state_dir>/operator-quota-wait.json` atomically
+(`limit_window`, `reset_at`, `written_at`), and the next tick that succeeds
+removes it. The daily alert reads the quota from that file and nowhere else.
+
 For the legacy backend, the supervisor in [`operator_recovery.py`](../cs/operator_recovery.py) starts a
 second Claude process only after a structured, immediate quota or payment
 refusal proves no tool ran and no tokens were billed. It reuses the same prompt,
@@ -56,7 +66,8 @@ process watchdog stops a hung tick and
 records the stop; it never retries that tick. The manifest must set
 `knobs.cron_fallback_model` to an
 explicit Claude model route and `knobs.cron_fallback_budget_usd` to a positive
-per-tick amount; otherwise the operator stops and records a technical problem. The
+per-tick amount; with a budget of `0` it behaves as above, and with any other
+unusable value it stops and records a technical problem. The
 fallback key comes from the engine's saved `OPENROUTER_API_KEY` secret. It is
 passed in process environment, so tools launched by Claude may inherit it;
 the key must have a provider-side spending limit. It is never written to the

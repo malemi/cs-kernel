@@ -52,7 +52,7 @@ PAIRS = {
     'notice_persistence': {'record_write_failed'}, 'mode_authority': {'mode_mismatch'},
     'native_build': {'reviewed_build_unavailable'},
     'mail_intake': {'intake_failed'}, 'pause_state': {'paused'},
-    'fallback_configuration': {'fallback_unconfigured'}, 'fallback_credential': {'credential_unavailable'},
+    'fallback_configuration': {'fallback_unconfigured', 'quota_wait'}, 'fallback_credential': {'credential_unavailable'},
     'fallback_model_report': {'model_unreported'}, 'supervisor_exception': {'supervisor_exception'},
     'causal_evidence': {'unknown'},
 }

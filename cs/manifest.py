@@ -228,6 +228,14 @@ class Connections(BaseModel):
     vonage: VonageConnection = Field(default_factory=VonageConnection)
 
 
+class LocalScripts(_Table):
+    # Cron wrappers of this clone's own, as paths inside the clone. What they
+    # start is a scheduled agent run (`cs/agent_run.py`), like what the
+    # kernel's own wrapper starts. `[local_scripts] cron_denied` is read by
+    # the stamping template, not here.
+    agent_wrappers: list[str] = []
+
+
 class Manifest(_Table):
     company: Company = Company()
     operator: Operator = Operator()
@@ -241,6 +249,7 @@ class Manifest(_Table):
     env: EnvTable = EnvTable()
     connections: Connections = Field(default_factory=Connections)
     observability: Observability = Field(default_factory=Observability)
+    local_scripts: LocalScripts = LocalScripts()
 
 
 def find_manifest_path() -> Path | None:

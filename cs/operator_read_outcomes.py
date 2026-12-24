@@ -9,6 +9,7 @@ import shlex
 import stat
 
 from . import operator_discovery_receipt as transport
+from .agent_run import AGENT_METHODS
 
 
 def _json(raw):
@@ -24,6 +25,50 @@ def _json(raw):
     return json.loads(raw,object_pairs_hook=unique,parse_constant=invalid)
 
 
+_PREFIXES = (['.venv/bin/python', '-m', 'cs'], ['.venv/bin/python3', '-m', 'cs'],
+             ['.venv/bin/cs'], ['cs'])
+
+
+def _refused_method(command):
+    """`cs [--account X] rpc <method outside the list> [json] [--timeout N]`,
+    in every spelling `native_read_failed` counts as a `cs` command."""
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+        words = shlex.split(command)
+    except ValueError:
+        return None
+    if ('$' in command and command != shlex.join(words)
+            or any(token and all(char in ';&|()<>' for char in token) for token in tokens)):
+        return None
+    prefix = next((p for p in _PREFIXES if words[:len(p)] == p), None)
+    if prefix is None:
+        return None
+    argv = words[len(prefix):]
+
+    def option(word, name):
+        flag = word.split('=', 1)[0]
+        return len(flag) >= 3 and name.startswith(flag)
+
+    rest = list(argv)
+    while rest and option(rest[0], '--account'):
+        rest = rest[1 if '=' in rest[0] else 2:]
+    if rest[:1] != ['rpc']:
+        return None
+    rest, positional = rest[1:], []
+    while rest:
+        if option(rest[0], '--timeout'):
+            rest = rest[1 if '=' in rest[0] else 2:]
+        elif rest[0].startswith('-'):
+            return None
+        else:
+            positional.append(rest.pop(0))
+    if len(positional) not in (1, 2) or positional[0] in AGENT_METHODS:
+        return None
+    return {'kind': 'method_refused', 'method': positional[0], 'argv': argv, 'exit_code': 3}
+
+
 def command_scope(command):
     if not isinstance(command, str) or any(char in command for char in ('\n', '\r', '`')):
         return None
@@ -31,6 +76,9 @@ def command_scope(command):
         words = shlex.split(command)
     except ValueError:
         return None
+    refused = _refused_method(command)
+    if refused is not None:
+        return refused
     if words[:3] != ['.venv/bin/python', '-m', 'cs']:
         return None
     argv = words[3:]
@@ -236,6 +284,8 @@ def outside_workset_value(value, scope, owner, context=None):
 
 
 def eligible(value, scope, owner, *, run_context=None, child=None):
+    if scope.get('kind') == 'method_refused':
+        return value == {'method': scope.get('method')}
     if scope.get('kind') == 'outside_selected_workset':
         return outside_workset_value(value, scope, owner)
     if scope.get('kind') == 'assignment_hold':
@@ -457,6 +507,8 @@ def join(events, child, owner, producer=None, lifecycle=None, context_value=None
                     or transport.extract_wrapper(chain[1]['argv'], command=command) != record['wrapper']):
                 return []
             payload = record.get('output', '').encode()
+            if scope['kind'] == 'method_refused' and payload != (METHOD_REFUSED + '\n').encode():
+                return []
             if scope['kind'] == 'outside_selected_workset' and payload != workset_deferral_output(scope):
                 return []
             value = record.get('discovery')
@@ -479,6 +531,12 @@ def join(events, child, owner, producer=None, lifecycle=None, context_value=None
                         uses.append(block)
                     if block.get('type') == 'tool_result':
                         results.append((event, block))
+            if scope['kind'] == 'method_refused':
+                # The run may repeat a refused command; its receipts and its
+                # uses then pair in start order (their output is the same).
+                same = sorted((n for n, _, r in records if r.get('wrapper', {}).get('payload') == command),
+                              key=lambda n: int(n.split('-')[1].split('.')[0]))
+                uses = [uses[same.index(name)]] if len(uses) == len(same) else []
             if len(uses) != 1 or uses[0].get('input', {}).get('run_in_background', False) is not False:
                 return []
             tool = uses[0]['id']
@@ -490,6 +548,8 @@ def join(events, child, owner, producer=None, lifecycle=None, context_value=None
             if scope['kind'] == 'outside_selected_workset':
                 # Pinned native rendering omits exactly the source's final LF.
                 expected = 'Exit code 3\n' + workset_deferral_output(scope).decode().removesuffix('\n')
+            if scope['kind'] == 'method_refused':
+                expected = expected.removesuffix('\n')
             if (scope['kind'] == 'assignment_hold' and expected.endswith('\n')
                     and result.get('content') == expected[:-1]):
                 expected = expected[:-1]
@@ -526,6 +586,22 @@ def capture_workset_deferral(settings, value):
         return
     transport.capture(workset_deferral_output(scope), value, 3,
                       settings.engine_owner_uid, business=scope)
+
+
+METHOD_REFUSED = 'Method not allowed in a scheduled agent run'
+
+
+def capture_method_refusal():
+    """Prove a refusal, so that it does not count as a failed read. No credit.
+
+    Bound to the run's owner, not to the account the command named: the
+    refusal touched neither."""
+    import sys
+    scope = command_scope('.venv/bin/python -m cs ' + shlex.join(sys.argv[1:]))
+    if scope is None or scope['kind'] != 'method_refused' or not os.environ.get('CS_OPERATOR_HEALTH_CONTEXT'):
+        return
+    transport.capture((METHOD_REFUSED + '\n').encode(), {'method': scope['method']}, 3,
+                      context()['owner_uid'], business=scope)
 
 
 def workset_deferral_output(scope):

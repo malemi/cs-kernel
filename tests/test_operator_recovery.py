@@ -139,7 +139,8 @@ if case == 'success':
     sys.exit(0)
 events = [
     {'type': 'system', 'subtype': 'init'},
-    {'type': 'rate_limit_event', 'rate_limit_info': {'status': 'rejected', 'rateLimitType': 'seven_day'}},
+    {'type': 'rate_limit_event', 'rate_limit_info': {'status': 'rejected', 'resetsAt': 2000000000,
+        'rateLimitType': os.environ.get('FAKE_WINDOW', 'seven_day')}},
     {'type': 'assistant', 'error': 'rate_limit', 'is_api_error_message': True,
      'message': {'content': [{'type': 'text', 'text': "You've hit your weekly limit"}]}},
     {'type': 'result', 'terminal_reason': 'api_error', 'api_error_status': 429,
@@ -280,6 +281,66 @@ with tempfile.TemporaryDirectory() as tmp:
             os.environ["FAKE_PRIMARY_MODEL"] = "claude-sonnet-6"
             assert operator_recovery.run(str(binary), denies) == 0
             assert len(sent) == 4 and "model changed" in sent[-1]
+
+# A fallback budget of zero turns the fallback off: the tick waits for the quota.
+async def no_paid_route(_settings):
+    raise AssertionError("the fallback is off: no paid route may be opened")
+
+for window in ("five_hour", "seven_day"):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        call_log = root / "calls.jsonl"
+        with patch.dict(os.environ, {"HOME": str(root), "FAKE_PRIMARY": "limit", "FAKE_WINDOW": window,
+                                  "FAKE_CALL_LOG": str(call_log)}):
+            binary, settings, sent, key, send = _setup(root)
+            settings.cron_fallback_budget_usd = 0.0
+            quota = settings.state_dir / "operator-quota-wait.json"
+            denies = ["Write", "Bash(cs draft-send:*)"]
+            with patch.object(operator_recovery.config, "load", return_value=settings), \
+                 patch.object(operator_recovery, "_saved_openrouter_key", no_paid_route):
+                # The real problem inbox: a warning that names the wait.
+                assert operator_recovery.run(str(binary), denies) == 75
+                (inbox,) = settings.state_dir.rglob("problems.json")
+                (problem,) = json.loads(inbox.read_text())["problems"]
+                assert (problem["severity"], problem["reason"]) == ("WARNING", "quota_wait")
+                retained = json.loads(Path(problem["restricted_evidence_path"]).read_text())
+                assert retained["status"] == "waiting"
+                assert retained["diagnostic"]["limit_window"] == window
+                assert retained["diagnostic"]["reset_at"] == "2033-05-18T03:33:20+00:00"
+                record = json.loads(quota.read_text())
+                assert (record["limit_window"], record["reset_at"]) == (window, "2033-05-18T03:33:20+00:00")
+                assert record["written_at"]
+                subject, plain, _ = operator_recovery.operator_notices.render(settings, retained)
+                assert "waiting for quota" in subject and f"limit_window: {window}" in plain
+                # A run that stops for another reason leaves the wait in place.
+                os.environ["FAKE_PRIMARY"] = "auth"
+                assert operator_recovery.run(str(binary), denies) == 1
+                assert json.loads(quota.read_text()) == record
+                os.environ["FAKE_PRIMARY"] = "success"
+                assert operator_recovery.run(str(binary), denies) == 0
+                assert not quota.exists()
+            launched = [json.loads(line) for line in call_log.read_text().splitlines()]
+            assert sum(args[0] == "-p" for args in launched) == 3  # no second attempt
+
+# A 402 records its own cause; a 429 after a tool call stays a stop and records the wait.
+for case, code, cause in (("payment", 1, "credit_refusal"), ("tool", 1, "quota")):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        with patch.dict(os.environ, {"HOME": str(root), "FAKE_PRIMARY": case}):
+            binary, settings, sent, key, send = _setup(root)
+            settings.cron_fallback_budget_usd = 0.0
+            recorded = []
+            with patch.object(operator_recovery.config, "load", return_value=settings), \
+                 patch.object(operator_recovery, "_saved_openrouter_key", no_paid_route), \
+                 patch("cs.operational_inbox.record_notice", lambda _settings, item: recorded.append(item)):
+                assert operator_recovery.run(str(binary), ["Write", "Bash(cs draft-send:*)"]) == code
+            (item,) = recorded
+            assert (item["status"], item["reason"]) == ("stopped", cause)
+            quota = settings.state_dir / "operator-quota-wait.json"
+            assert quota.exists() == (case == "tool")
+            if case == "tool":
+                record = json.loads(quota.read_text())
+                assert (record["limit_window"], record["reset_at"]) == ("seven_day", "2033-05-18T03:33:20+00:00")
 
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)

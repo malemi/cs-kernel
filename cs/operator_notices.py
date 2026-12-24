@@ -278,7 +278,7 @@ def render(settings: Settings, item: dict[str, Any]) -> tuple[str, str, str]:
     kind = item.get("status")
     diagnostic = item.get("diagnostic") or _legacy(item)
     capacity = None
-    if kind not in ("primary", "fallback") and item.get("causal"):
+    if kind not in ("primary", "fallback", "waiting") and item.get("causal"):
         from .observability_causal import validate
         try:
             value = validate(item["causal"])
@@ -295,6 +295,12 @@ def render(settings: Settings, item: dict[str, Any]) -> tuple[str, str, str]:
         subject = "INFO: scheduled assistant model changed" if item.get("model_only") else "RESOLVED: scheduled assistant completed using its main service"
         body = "Symptom: Resolved. The scheduled assistant completed this run using its main service.\nCause: The reported model changed." if item.get("model_only") else "Symptom: Resolved. The scheduled assistant completed this run using its main service again.\nCause: The current run succeeded; this does not establish what repaired the earlier failure."
         body += "\nAction to repair: No action is needed for this completed run.\n" + _detail(settings, diagnostic, backup=False, completed=True)
+    elif kind == "waiting":
+        subject = "INFO: scheduled assistant waiting for quota"
+        body = ("Symptom: Waiting. The subscription's usage allowance is used up, so this run did no work "
+                "and no paid service was used in its place. The first scheduled tick after the reset runs again."
+                "\nAction to repair: No action is needed unless the wait is too long.\n"
+                + _detail(settings, diagnostic, backup=False, completed=True))
     elif kind == "fallback":
         subject = "INFO: scheduled assistant completed using its backup service"
         body = ("Symptom: Completed. The backup service completed this run; current work is not blocked. "

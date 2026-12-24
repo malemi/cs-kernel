@@ -75,6 +75,20 @@ class ReadOutcomeTests(unittest.TestCase):
             changed = copy.deepcopy(member); changed['reply_evidence'][0]['source'][key]=value
             self.assertFalse(outcomes.assignment_hold(changed,'owner',ROOT))
 
+    def test_method_refused_scope(self):
+        refused = ('rpc preparation.unpause', 'rpc preparation.status \'{}\'', 'rpc made.up --timeout 5',
+                   '--account x rpc drafts.send \'{"draft_id": "<a@b>"}\'', 'rpc --timeout=5 chat.send')
+        for prefix in ('.venv/bin/python -m cs ', '.venv/bin/python3 -m cs ', '.venv/bin/cs ', 'cs '):
+            for rest in refused:
+                scope = outcomes.command_scope(prefix + rest)
+                self.assertEqual((scope['kind'], scope['exit_code']), ('method_refused', 3), prefix + rest)
+                self.assertEqual(scope['argv'], shlex.split(rest))
+            for rest in ('rpc tasks.list', 'rpc emails.list_by_thread \'{}\'', 'rpc preparation.status --help',
+                         'rpc preparation.status && true', 'rpc preparation.status | cat',
+                         'rpc preparation.status > out', 'rpc preparation.status "$X"', 'preparation status'):
+                scope = outcomes.command_scope(prefix + rest)
+                self.assertNotEqual((scope or {}).get('kind'), 'method_refused', prefix + rest)
+
     def test_absence_requires_complete_bound_mailbox_scope(self):
         for command in ('.venv/bin/python -m cs contacted contact@example.test --days 14',
                         '.venv/bin/python -m cs history contact@example.test --json'):
@@ -103,6 +117,7 @@ class ReadOutcomeTests(unittest.TestCase):
         expected_projection = projection(roots[position - 1]) if position else projection()
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary); root.chmod(0o700)
+            refused = case.startswith('method_refused')
             if position or case in ('deferral','search_deferral'):
                 state = root
                 root = state / 'operator-runs' / 'run-control'
@@ -113,7 +128,7 @@ class ReadOutcomeTests(unittest.TestCase):
             binary.parent.mkdir(); shutil.copyfile(Path(sys.executable).resolve(), binary); binary.chmod(0o700)
             digest = hashlib.sha256(binary.read_bytes()).hexdigest()
             (root / '.venv').symlink_to(Path(sys.prefix), target_is_directory=True)
-            code = 3 if position or case in ('assignment','deferral','search_deferral') else 1
+            code = 3 if position or refused or case in ('assignment','deferral','search_deferral') else 1
             (root / 'cs.py').write_text('''import os,sys,json
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -147,6 +162,10 @@ if case in ('deferral','search_deferral'):
   print('Scheduled work deferred outside selected workset',file=sys.stderr)
   raise SystemExit(3)
  raise SystemExit(99)
+if case.startswith('method_refused'):
+ settings=Settings(engine_owner_uid='owner',email_address='owner@example.test')
+ with patch.object(cli.config,'load',return_value=settings),patch.object(cli.rpc,'call_sync',side_effect=AssertionError('RPC forbidden')):
+  raise SystemExit(cli.main(sys.argv[3:] if sys.argv[1]=='-m' else sys.argv[1:]))
 if case != 'assignment':
  settings=Settings(engine_owner_uid='owner',email_address='owner@example.test')
  fan=mailboxes.Fanout([],['owner@example.test'],[])
@@ -162,6 +181,10 @@ with patch.object(assignment_cli.config,'load',return_value=SimpleNamespace(engi
                        + (' --json' if case == 'history_json' else ''))
             if case in ('deferral','search_deferral'):
                 command = ('.venv/bin/python -m cs rpc emails.search ' + shlex.quote(json.dumps(dict(query='excluded@example.test',limit=5))) if case == 'search_deferral' else '.venv/bin/python -m cs dossier excluded@example.test')
+            if refused:
+                command = ('.venv/bin/python -m cs rpc preparation.status' if case != 'method_refused_spelled'
+                           else '.venv/bin/python3 -m cs --account=other rpc tasks.assignment.get '
+                           + shlex.quote(json.dumps(dict(thread_key=ROOT))) + ' --timeout 5')
             if case == 'history_json':
                 command = command.replace('contact@example.test', '"contact@example.test"')
             if position:
@@ -181,6 +204,8 @@ with patch.object(assignment_cli.config,'load',return_value=SimpleNamespace(engi
             env = dict(os.environ, CONTROL_STATE=str(root.parent.parent), PYTHONPATH=str(repo), PYTHONHOME=sys.base_prefix,
                        CS_OPERATOR_HEALTH_CONTEXT=json.dumps(context), CONTROL_VERSION=binary.name,
                        CONTROL_DIGEST=digest, CONTROL_VALUE=json.dumps(expected_projection), CONTROL_WRAPPER=wrapper, CONTROL_CASE=case)
+            if case == 'method_refused_spelled':
+                env['CS_ACCOUNTS'] = 'other:another-owner'
             if position:
                 context['workset_enabled'] = True
                 env['CS_OPERATOR_HEALTH_CONTEXT'] = json.dumps(context)
@@ -207,7 +232,8 @@ sys.stdin.readline()
 env=dict(os.environ);env.pop('PYTHONHOME',None)
 if 'CONTROL_FIXTURE' in env:
  subprocess.run([os.path.abspath('.venv/bin/python'),'-c',env['CONTROL_FIXTURE']],env=env,cwd=env['PYTHONPATH'],check=True)
-p=subprocess.run(['/bin/bash','-c',os.environ['CONTROL_WRAPPER']],env=env,capture_output=True)
+for _ in range(2 if env['CONTROL_CASE'] == 'method_refused_twice' else 1):
+ p=subprocess.run(['/bin/bash','-c',os.environ['CONTROL_WRAPPER']],env=env,capture_output=True)
 sys.stdout.buffer.write(p.stdout);sys.stdout.buffer.flush()
 sys.stderr.buffer.write(p.stderr);sys.stderr.buffer.flush()
 sys.exit(p.returncode)
@@ -227,6 +253,10 @@ sys.exit(p.returncode)
                     self.assertEqual(stderr,outcomes.workset_deferral_output(outcomes.command_scope(command)))
                     # Native result joins stderr for this CLI; historical stdout remains unchanged.
                     stdout = stderr
+                elif refused:
+                    self.assertEqual(stdout,b'')
+                    self.assertEqual(stderr.decode(), outcomes.METHOD_REFUSED + '\n')
+                    stdout = stderr
                 elif position:
                     self.assertEqual(json.loads(stdout), expected_projection)
                     self.assertEqual(stderr, b'')
@@ -237,7 +267,7 @@ sys.exit(p.returncode)
                     expected = baseline.stdout
                     self.assertEqual(stdout,expected); self.assertEqual(stderr,b'')
                 paths = list((root/'business-reads').glob('*.json'))
-                self.assertEqual(len(paths),1)
+                self.assertEqual(len(paths),2 if case == 'method_refused_twice' else 1)
                 output = 'Exit code ' + str(code) + '\n' + stdout.decode()
                 if case in ('deferral','search_deferral'):
                     actual_render = json.loads((repo/'tests/fixtures/workset_deferral_native_render.json').read_text())
@@ -247,13 +277,27 @@ sys.exit(p.returncode)
                         self.assertEqual('Error: '+output,actual_render['native_metadata'])
                     else:
                         output = output.rstrip('\n')
+                if refused:
+                    output = output.rstrip('\n')
                 events = [dict(type='system',subtype='init',session_id='session'),
                     dict(type='assistant',session_id='session',message={'content':[dict(type='tool_use',id='tool',name='Bash',input={'command':command})]}),
                     dict(type='user',session_id='session',tool_use_result='Error: '+output,message={'content':[dict(type='tool_result',tool_use_id='tool',is_error=True,content=output)]}),
                     dict(type='result',session_id='session',is_error=False,terminal_reason='completed')]
                 events[0]['claude_code_version'] = binary.name
+                if case == 'method_refused_twice':
+                    again = copy.deepcopy(events[1:3])
+                    again[0]['message']['content'][0]['id'] = 'again'
+                    again[1]['message']['content'][0]['tool_use_id'] = 'again'
+                    events[3:3] = again
                 for index, event in enumerate(events):
                     event['uuid'] = 'constructed-' + str(index)
+                if case == 'method_refused_twice':
+                    from cs.operator_health import native_read_failed
+                    proofs = outcomes.join(events,identity,'owner',producer)
+                    self.assertEqual({proof['tool_use_id'] for proof in proofs},{'tool','again'})
+                    self.assertFalse(native_read_failed(events,proofs))
+                    self.assertEqual(outcomes.join(events[:3]+events[5:],identity,'owner',producer),[])
+                    return
                 self.assertEqual(len(outcomes.join(events,identity,'owner',producer)),1)
                 if position:
                     cursor_path = state / 'operator-workset' / 'cursor.json'
@@ -368,7 +412,8 @@ sys.exit(p.returncode)
                 self.assertEqual(outcomes.join(events,identity,'owner',producer,lifecycle),[])
 
     def test_real_private_reads_without_acceptance_environment(self):
-        for case in ('assignment','contacted','history','history_json','deferral','search_deferral','slot_one','slot_two'):
+        for case in ('assignment','contacted','history','history_json','deferral','search_deferral','slot_one','slot_two',
+                     'method_refused','method_refused_spelled','method_refused_twice'):
             with self.subTest(case=case):
                 self._real_control(case)
 
