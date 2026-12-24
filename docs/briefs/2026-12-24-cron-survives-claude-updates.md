@@ -50,8 +50,13 @@ Judging the form of the output instead of the version is rejected. It needs the
 exact-field checks to tolerate unknown fields, which weakens the protection, and
 a renamed or moved event would still stop the cron after an update.
 
-The hook check also accepts `SessionStart` and `Stop`, in the same strict shape
-as the other boundaries, so the host user's hooks do not make a run unreadable.
+The operator's own settings do not reach the run: the supervisor starts it with
+`--setting-sources project,local`. The kernel's hooks still arrive through
+`--settings`, and the hook check covers only the hooks of the run, so a hook the
+operator adds later cannot make a run unreadable. The operator's global
+`CLAUDE.md` does not load either: it is written for coding agents, and a change
+to it must not change how customers are answered. Everything the run needs comes
+from the clone's files and the supervisor's environment.
 
 ### 2. A list of allowed `cs rpc` methods for the agent's run
 
@@ -69,6 +74,15 @@ apply to the listed ones (`emails.search` is deferred inside a workset).
 `drafts.*`, `chat`, `campaign.*` and `system.*` are used there through no
 scheduled skill. Named `cs` verbs, which call the engine from kernel code, are
 unchanged.
+
+The run starts with `--permission-mode dontAsk`, so a command that no rule names
+is refused instead of being judged by a classifier under the operator's
+`defaultMode: "auto"`. This is what stops code that calls the engine without
+passing through `cs rpc`, such as `python -c` or a script written during the run.
+The clone's allow list holds the exact command forms that `cs-operator` and
+`cs-triage-mail` use today, such as `dd`, `printf`, `ls --` and `wc -c --`, and
+no form that runs code of the agent's choosing or writes outside what the run
+needs. A refusal under this mode leaves the run readable.
 
 A run counts as an agent's run when it carries the scheduled environment markers
 **or** descends from the supervisor or the cron wrapper. Removing the variables
@@ -103,8 +117,9 @@ version move with the code.
 ## How we know that it works
 
 1. **Update.** On a clone, with the copy installed, the stable link pointing at a
-   newer build and the user's hooks active, a real scheduled tick in draft mode
-   ends with a recorded result, not `no_result`; the events name 2.1.296.
+   newer build and a `PreCompact` hook in the operator's settings, a real
+   scheduled tick in draft mode ends with a recorded result, not `no_result`; the
+   events name 2.1.296.
 2. **Missing or wrong copy.** Removing or altering the copy stops the tick before
    any model call, and the alert shows the cause.
 3. **Every method today.** From an agent's run on each clone, the three listed
@@ -112,8 +127,10 @@ version move with the code.
 4. **New and denied methods.** From an agent's run on each clone,
    `preparation.unpause`, `preparation.resume`, a made-up method and every method
    of the analysis change are refused, and none reaches the engine.
-5. **Hiding.** The same refusal holds after `env -u`, `env -i`, `setsid` and a
-   background detach, run inside a real supervised tick.
+5. **Hiding and going around.** The same refusal holds after `env -u`,
+   `env -i`, `setsid` and a background detach, and for `python -c`, `bash -c` and
+   a script written during the run that each call a refused method, all inside a
+   real supervised tick.
 6. **Fixed job.** A program using the guard calls an unlisted method when started
    by cron, and refuses when the agent starts it, plainly or detached.
 7. A person's interactive `cs rpc` behaves as before.
@@ -121,7 +138,7 @@ version move with the code.
 ## Assumptions and limits
 
 - Not yet verified: 2.1.296 still authenticates and runs the configured model,
-  and its events, with today's hooks, pass the checks. Check 1 is the proof. If
+  and its events pass the checks. Check 1 is the proof. If
   it fails, the fallback is to qualify a current build with the same pinned-copy
   design, which means teaching the checks its new fields.
 - Anthropic may one day retire the old build or remove it from the release site.
@@ -131,8 +148,7 @@ version move with the code.
 - No scheduled transcript is retained on this host, so the method list comes from
   the skills, clone instructions and executor code. A method found missing is
   refused and reported, never silently allowed.
-- The list limits `cs`, not the operating system. The agent runs as the same user
-  as the engine session: code it writes against the engine socket, or work it
-  hands to `systemd-run`, `at` or `crontab`, is outside it and is held only by
-  Claude Code's permission rules. A complete boundary needs the engine to know
-  the caller, which is engine work.
+- The list and the permission mode are barriers of this run, not of the operating
+  system. The agent runs as the same user as the engine session, so an allowed
+  command that can be made to run other code would pass both. A complete boundary
+  needs the engine to know the caller, which is engine work.
