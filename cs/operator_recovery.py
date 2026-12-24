@@ -1458,7 +1458,7 @@ def _run_tick(claude_bin: str, denies: list[str], *, prompt: str = "/cs-operator
         if pin_native(copy) is None:
             causal.decision('native_build', 'reviewed_build_unavailable', layer='configuration', method='operator.tick')
             print(f"operator: reviewed_build_unavailable: Claude Code {CLAUDE_VERSION} is missing or "
-                  f"differs at {copy}; run cs cron install", flush=True)
+                  f"differs at {copy}; run cs cron install --copy-only", flush=True)
             _notice(settings, state, "stopped", reason="reviewed_build_unavailable",
                     diagnostic=diagnostics.stopped('reviewed_build_unavailable', {}, ctx, no_work_proven=True))
             return 1

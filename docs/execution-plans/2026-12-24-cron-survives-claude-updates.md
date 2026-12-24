@@ -122,7 +122,8 @@ installed. At `3fab255` the stop states are the tuple `STOP_STATES` and `assess_
 `(state, detail)`; `_verdict` reads only `stopped` lines of the notices file.
 
 **M6. Release and both clones.** Docs (`README.md`, `.env.example.j2`, runtime contract, changelog), tag `v0.78.0`,
-pin and `cs update` on both clones, `cs cron install` for the copy, the manifest field on mrcall-cs, the fallback
+pin and `cs update` on both clones, `cs cron install --copy-only` for the copy (a plain `cs cron install`
+would replace each clone's own cron line with the template's, without its `BASH_ENV` or wrapper), the manifest field on mrcall-cs, the fallback
 setting below on 124-cs, and the hb alert branch. Then the acceptance below.
 
 ## The OpenRouter fallback

@@ -78,6 +78,32 @@ class InstallTests(unittest.TestCase):
                 self.assertEqual(len(written), 1 - expected)
 
 
+    def test_copy_only_leaves_the_crontab(self):
+        with clone() as (home, settings, _requested):
+            untouched = AssertionError('the crontab was touched')
+            with patch.object(cron, '_clone_root', return_value=home), \
+                    patch.object(cron, '_read_crontab', side_effect=untouched), \
+                    patch.object(cron, '_write_crontab', side_effect=untouched), \
+                    patch('cs.config.load', return_value=settings), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cron.cmd_cron_install(Namespace(copy_only=True)), 0)
+            self.assertTrue(receipt.reviewed_copy(settings.state_dir).is_file())
+
+    def test_another_entry_with_a_longer_tag_stays(self):
+        other = '20 * * * * /x/signup.sh  # cs-cron:x-signup'
+        with clone() as (home, settings, _requested):
+            written = []
+            own = f'0 6 * * * /x/tick.sh  # cs-cron:{settings.slug}'
+            sibling = other.replace('cs-cron:x', f'cs-cron:{settings.slug}')
+            with patch.object(cron, '_clone_root', return_value=home), \
+                    patch.object(cron, '_read_crontab', return_value=[own, sibling]), \
+                    patch.object(cron, '_write_crontab', written.append), \
+                    patch('cs.config.load', return_value=settings), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cron.cmd_cron_uninstall(Namespace()), 0)
+            self.assertEqual(written, [[sibling]])
+
+
 class LaunchTests(unittest.TestCase):
     def test_missing_or_altered_copy_stops_before_any_call(self):
         for case in ('missing', 'altered'):
@@ -100,7 +126,7 @@ class LaunchTests(unittest.TestCase):
                     self.assertEqual(recovery.run('claude', ['Write']), 1)
                 self.assertIn('reviewed_build_unavailable', output.getvalue())
                 self.assertEqual(notices[-1]['reason'], 'reviewed_build_unavailable')
-                self.assertIn('cron install', recovery.operator_notices.render(settings, notices[-1])[1])
+                self.assertIn('cron install --copy-only', recovery.operator_notices.render(settings, notices[-1])[1])
                 self.assertFalse((settings.state_dir / 'operator-runs').exists())
 
     def test_installed_copy_is_launched(self):

@@ -146,7 +146,7 @@ def _repair(diagnostic: dict[str, Any], context: dict[str, Any], *, backup: bool
                 "not its upstream reason. Preserve incomplete required reads and existing permissions; "
                 "a process exit-zero cannot establish completion.\n" + check)
     if cause == "reviewed_build_unavailable":
-        return (f"In {context.get('workspace', 'the clone directory')}, run `.venv/bin/python -m cs cron install`. "
+        return (f"In {context.get('workspace', 'the clone directory')}, run `.venv/bin/python -m cs cron install --copy-only`. "
                 "It downloads the reviewed build again and accepts it only with its checksum. "
                 "The next scheduled tick uses it.\n" + check)
     if cause == "mail_intake_failed":

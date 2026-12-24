@@ -2482,6 +2482,8 @@ def main(argv=None) -> int:
         pcr = sub.add_parser("cron", help="manage the operator crontab entry")
         crsub = pcr.add_subparsers(dest="caction", required=True)
         cri = crsub.add_parser("install", help="install/update the crontab entry from manifest [cron].schedule")
+        cri.add_argument("--copy-only", action="store_true",
+                         help="only fetch the reviewed Claude Code build; leave the crontab as it is")
         cri.set_defaults(func=cron_mod.cmd_cron_install)
         cru = crsub.add_parser("uninstall", help="remove the crontab entry")
         cru.set_defaults(func=cron_mod.cmd_cron_uninstall)

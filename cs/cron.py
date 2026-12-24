@@ -49,6 +49,11 @@ def _crontab_line(clone_root: Path, slug: str, schedule: str, comment: str) -> s
     return f"{schedule}  {script_path} >> {log_path} 2>&1  {tag}"
 
 
+def _tagged(line: str, slug: str) -> bool:
+    """This clone's own entry, not one whose tag only starts the same way."""
+    return line.rstrip().endswith(f"# cs-cron:{slug}")
+
+
 def _read_crontab() -> list[str]:
     """Read the current crontab entries."""
     try:
@@ -74,8 +79,10 @@ def cmd_cron_install(args) -> int:
     clone_root = _clone_root()
     settings = config.load()
     slug = settings.slug
-    schedule, comment = _read_raw_cron(clone_root / "manifest.toml")
-    line = _crontab_line(clone_root, slug, schedule, comment)
+    copy_only = getattr(args, "copy_only", False)
+    if not copy_only:
+        schedule, comment = _read_raw_cron(clone_root / "manifest.toml")
+        line = _crontab_line(clone_root, slug, schedule, comment)
 
     # The scheduled run starts only this copy, so no entry goes in without it.
     if not os.environ.get("CS_OPERATOR_NATIVE_BINARY"):
@@ -85,9 +92,11 @@ def cmd_cron_install(args) -> int:
             print(f"Cron entry not installed: {exc}", file=sys.stderr)
             return 1
         print(f"Reviewed Claude Code build: {copy}")
+    if copy_only:
+        return 0
     existing = _read_crontab()
     # Remove any existing line with our tag
-    filtered = [l for l in existing if f"# cs-cron:{slug}" not in l]
+    filtered = [l for l in existing if not _tagged(l, slug)]
     filtered.append(line)
     
     _write_crontab(filtered)
@@ -103,7 +112,7 @@ def cmd_cron_uninstall(args) -> int:
     from . import config
     slug = config.load().slug
     existing = _read_crontab()
-    filtered = [l for l in existing if f"# cs-cron:{slug}" not in l]
+    filtered = [l for l in existing if not _tagged(l, slug)]
     
     if len(existing) != len(filtered):
         _write_crontab(filtered)
