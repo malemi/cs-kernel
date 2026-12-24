@@ -450,6 +450,10 @@ def join(events, child, owner, producer=None, lifecycle=None, context_value=None
             if not names or len(names) > transport.BUSINESS_RECEIPTS + transport.REFUSAL_RECEIPTS:
                 return []
             for name in names:
+                # A command whose capture failed leaves this note and no proof.
+                # Its failed result stays unproved; the other proofs hold.
+                if re.fullmatch(r'failure-\d+\.json', name):
+                    continue
                 if re.fullmatch(r'\d+-\d+\.json', name) is None:
                     return []
                 handle = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)

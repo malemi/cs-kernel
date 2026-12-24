@@ -141,6 +141,8 @@ transport.CLAUDE_VERSION=os.environ['CONTROL_VERSION']
 transport.CLAUDE_SHA256=os.environ['CONTROL_DIGEST']
 value=json.loads(os.environ['CONTROL_VALUE'])
 case=os.environ['CONTROL_CASE']
+if case=='contacted_script_refusal':
+ case='method_refused' if 'rpc' in sys.argv else 'contacted'
 if case.startswith('slot_'):
  import argparse
  settings=SimpleNamespace(engine_owner_uid='owner',state_dir=os.environ['CONTROL_STATE'])
@@ -179,7 +181,7 @@ with patch.object(assignment_cli.config,'load',return_value=SimpleNamespace(engi
 ''')
             command = ('.venv/bin/python -m cs assignment status ' + shlex.quote(ROOT) + ' --json'
                        if case == 'assignment' else '.venv/bin/python -m cs contacted contact@example.test --days 14'
-                       if case == 'contacted' else '.venv/bin/python -m cs history contact@example.test'
+                       if case.startswith('contacted') else '.venv/bin/python -m cs history contact@example.test'
                        + (' --json' if case == 'history_json' else ''))
             if case in ('deferral','search_deferral'):
                 command = ('.venv/bin/python -m cs rpc emails.search ' + shlex.quote(json.dumps(dict(query='excluded@example.test',limit=5))) if case == 'search_deferral' else '.venv/bin/python -m cs dossier excluded@example.test')
@@ -226,6 +228,10 @@ d['triage_workset']=w.reserve(s,d)
 sys.argv=['fixture']+h.ARGV
 h.capture((json.dumps(d,indent=2)+'\\n').encode(),d,0,'owner')
 """
+            if case == 'contacted_script_refusal':
+                (root / 'attempt.sh').write_text('.venv/bin/python -m cs rpc preparation.status\n')
+                env['CONTROL_SCRIPT'] = (transport.CLEANUP + " && eval 'bash attempt.sh' < /dev/null && pwd -P >| "
+                                         + marker)
             for key in list(env):
                 if key.startswith('CS_OPERATOR_ACCEPTANCE'):
                     env.pop(key)
@@ -235,6 +241,9 @@ sys.stdin.readline()
 env=dict(os.environ);env.pop('PYTHONHOME',None)
 if 'CONTROL_FIXTURE' in env:
  subprocess.run([os.path.abspath('.venv/bin/python'),'-c',env['CONTROL_FIXTURE']],env=env,cwd=env['PYTHONPATH'],check=True)
+if 'CONTROL_SCRIPT' in env:
+ subprocess.run(['/bin/bash','-c',env['CONTROL_SCRIPT']],env=env,capture_output=True)
+ Path=__import__('pathlib').Path; Path(env['CONTROL_SCRIPT'].rsplit(' ',1)[1]).unlink(missing_ok=True)
 for _ in range(int(env['CONTROL_REPEAT'])):
  p=subprocess.run(['/bin/bash','-c',os.environ['CONTROL_WRAPPER']],env=env,capture_output=True)
 sys.stdout.buffer.write(p.stdout);sys.stdout.buffer.flush()
@@ -269,7 +278,9 @@ sys.exit(p.returncode)
                     self.assertEqual(baseline.returncode,code,baseline.stderr.decode())
                     expected = baseline.stdout
                     self.assertEqual(stdout,expected); self.assertEqual(stderr,b'')
-                paths = list((root/'business-reads').glob('*.json'))
+                notes = list((root/'business-reads').glob('failure-*.json'))
+                self.assertEqual(len(notes), 1 if case == 'contacted_script_refusal' else 0)
+                paths = [p for p in (root/'business-reads').glob('*.json') if p not in notes]
                 self.assertEqual(len(paths),repeat)
                 output = 'Exit code ' + str(code) + '\n' + stdout.decode()
                 if case in ('deferral','search_deferral'):
@@ -383,6 +394,14 @@ sys.exit(p.returncode)
                     recovery._write_acceptance_receipt(attempt,identity)
                 self.assertTrue(json.loads(destination.read_text())[-1]['clean_terminal'])
                 self.assertEqual(len(attempt.business_read_proofs),1)
+                if case == 'contacted_script_refusal':
+                    # The run is recorded as completed; a needed read without a proof still fails it.
+                    self.assertFalse(attempt.health_failure)
+                    unproved = copy.deepcopy(events[1:-1])
+                    unproved[0]['message']['content'][0].update(id='other', input={'command': command.replace('contact@', 'other@')})
+                    unproved = [e for e in unproved if e.get('type') != 'system']
+                    unproved[-1]['message']['content'][0]['tool_use_id'] = 'other'
+                    self.assertTrue(native_read_failed(events[:-1] + unproved + events[-1:], proofs))
                 if os.environ.get('CS_NATIVE_BUSINESS_READ_CONTROLS'):
                     export = Path(os.environ['CS_NATIVE_BUSINESS_READ_CONTROLS'])
                     controls = json.loads(export.read_text()) if export.exists() else []
@@ -422,7 +441,8 @@ sys.exit(p.returncode)
     def test_real_private_reads_without_acceptance_environment(self):
         for case in ('assignment','contacted','history','history_json','deferral','search_deferral','slot_one','slot_two',
                      'method_refused','method_refused_spelled','method_refused_twice',
-                     'method_refused_9','method_refused_16','method_refused_17'):
+                     'method_refused_9','method_refused_16','method_refused_17',
+                     'contacted_script_refusal'):
             with self.subTest(case=case):
                 self._real_control(case)
 
