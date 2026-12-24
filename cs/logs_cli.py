@@ -37,6 +37,9 @@ def _validate_remote(settings, view: str, result: dict) -> dict:
     common = {'schema_version', 'owner_uid', 'component'}
     if not isinstance(result, dict) or type(result.get('schema_version')) is not int or result['schema_version'] != 1 or result.get('owner_uid') != settings.engine_owner_uid or result.get('component') != 'engine':
         raise ValueError('diagnostic owner mismatch')
+    # Measured as received: the level added below to an event without one is not part of the page.
+    if len(json.dumps(result, allow_nan=False).encode()) > MAX_RESPONSE_BYTES:
+        raise ValueError('diagnostic response exceeds byte limit')
     coverage_keys = common | {'status', 'available', 'failed_writes', 'dropped_events', 'gaps', 'oldest_at', 'newest_at', 'bytes', 'scanned_bytes', 'continuation_required', 'logging'}
 
     def validate_coverage(value):
@@ -110,8 +113,6 @@ def _validate_remote(settings, view: str, result: dict) -> dict:
         validate_coverage(result.get('coverage'))
     else:
         raise ValueError('invalid diagnostic view')
-    if len(json.dumps(result, allow_nan=False).encode()) > MAX_RESPONSE_BYTES:
-        raise ValueError('diagnostic response exceeds byte limit')
     return result
 
 

@@ -10,9 +10,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from .monitor_config import Component, MonitorConfig
-from .monitor_evaluate import evaluate, initial_state, observe
+from .monitor_evaluate import EVIDENCED, bound_state, evaluate, finding_id, initial_state, observe
 from .monitor_process import bounded
-from .monitor_store import MonitorStore
+from .monitor_store import RETENTION, MonitorStore, inbox_written_at
 from .monitor_transport import post
 from .observability import EventStore
 
@@ -88,6 +88,29 @@ def _impact(detail: dict) -> str:
     return hashlib.sha256(json.dumps(keys, sort_keys=True).encode()).hexdigest()
 
 
+def _observe_retained(store: MonitorStore, component: str, state: dict, now: float, deadline: float) -> bool:
+    """Bring the saved state up to the last retained event; False when time ran out.
+
+    The retained events are the queue, so a scan that ends between retaining and
+    observing loses no problem. A state without a position, as earlier releases
+    saved it, starts again from the oldest retained event.
+    """
+    while rows := store.unobserved(component, state.get("observed_sequence", 0)):
+        cleared = set()
+        for sequence, event in rows:
+            cleared |= observe(state, event, now)
+            state["observed_sequence"] = sequence
+        # A key that failed again after its recovery is still open.
+        cleared = {(cause, key) for cause, key in cleared if key not in state["failures"] and key not in state["spans"]}
+        bound_state(state)
+        if cleared:
+            store.recovered([finding_id(component, cause, key) for cause, key in cleared], now)
+        store.set("state:" + component, state)
+        if time.monotonic() >= deadline:
+            return False
+    return True
+
+
 def _sync(
     store: MonitorStore, component: str, findings: list[dict], now: float, *, allow_recovery: bool
 ) -> None:
@@ -95,7 +118,8 @@ def _sync(
         current = {
             row[0]
             for row in db.execute(
-                "SELECT id FROM incidents WHERE component=? AND active=1", (component,)
+                "SELECT id FROM incidents WHERE component=? AND active=1 AND cause NOT IN (?,?)",
+                (component, *EVIDENCED),
             )
         }
         wanted = set()
@@ -127,6 +151,12 @@ def _sync(
         if allow_recovery:
             for identity in current - wanted:
                 db.execute("UPDATE incidents SET active=0,last=? WHERE id=?", (now, identity))
+        # Every finding was just marked as seen now, so what is left is a problem
+        # that no scan has observed for the whole retention.
+        db.execute(
+            "DELETE FROM incidents WHERE component=? AND active=1 AND last<?",
+            (component, now - RETENTION),
+        )
 
 
 def _deliver(config: MonitorConfig, store: MonitorStore, now: float, sender=post) -> bool:
@@ -284,6 +314,7 @@ def _scan(config: MonitorConfig, *, now: float | None = None, reader=None, sende
         from .observability_store import _validate_event
 
         state = store.get("state:" + component.id, initial_state())
+        bound_state(state)
         health = page.get("coverage", {})
         paused = bool(
             component.schedule
@@ -303,11 +334,13 @@ def _scan(config: MonitorConfig, *, now: float | None = None, reader=None, sende
                 or event["component"] != component.kind
             ):
                 valid = False
-            elif store.remember(component.id, event, now):
-                observe(state, event, now)
+            else:
+                store.remember(component.id, event, now)
             if checkpoints.get(index):
-                store.set("state:" + component.id, state)
+                _observe_retained(store, component.id, state, now, deadline)
                 store.set("cursor:" + component.id, checkpoints[index])
+        if not _observe_retained(store, component.id, state, now, deadline):
+            health = {**health, "continuation_required": True}
         if not valid:
             health = {
                 "available": False,
@@ -361,6 +394,9 @@ def _scan(config: MonitorConfig, *, now: float | None = None, reader=None, sende
     store.prune(now)
     delivered = _deliver(config, store, now, sender)
     incidents = store.counts()["active"]
+    written = None
+    if config.mode == "filesystem":
+        written = now if delivered else inbox_written_at(store.get("last_scan") or {})
     result = {
         "schema_version": 1,
         "monitor_id": config.monitor_id,
@@ -378,6 +414,7 @@ def _scan(config: MonitorConfig, *, now: float | None = None, reader=None, sende
         "investigations_path": str(Path(config.state_dir) / "investigations"),
         "alert_configured": config.alert is not None,
         "inbox_write_failure": store.get("inbox_write_failure"),
+        "inbox_written_at": written,
     }
     store.set("last_scan", result)
     if config.watchdog and config.mode != "filesystem":

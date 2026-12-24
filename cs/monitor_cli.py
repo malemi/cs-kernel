@@ -27,6 +27,7 @@ def main(argv=None) -> int:
         return 2
     from .monitor_config import load
 
+    config = None
     try:
         config = load(args.config, watchdog=args.action == "watchdog")
         if args.action == "watchdog":
@@ -43,12 +44,17 @@ def main(argv=None) -> int:
             return 0
         if args.action in {"status", "events"}:
             from .monitor_store import snapshot
+            from .operational_inbox import freshness, spoken
 
             result = snapshot(config.state_dir, config.owner_uid, incident_id=args.incident,
                               incident_offset=args.offset)
             result["problems_path"] = str(Path(config.state_dir) / "problems.json")
             result["investigations_path"] = str(Path(config.state_dir) / "investigations")
             result["mode"] = config.mode
+            if config.mode == "filesystem":
+                result["inbox"] = freshness(result)
+                if line := spoken(result["inbox"]):
+                    print(line, file=sys.stderr)
             if args.action == "status":
                 result.pop("events", None)
         elif args.action == "ack":
@@ -74,11 +80,22 @@ def main(argv=None) -> int:
             return 0
         print(json.dumps(result, separators=(",", ":"), allow_nan=False))
         return 0 if result.get("status") not in {"degraded", "unavailable", "absent"} else 1
-    except Exception:
+    except Exception as exc:
+        from .observability_producers import error_metadata
+
+        # The class and the place, never the message: it can hold private data.
+        place = error_metadata(exc)
+        where = f" at {place['error_file']}:{place['error_line']}" if "error_file" in place else ""
         print(
-            "Problem collection unavailable; inspect the selected configuration and storage",
+            f"Problem collection unavailable: {type(exc).__name__}{where}; "
+            "inspect the selected configuration and storage",
             file=sys.stderr,
         )
+        if config is not None and args.action == "once":
+            from .operational_inbox import age_line
+
+            if line := age_line(config):
+                print(line, file=sys.stderr)
         return 2
 
 

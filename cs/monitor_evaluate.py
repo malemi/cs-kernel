@@ -3,10 +3,25 @@
 from __future__ import annotations
 
 import hashlib
+import json
+from collections import Counter
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from .monitor_config import Component, Schedule
+from .monitor_store import MAX_VALUE_BYTES
+
+# What one saved state may weigh. The rest of the stored value is room for the
+# coverage gaps that a scan adds after the last observation.
+STATE_BYTES = MAX_VALUE_BYTES - 4096
+MAX_ENTRIES = 512
+# Problems that only recorded evidence closes. Their absence from the bounded
+# state proves nothing: the state may have had no room for them.
+EVIDENCED = ("operation-failure", "stalled-stage")
+
+
+def finding_id(component: str, cause: str, key: str) -> str:
+    return hashlib.sha256((component + ":" + cause + ":" + key).encode()).hexdigest()
 
 
 def timestamp(value: str) -> float:
@@ -101,6 +116,59 @@ def initial_state() -> dict:
         "gaps": [],
         "service": None,
     }
+
+
+def _size(value) -> int:
+    return len(json.dumps(value, allow_nan=False, separators=(",", ":")).encode())
+
+
+def _latest(entry: dict) -> float:
+    return entry.get("last", entry["at"])
+
+
+def _newest_of_every_kind(failures: dict) -> list[tuple[str, dict]]:
+    seen, ranked = Counter(), []
+    for key, failure in sorted(failures.items(), key=lambda item: -_latest(item[1])):
+        kind = tuple(failure.get(name) for name in ("stage", "method", "command", "reason"))
+        kind += (failure.get("causal", {}).get("cause"),)
+        seen[kind] += 1
+        ranked.append((seen[kind], key, failure))
+    return [(key, failure) for _, key, failure in sorted(ranked, key=lambda item: item[0])]
+
+
+def _fitting(entries, room: int) -> dict:
+    kept = {}
+    for key, value in entries:
+        room -= _size({key: value})
+        if room < 0 or len(kept) == MAX_ENTRIES:
+            break
+        kept[key] = value
+    return kept
+
+
+def bound_state(state: dict) -> None:
+    """Fit the state in one stored value, and record a gap when something is left out.
+
+    Old work stays, because newer arrivals must not hide its age. Open stages and
+    failures keep the newest, and failures the newest of every kind first, so a
+    repeated fault never pushes out a rare one. Work and stages share at most half
+    of the room when it is short; failures take what remains.
+    """
+    names = ("work", "spans", "failures")
+    if _size(state) <= STATE_BYTES and all(len(state[name]) <= MAX_ENTRIES for name in names):
+        return
+    room = STATE_BYTES - _size({**state, **{name: {} for name in names}, "gaps": []})
+    ordered = {
+        "work": state["work"].items(),
+        "spans": sorted(state["spans"].items(), key=lambda item: -item[1]["at"]),
+        "failures": _newest_of_every_kind(state["failures"]),
+    }
+    for name in names:
+        kept = _fitting(ordered[name], room if name == "failures" else room // 4)
+        if len(kept) < len(state[name]):
+            state["gaps"] = sorted({*state["gaps"], "observer-capacity"})
+        room -= sum(_size({key: value}) for key, value in kept.items())
+        state[name] = kept
 
 
 def operation_identity(event: dict, *, uncertain: bool = False) -> str:
@@ -203,12 +271,16 @@ def matching_evidence(previous: dict, event: dict, *, verified: bool) -> bool:
     return True  # A non-effect service symptom; not proof of a business completion.
 
 
-def observe(state: dict, event: dict, now: float) -> None:
-    """Consume one validated original event; only evidenced recovery clears faults."""
+def observe(state: dict, event: dict, now: float) -> set[tuple[str, str]]:
+    """Consume one validated original event; only evidenced recovery clears faults.
+
+    Return what this event cleared, as the cause and key of each finding.
+    """
+    cleared = set()
     when = timestamp(event["timestamp"])
     if when > now + 60:
         state["gaps"] = ["clock-skew"]
-        return
+        return cleared
     state["last_event"] = max(state.get("last_event") or when, when)
     stage, status = event["stage"], event["status"]
     span_key = stage + ":" + event["span_id"]
@@ -245,7 +317,8 @@ def observe(state: dict, event: dict, now: float) -> None:
         "lock-skipped",
         "unknown",
     }:
-        state["spans"].pop(span_key, None)
+        if state["spans"].pop(span_key, None):
+            cleared.add(("stalled-stage", span_key))
     root, revision = event.get("root_id"), event.get("request_revision")
     work_key = root + ":" + revision if root and revision else None
     if stage == "selection" and work_key:
@@ -303,6 +376,7 @@ def observe(state: dict, event: dict, now: float) -> None:
                     and when > previous.get("last", previous["at"]) and same_cause_scope(previous, event)
                     and matching_evidence(previous, event, verified=True)):
                 state["failures"].pop(key)
+                cleared.add(("operation-failure", key))
     if failed:
         prior = state["failures"].get(failure_key)
         if prior is not None:
@@ -353,11 +427,8 @@ def observe(state: dict, event: dict, now: float) -> None:
                 and matching_evidence(prior, event, verified=verified)
             ):
                 state["failures"].pop(key, None)
-    for collection in ("spans", "work", "failures"):
-        if len(state[collection]) > 512:
-            state["gaps"] = ["observer-capacity"]
-            # Keep old work, whose age must not be hidden by newer arrivals.
-            state[collection] = dict(list(state[collection].items())[:512])
+                cleared.add(("operation-failure", key))
+    return cleared
 
 
 def evaluate(
@@ -367,7 +438,7 @@ def evaluate(
     findings = []
 
     def add(cause: str, key: str, detail: dict):
-        identity = hashlib.sha256((component.id + ":" + cause + ":" + key).encode()).hexdigest()
+        identity = finding_id(component.id, cause, key)
         findings.append(
             {"id": identity, "component": component.id, "cause": cause, "detail": detail}
         )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -10,8 +11,10 @@ import re
 import tempfile
 import time
 
-from .monitor_store import MonitorStore
+from .monitor_store import MonitorStore, snapshot
 from .observability_store import _check
+
+STALE_SECONDS = 3600
 
 
 def _atomic(path: Path, value: dict) -> None:
@@ -94,29 +97,90 @@ def publish(store: MonitorStore, *, clone_label: str = "", now: float | None = N
     return {"path": str(store.root / "problems.json"), "problem_count": total}
 
 
+def freshness(observed: dict) -> dict:
+    """How old the inbox is, from a `snapshot`: the last collection that wrote it.
+
+    A technical notice rewrites the file on its own, so the date in the file does
+    not prove that the collection still runs.
+    """
+    written = (observed.get("scan") or {}).get("inbox_written_at")
+    if written is None:
+        return {"collected_at": None, "age_seconds": None, "stale": True}
+    age = max(0, time.time() - written)
+    return {"collected_at": written, "age_seconds": round(age), "stale": age > STALE_SECONDS}
+
+
+def spoken(value: dict) -> str | None:
+    """One line for a person when the collection stopped, else None."""
+    from .invocation import program
+
+    if not value["stale"]:
+        return None
+    where = f"are in `{program()} logs recent` and not in cs-diagnose."
+    if value["collected_at"] is None:
+        return f"No complete collection of the problem inbox is recorded. Problems {where}"
+    date = datetime.fromtimestamp(value["collected_at"], timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    hours = int(value["age_seconds"] // 3600)
+    age = f"{hours // 24} days" if hours >= 48 else f"{hours} hour{'' if hours == 1 else 's'}"
+    return (f"The problem inbox is out of date: the last complete collection was {date}, {age} ago. "
+            f"Newer problems {where}")
+
+
+def _unknown(exc: Exception) -> str:
+    return f"The age of the problem inbox is unknown: {type(exc).__name__}"
+
+
+def age_line(config) -> str | None:
+    """The line for this collector, also when its store cannot be read."""
+    if config.mode != "filesystem":
+        return None
+    try:
+        return spoken(freshness(snapshot(config.state_dir, config.owner_uid, limit=1)))
+    except Exception as exc:
+        return _unknown(exc)
+
+
+def overdue(settings) -> str | None:
+    """The same line for the selected clone; None when it has no collector."""
+    try:
+        config = deployment(settings)
+    except Exception as exc:
+        return _unknown(exc)
+    return age_line(config) if config is not None else None
+
+
+def deployment(settings):
+    """The collector configuration of the selected clone, or None when it has none."""
+    from .monitor_config import load
+
+    binding = getattr(settings, "observability", None)
+    configured = getattr(binding, "monitor_config_path", "")
+    installed = Path(settings.state_dir) / "observability" / "deployment" / "monitor.json"
+    legacy = Path(settings.state_dir) / "observability" / "monitor-config.json"
+    target = Path(configured) if configured else installed if installed.exists() or installed.is_symlink() else legacy
+    if any(parent.is_symlink() for parent in (target, *target.parents)):
+        raise PermissionError("Unsafe technical evidence configuration")
+    if target.exists():
+        config = load(target)
+        if config.owner_uid != str(settings.engine_owner_uid or "").strip():
+            raise ValueError("Technical evidence owner mismatch")
+        return config
+    if configured:
+        raise ValueError("Configured technical evidence unavailable")
+    return None
+
+
 def location(settings) -> tuple[Path, str, str]:
     """Resolve the selected deployment without borrowing another owner's inbox."""
-    from .monitor_config import load
     from .observability import owner_root
 
     owner = str(settings.engine_owner_uid or "").strip()
     if not owner:
         raise ValueError("Selected owner required for technical evidence")
-    binding = getattr(settings, "observability", None)
-    configured = getattr(binding, "monitor_config_path", "")
-    deployment = Path(settings.state_dir) / "observability" / "deployment" / "monitor.json"
-    legacy = Path(settings.state_dir) / "observability" / "monitor-config.json"
-    target = Path(configured) if configured else deployment if deployment.exists() or deployment.is_symlink() else legacy
     label = (str(getattr(settings, "slug", "")) + "-cs").lstrip("-") or "selected-runtime"
-    if any(parent.is_symlink() for parent in (target, *target.parents)):
-        raise PermissionError("Unsafe technical evidence configuration")
-    if target.exists():
-        deployment = load(target)
-        if deployment.owner_uid != owner:
-            raise ValueError("Technical evidence owner mismatch")
-        return Path(deployment.state_dir), owner, deployment.clone_label or label
-    if configured:
-        raise ValueError("Configured technical evidence unavailable")
+    config = deployment(settings)
+    if config is not None:
+        return Path(config.state_dir), owner, config.clone_label or label
     return owner_root(settings.state_dir, owner) / "monitor", owner, label
 
 

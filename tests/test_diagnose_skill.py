@@ -180,7 +180,7 @@ class DiagnoseSkillTests(unittest.TestCase):
             result = prepare_fixture(Path(temporary) / 'fixture')
             inbox = Path(result['inbox'])
             store = MonitorStore(inbox.parent, 'fixture-owner')
-            omitted = None
+            omitted = hashlib.sha256(b'omitted-1').hexdigest()  # The inbox shows the newest problems first.
             with store.connect() as db:
                 for index in range(205):
                     identity = hashlib.sha256(('omitted-' + str(index)).encode()).hexdigest()
@@ -191,7 +191,6 @@ class DiagnoseSkillTests(unittest.TestCase):
                                'VALUES (?, ?, ?, ?, ?, 1, 1, ?)',
                                (identity, 'operator', 'operation-failure', 1792713600 + index,
                                 1792713600 + index, detail))
-                    omitted = identity
             publish(store, clone_label='fixture-cs', now=1792713900)
             content = json.loads(inbox.read_text())
             self.assertEqual(content['problem_count'], 206)
@@ -208,7 +207,7 @@ class DiagnoseSkillTests(unittest.TestCase):
             self.assertEqual(saved.returncode, 0, saved.stderr)
             findings = inbox.parent / 'investigations' / (omitted + '.md')
             retained = findings.read_bytes()
-            self.assertIn('First observed UTC: 2026-10-23T00:03:24Z', retained.decode())
+            self.assertIn('First observed UTC: 2026-10-23T00:00:01Z', retained.decode())
             self.assertIn(omitted, retained.decode())
             self.assertEqual(findings.stat().st_mode & 0o777, 0o600)
             self.assertEqual(inbox.read_bytes(), original_inbox)

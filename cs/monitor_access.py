@@ -26,6 +26,10 @@ def read(settings, view="locations", *, trace_id=None, limit=100) -> dict:
         result = snapshot(config.state_dir, config.owner_uid, limit=limit, trace_id=trace_id)
         if view not in {"events", "recent", "trace"}:
             result.pop("events", None)
+        if config.mode == "filesystem":
+            from .operational_inbox import freshness
+
+            result["inbox"] = freshness(result)
         result["config_path"] = str(path)
         result["watchdog_configured"] = config.watchdog is not None
         result["independent_host_verified"] = False

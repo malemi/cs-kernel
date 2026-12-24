@@ -3,28 +3,37 @@
 Enforcement / tooling gaps: what check is missing and what class of error it
 would prevent. Delete an entry as the enforcement lands.
 
-- [ ] **The next step of `cs draft-reply` names a command that does not exist.**
-  Discovered: 2026-12-24, on both clones with `v0.77.0`. `cs/interactive_draft.py`
-  builds every printed command from `settings.prog_name`, which `cs/config.py`
-  declares display only. A person who copies `Next: … <prog_name> draft-reply
-  … --replace HANDLE` gets "command not found"; `.venv/bin/cs` with the same
-  arguments works. Build `reply_refusals.Request.program` from the command that
-  is running: the path of `sys.argv[0]` for the console script, `sys.executable`
-  with `-m cs` for the module, each relative to the current folder. The test runs
-  a printed command as it is. Other messages in `cs/cli.py` and `cs/drive.py`
-  print the same name and need the same helper.
+- [ ] **The log cleanup refuses every old operator run, and reports it all day.**
+  Discovered: 2026-12-24, on both clones. `cs/observability_retention.py` deletes a
+  folder `<state>/operator-runs/run-*` only when it knows every file name in it. Runs
+  also hold `executor-cli/`, `executor.jsonl`, `executor-config.json`,
+  `business-reads/failure-<pid>.json`, `context-capacity-notice-<token>` and
+  UUID-named `*.bin`, `*.stdout` and `*.stderr`, which that list lacks. Every pass
+  therefore ends in one ERROR `cleanup/failed/logging`: about 230 a day on the
+  MrCall clone and 170 on Café 124, nine in ten of their open problems. The runs of
+  the MrCall clone take 157 MB against a limit of 96 MiB. Take the names from the
+  modules that write them (`cs/operator_recovery.py`, `cs/operator_executor_*.py`,
+  `cs/operator_discovery_receipt.py`, `cs/operator_context_delivery.py`), and test
+  that no file a run can write is unknown to the cleanup. The first pass after the
+  repair deletes all runs older than seven days.
 
-- [ ] **The ten-minute collector stops for good when its state passes 256 KB.**
-  Discovered: 2026-12-24, on both clones; `problems.json` was last written on
-  2026-12-19 and 2026-11-24. `cs/monitor_evaluate.py` keeps up to 512 failures by
-  count, and `cs/monitor_store.py` refuses a value above 262,144 bytes. Between
-  164 and 293 failures already weigh that much, so each scan ends with
-  "Monitoring state limit", prints only "Problem collection unavailable" and never
-  reaches the inbox. New problems, refused replies included, are in the event log
-  (`cs logs`) and not in `cs-diagnose`. Bound the collection by bytes, or raise the
-  store limit above what 512 entries can weigh, and add a test with 512 failures of
-  real size. Name the exception in the collector log, and report an inbox that is
-  older than one hour.
+- [ ] **One assignment check writes about a hundred progress events.**
+  Owner: the engine, `tasks.assignment.project`. Discovered: 2026-12-24, in the logs
+  of both engines. In a sample of their busiest hours about nine in ten events are
+  `acquisition/running` of that method: 105 for each call on Café 124 and 159 on the
+  MrCall clone. Such an hour holds up to about 100,000 events, and the collector reads
+  at most 24,000 an hour, so the engine's newest problems arrive hours late. The
+  clone's own problems do not wait. Write progress at most once every few seconds for
+  each call, and test the number of events of one long check.
+
+- [ ] **About fifty messages tell a person to run a bare `cs …`.**
+  Discovered: 2026-12-24. `cs/invocation.py` replaced the clone's display name in
+  printed commands. Messages that write `cs` as a literal remain, for example in
+  `cs/review.py`, `cs/login.py`, `cs/setup.py`, `cs/project_update.py` and
+  `cs/project_memory.py`. Without the clone's environment active, the shell does not
+  find `cs`, or finds another program: on the host of both clones it is Coursier. Use
+  the same helper there, and add a test that refuses a literal `cs <verb>` in a
+  printed message.
 
 - [ ] **A conversation whose ID a mail program HTML-escaped is held in two halves.**
   Discovered: 2026-12-24; 1 of the latest 300 threads of the MrCall mailbox, none of
@@ -100,6 +109,13 @@ would prevent. Delete an entry as the enforcement lands.
   comparison of `cs draft-reply`; only `tests/test_interactive_draft_continuity.py`
   calls them. Remove both with `_window_thread_ids` and their tests, after
   checking that no clone's `ext/` uses them. Discovered: 2026-12-24.
+
+- [ ] **Eighteen test files run in no gate step, and six of them are red.**
+  Discovered: 2026-12-24. `test_workflow_cli.py`, `test_operator_context_delivery.py`,
+  `test_assignment_status_permissions.py` and `test_operator_dossier.py` (next entry)
+  fail on `v0.77.0` too. `test_desktop_diagnostic.py` and `test_desktop_operator.py`
+  need the package `mcp`, which `pyproject.toml` does not name. Repair or delete each
+  one, then let `tests/run.sh` fail when a file `tests/test_*.py` belongs to no step.
 
 - [ ] **`tests/test_operator_dossier.py` is not in the gate and is stale.**
   Owner: cs-kernel. Its `M2_NATIVE` settings lack `cs_triage_mode`, so the cases

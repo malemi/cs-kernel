@@ -52,13 +52,17 @@ The installed private copy lives beside each runtime's configuration. Tagged
 collector block, so cron cannot turn a collector failure into a user-inbox
 email. Preserve all original business cron lines and their ordering.
 The latest-run log plus monitor scan/cursor records expose outcomes; an exit1
-can mean correctly collected open problems, not a failed inbox write.
+can mean correctly collected open problems, not a failed inbox write. An exit2
+means that the collection failed: the log names the exception class and the kernel
+source line, and says how old the inbox is.
 
 The collector reads at most twenty pages per component, reserves processing time
 inside its120-second scan deadline, rotates component order and commits each
 completed page. Incomplete pages replay safely. Durable lag/gap findings expose
-unfinished catch-up. Existing locking refuses overlapping scans. No five-minute
-notification or whole-host outage guarantee applies to this ten-minute mode.
+unfinished catch-up. After a long stop the collector catches up over many runs, at
+most 4,000 events of one component in each. Existing locking refuses overlapping
+scans. No five-minute notification or whole-host outage guarantee applies to this
+ten-minute mode.
 
 ## Read and investigate
 

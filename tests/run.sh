@@ -1453,6 +1453,7 @@ if "$VENV/bin/python" "$ROOT/tests/test_draft_source_logging.py"; then echo "OK"
 if "$VENV/bin/python" -m unittest discover -s "$ROOT/tests" -p 'test_observability*.py'; then echo "OK"; else echo "FAIL: diagnostic persistence, lifecycle evidence or retention regressed"; FAIL=1; fi
 if "$VENV/bin/python" -m unittest discover -s "$ROOT/tests" -p test_logs_cli.py; then echo "OK"; else echo "FAIL: operator log discovery, bounded exports or ownership regressed"; FAIL=1; fi
 if "$VENV/bin/python" -m unittest discover -s "$ROOT/tests" -p 'test_monitor*.py'; then echo "OK"; else echo "FAIL: independent monitoring, watchdog or alert safety regressed"; FAIL=1; fi
+if "$VENV/bin/python" -m unittest discover -s "$ROOT/tests" -p 'test_m4_*.py'; then echo "OK"; else echo "FAIL: the collector loses a problem, a page or its selection"; FAIL=1; fi
 if "$VENV/bin/python" -m unittest discover -s "$ROOT/tests" -p test_operational_inbox.py; then echo "OK"; else echo "FAIL: filesystem collection, forward progress or technical-notice retention regressed"; FAIL=1; fi
 
 step "67. installed package bytes match immutable release content"

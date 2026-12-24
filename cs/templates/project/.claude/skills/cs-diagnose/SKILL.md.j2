@@ -31,7 +31,13 @@ Otherwise work from the selected clone root with `.venv/bin/python -m cs`:
    Never print or load the private configuration or credential environment just
    to discover these paths. If discovery is unavailable, report the missing
    binding or use the human's explicit inbox path.
-3. Read the bounded inbox, its clone/owner identity, `generated_at` and coverage.
+3. Read the `inbox` object of that status. `collected_at` is the last collection
+   that wrote the inbox. When `stale` is true the collection has stopped or was
+   never recorded: say so first, with the date, and read the newer problems with
+   `logs recent --limit 100 --json`, because the inbox does not hold them. The
+   `generated_at` inside the file does not prove that the collection runs: a
+   technical notice rewrites the file too.
+4. Read the bounded inbox, its clone/owner identity and coverage.
    If `remaining_count` is nonzero, enumerate the incident index using
    `monitor events --config <config-path> --offset 0`, then follow
    `next_incident_offset`. This index can include resolved incidents: distinguish

@@ -59,13 +59,18 @@ Successful collection updates owner-bound incident state and publishes
 `problems.json` in the monitor state directory. It creates the `investigations/`
 directory and references per-incident Markdown paths for separately authored
 findings; collection does not write those investigation files.
+`status`, `events` and the monitor view of `cs logs` return the age of that file as
+`inbox`. When it is older than one hour, or no collection has written it, `status`
+and `events` also say so in one line on standard error.
 First decisive failures remain associated with their actual operation and source
 across wrappers and scans. Matching verified delivery can resolve delivery
 uncertainty while cleanup remains open. Incomplete or unrelated evidence cannot
 clear it. Missing source coverage and failed inbox projection remain visible.
 
 `monitor once` returns 1 for degraded, unavailable or absent status, 2 for a
-configuration/collection exception, and 0 for other acknowledged results.
+configuration/collection exception, and 0 for other acknowledged results. On
+exit 2 standard error names the exception class and the kernel source line, and
+how old the inbox is.
 `status`/`events` inspect retained state. `ack` requires an exact incident ID;
 it acknowledges that incident for the requested interval, not its underlying
 business resolution. Mutating monitor actions refuse the existing headless markers.

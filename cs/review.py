@@ -462,6 +462,8 @@ def _gather(settings, out, deadline, owned_process_group) -> dict:
 
     # 4. Last cron tick
     out["last_tick"] = _last_log_lines(settings)
+    from .operational_inbox import overdue
+    out["problem_collection"] = overdue(settings)
     out.setdefault("review_coverage", {}).setdefault("aggregation", "complete")
     _checkpoint("complete")
     return out
@@ -584,6 +586,8 @@ def render(d: dict) -> str:
         L.append("\nLast scheduled run:")
         for ln in tick:
             L.append(f"  {ln}")
+    if d.get("problem_collection"):
+        L.append(f"\n! {d['problem_collection']}")
     return "\n".join(L)
 
 def _save_checkpoint(path, value):

@@ -25,7 +25,10 @@ A complete empty workload and an evidenced human hold can be legitimate.
 
 1. Select the actual clone/interpreter. Use `cs logs locations --local --json`
    to locate the owner-bound store and monitor configuration; read recent logs,
-   the exact trace and the configured `problems.json`. Follow declared cursors,
+   the exact trace and the configured `problems.json`. Check first how old that
+   file is: `cs monitor status --config CONFIG` says it in `inbox`. When `stale`
+   is true, the newer problems are only in `cs logs recent`, and the stopped
+   collection is a problem of its own. Follow declared cursors,
    omitted counts and coverage limits. The access commands and privacy boundary
    are in [operational logging](operator-observability.md).
 2. Describe what the logs alone establish: malfunction or no demonstrated fault,

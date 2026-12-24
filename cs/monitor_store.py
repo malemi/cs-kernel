@@ -14,6 +14,7 @@ from typing import Iterator
 from .observability_store import _check, _open
 
 MAX_BYTES = 64 * 1024**2
+MAX_VALUE_BYTES = 262144
 RETENTION = 30 * 86400
 
 
@@ -92,7 +93,7 @@ class MonitorStore:
 
     def set(self, key: str, value) -> None:
         raw = json.dumps(value, allow_nan=False, separators=(",", ":"))
-        if len(raw.encode()) > 262144:
+        if len(raw.encode()) > MAX_VALUE_BYTES:
             raise ValueError("Monitoring state limit")
         with self.connect() as db:
             db.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", (key, raw))
@@ -115,11 +116,28 @@ class MonitorStore:
                 "INSERT OR IGNORE INTO seen VALUES (?,?)", (event["event_id"], now)
             ).rowcount
             if changed:
-                db.execute(
-                    "INSERT INTO events(id,component,stamp,payload,trace) VALUES (?,?,?,?,?)",
+                changed = db.execute(
+                    "INSERT OR IGNORE INTO events(id,component,stamp,payload,trace) VALUES (?,?,?,?,?)",
                     (event["event_id"], component, now, raw, event["trace_id"]),
-                )
+                ).rowcount
             return bool(changed)
+
+    def unobserved(self, component: str, after: int) -> list[tuple[int, dict]]:
+        """The next retained events that the saved state of this component has not seen."""
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT seq,payload FROM events WHERE component=? AND seq>? ORDER BY seq LIMIT 200",
+                (component, after),
+            ).fetchall()
+        return [(sequence, json.loads(payload)) for sequence, payload in rows]
+
+    def recovered(self, identities: list[str], now: float) -> None:
+        """Close the problems whose recovery was observed."""
+        with self.connect() as db:
+            db.executemany(
+                "UPDATE incidents SET active=0,last=? WHERE id=? AND active=1",
+                [(now, identity) for identity in identities],
+            )
 
     def recent(self, limit: int = 100) -> list[dict]:
         with self.connect() as db:
@@ -153,17 +171,29 @@ class MonitorStore:
         }
 
     def incidents(self, *, active_only: bool = False, due_at: float | None = None) -> list[dict]:
+        """At most 200 rows: those due for an alert, or the newest of every kind first.
+
+        One repeated fault can hold thousands of rows. Ordered by time alone it
+        would hide every other problem.
+        """
         with self.connect() as db:
             db.row_factory = sqlite3.Row
             query = "SELECT * FROM incidents" + (" WHERE active=1" if active_only else "")
             args = ()
+            latest = "COALESCE(json_extract(detail,'$.last'),json_extract(detail,'$.at'),first)"
+            kind = "component,cause," + ",".join(
+                f"json_extract(detail,'$.{field}')"
+                for field in ("stage", "method", "command", "reason", "causal.cause")
+            )
+            order = f"ROW_NUMBER() OVER (PARTITION BY {kind} ORDER BY {latest} DESC,id),{latest} DESC,id"
             if due_at is not None:
                 query = (
                     "SELECT * FROM incidents WHERE active=1 AND acknowledged<=? AND sends<3 "
                     "AND (last_sent=0 OR last_sent+CASE WHEN sends=1 THEN 3600 ELSE 86400 END<=?)"
                 )
                 args = (due_at, due_at)
-            rows = db.execute(query + " ORDER BY last_sent,first LIMIT 200", args).fetchall()
+                order = "last_sent,first"
+            rows = db.execute(query + f" ORDER BY {order} LIMIT 200", args).fetchall()
             result = [dict(row) for row in rows]
         for row in result:
             if (
@@ -226,8 +256,35 @@ class MonitorStore:
                     (count - 10000,),
                 )
                 db.execute("INSERT OR REPLACE INTO kv VALUES ('observer_eviction',?)", (str(now),))
+            # A file never shrinks by itself, so a limit that only refused would stop the
+            # collection for good. The oldest rows make room for the next scan instead.
+            for table, oldest in (("seen", "stamp"), ("incidents", "active,last"), ("events", "stamp")):
+                while _used(db) > MAX_BYTES * 3 // 4 and db.execute(
+                    f"DELETE FROM {table} WHERE rowid IN (SELECT rowid FROM {table} "
+                    f"ORDER BY {oldest} LIMIT (SELECT count(*)/10+1 FROM {table}))"
+                ).rowcount:
+                    db.execute("INSERT OR REPLACE INTO kv VALUES ('observer_eviction',?)", (str(now),))
         if self.path.stat().st_size > MAX_BYTES:
-            raise ValueError("Monitoring store capacity exhausted")
+            with self.connect() as db:
+                db.execute("VACUUM")
+
+
+def _used(db: sqlite3.Connection) -> int:
+    """The bytes that rows occupy, without the free pages of the file."""
+    size, pages, free = (
+        db.execute("PRAGMA " + name).fetchone()[0] for name in ("page_size", "page_count", "freelist_count")
+    )
+    return size * (pages - free)
+
+
+def inbox_written_at(scan: dict) -> float | None:
+    """When a scan last wrote the inbox, from the record of the latest scan.
+
+    Before v0.77.1 a scan recorded only its own time and whether it delivered.
+    """
+    if "inbox_written_at" in scan:
+        return scan["inbox_written_at"]
+    return scan.get("scan_at") if scan.get("mode") == "filesystem" and scan.get("alert_delivery_ok") else None
 
 
 def snapshot(
@@ -273,10 +330,14 @@ def snapshot(
                 or type(scan.get("alert_delivery_ok")) is not bool
             ):
                 raise ValueError("Invalid observer summary")
+            written = inbox_written_at(scan)
+            if written is not None and (type(written) not in {int, float} or not math.isfinite(written)):
+                raise ValueError("Invalid observer summary")
             scan = {
                 key: scan[key]
                 for key in ("status", "scan_at", "sequence", "open_incidents", "alert_delivery_ok")
             }
+            scan["inbox_written_at"] = written
         events = []
         query = "SELECT payload FROM events"
         args = ()

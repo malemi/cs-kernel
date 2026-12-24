@@ -5,6 +5,11 @@ from __future__ import annotations
 import json
 import multiprocessing
 
+from .observability import MAX_RESPONSE_BYTES
+
+# A full page, and what this side adds to it: a level for each of its 200 events, and the envelope.
+RESULT_BYTES = MAX_RESPONSE_BYTES + 16384
+
 
 class ObservationError(ValueError):
     """Safe typed transport failure without URLs, headers or exception messages."""
@@ -86,7 +91,7 @@ def _run(pipe, operation: str, args: tuple) -> None:
         else:
             raise ValueError("Unknown observation")
         raw = json.dumps({"ok": True, "result": result}, allow_nan=False).encode()
-        if len(raw) > 262144:
+        if len(raw) > RESULT_BYTES:
             raise ValueError("Observer response limit")
         pipe.send_bytes(raw)
     except BaseException as exc:
@@ -108,7 +113,7 @@ def bounded(operation: str, args: tuple, *, seconds: float = 3) -> dict:
         send.close()
         if not receive.poll(seconds):
             raise ObservationError({"reason": "timeout", "error_class": "TimeoutError"})
-        raw = receive.recv_bytes(262144)
+        raw = receive.recv_bytes(RESULT_BYTES)
         result = json.loads(raw)
         if not result.get("ok") or not isinstance(result.get("result"), dict):
             raise ObservationError(

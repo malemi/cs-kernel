@@ -392,7 +392,11 @@ class InboxTests(unittest.TestCase):
         self.assertEqual(value["owner_uid"], settings.engine_owner_uid)
         self.assertLessEqual(len(raw), 262144)
         self.assertLessEqual(len(json.dumps(value["problems"]).encode()), 220000)
-        self.assertLess(len(value["problems"]), 130)
+        rows = value["problems"]
+        more = max(len(json.dumps(row).encode()) for row in rows if row["component"] == "operator") + 2
+        self.assertLessEqual(len(json.dumps(rows).encode()) + more, 220000, "the rows limit stopped the selection")
+        self.assertGreater(len(raw) + more, 262144, "room was left in the file")
+        self.assertIn(identity, [row["id"] for row in rows], "the notice just recorded is not shown")
         self.assertEqual(value["remaining_count"], 206 - len(value["problems"]))
         self.assertEqual(store.counts()["active"], 206)
         self.assertTrue((store.root / "notice-evidence" / (identity + ".json")).is_file())

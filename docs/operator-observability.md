@@ -33,6 +33,20 @@ The complete envelope remains subject to the 256 KiB hard limit; omitted records
 remain retrievable from the ledger with truthful remaining counts. A failed
 projection write preserves its prior file and the pending notice queue.
 
+The file shows the newest problem of every kind first, then the second newest of
+every kind, and so on. One fault that repeats thousands of times therefore cannot
+hide the others. Two problems are of the same kind when component, cause, stage,
+method, command, reason and causal cause are equal.
+
+The file can be old, because the collection that writes it can stop. `cs monitor
+status` and `cs monitor events` return an `inbox` object: `collected_at` is the
+time of the last collection that wrote the file, `age_seconds` its age, and
+`stale` is true after one hour, or when no such collection is recorded. In that
+case both commands also print one line on standard error, with the date and the
+command that shows newer problems. `cs review` prints the same line. The
+`generated_at` inside the file does not prove that the collection runs, because a
+technical notice rewrites the file too.
+
 `/cs-diagnose` in Claude Code, `$cs-diagnose` in Codex, or the project skill
 `cs-diagnose` in OpenCode starts the manual investigation workflow. The human may
 supply an inbox/configuration and incident explicitly. The skill reads bounded
@@ -341,6 +355,35 @@ unreadable sources and failed inbox writes remain explicit problems.
 Expected schedules/pause states and existing authoritative observations support
 missing-launch, stalled-stage and unresolved-work findings without reclassifying
 mail. With ten-minute polling, no five-minute detection promise is made.
+
+The collector stores the events of a page before it looks for problems in them.
+The stored events are the queue. Each scan continues after the last event that its
+saved state has seen, so a scan that ends early loses no problem. A saved state
+that does not name that event starts again from the oldest stored one. A scan
+reads at most 4,000 events of one component; until the component has caught up, the
+inbox shows the coverage gap `collector-lag`. The 256 KiB limit of an engine page
+applies to the page as the engine sent it, before the kernel adds a level to the
+events that have none.
+
+The saved state of a component is one value of at most 256 KiB, with at most 512
+requests, 512 open stages and 512 failures. When they do not fit, the oldest
+requests, the newest stages and the newest failures of every kind stay, and the
+component reports the coverage gap `observer-capacity`. Nothing clears that gap.
+A failure that leaves the state stays open in the store. Only recorded evidence
+closes a failure or a stalled stage; their absence from the state does not. A
+problem that no scan has seen for 30 days is deleted.
+
+A SQLite file does not shrink by itself. When the rows of the monitor store take
+more than three quarters of its 64 MiB, the collector deletes the oldest event
+identities, then closed problems, then the open problems seen longest ago, then
+the oldest events, until the rows fit. It records the time as
+`observer_eviction_at`, and compacts the file when it is larger than 64 MiB. An
+event whose identity was deleted can be read again without harm, because the
+identity of a problem comes from its content.
+
+When a collection fails, the latest-run log names the exception class and the
+kernel source line, never the message, which can hold private data. A second line
+says how old the inbox is.
 
 Filesystem mode performs no diagnostic model call, SMTP notification, watchdog
 heartbeat or notification transport. The prior sixty-second scanner and owner

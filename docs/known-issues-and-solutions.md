@@ -3,6 +3,54 @@
 Issues with a confirmed fix, kept because the symptom is misleading enough that
 the next person would re-diagnose it from scratch.
 
+## 2026-12-24 — The problem inbox stopped, and its log blamed the configuration
+
+**Repaired in kernel `v0.77.1`.** A clone that installs it needs no other step: the
+next run of its collector starts again from the state on disk.
+
+**Symptom.** `cs-diagnose` shows nothing new for days, although commands fail.
+`problems.json` is old: 2026-12-19 on the MrCall clone, 2026-11-24 on Café 124.
+The collector still runs every ten minutes, and its log holds one line: "Problem
+collection unavailable; inspect the selected configuration and storage". The
+configuration is right and the disk has room.
+
+**Root cause.** Three limits refused to go on instead of making room, and each one
+hid the next.
+
+1. The collector saves its open work and its failures for each component in one
+   value of at most 256 KiB. A few hundred failures fill it: 164 on Café 124, 285
+   on the MrCall clone. From then on every run raised `ValueError: Monitoring state
+   limit` before it wrote the inbox.
+2. The engine fills a page of its log up to 262,144 bytes. The kernel added a level
+   to each event and then measured the page against the same number, so it refused
+   full pages.
+3. The store kept the identity of every event for 30 days in a file of at most 64
+   MiB, and a SQLite file does not shrink. With the first two repairs alone, the
+   catch-up filled it after 79 runs on one clone and 87 on the other.
+
+Each run starts from what the last one saved, so a run that meets such a limit once
+meets it for ever. The log named neither the exception nor the age of the inbox.
+
+**Fix.** Each limit now makes room, in an order that
+[operational logging](operator-observability.md) describes, and the inbox says when
+something had to leave. An inbox older than one hour is reported by `cs monitor
+status`, `cs logs`, `cs review` and `cs-diagnose`.
+
+**How it was verified.** Both real stores were read into memory and went through
+the released collector, against the engines' real logs, until nothing was left to
+read. The MrCall clone needed 123 runs for 450,486 engine events and then has 7,603
+open problems; Café 124 needed 125 runs for 452,139 and has 5,739. No run ended in
+an error, and the inbox was written from the first one on. It shows 172 problems on
+each clone, with every one of the 65 and 63 kinds among them.
+
+**How to diagnose.** `cs monitor status --config CONFIG` returns `inbox`, with the
+time of the last collection and `stale`. The latest-run log names the exception
+class and the kernel source line. Exit 1 of the collector means that problems are
+open; only exit 2 means that the collection failed.
+
+**Rule.** A limit in a job that repeats must make room. A limit that only refuses
+stops the job for good. Test each one with a store that is already full.
+
 ## 2026-12-23 — A person's reply was refused because two copies of the mail differed
 
 **Repaired in kernel `v0.77.0`, which both maintained clones run.** The engine
