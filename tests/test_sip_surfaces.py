@@ -68,7 +68,9 @@ class SIPSurfaceTests(unittest.TestCase):
         capture = self.root / "invocation.json"
         runtime_env = dict(os.environ, HOME=str(self.root / "home"),
                            PYTHONPATH=str(Path(project_init.__file__).parent.parent),
-                           CLAUDE_BIN=str(fake), CAPTURE=str(capture), CS_OPERATOR_HEADLESS="0")
+                           CLAUDE_BIN=str(fake), CAPTURE=str(capture), CS_OPERATOR_HEADLESS="0",
+                           # The fake is not the reviewed build. An override keeps the clone copy out.
+                           CS_OPERATOR_NATIVE_BINARY="/nonexistent/reviewed-build")
         ready = threading.Event()
         stop = threading.Event()
         requests = []
