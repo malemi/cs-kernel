@@ -149,7 +149,13 @@ does not authorize drafting or dropping a triage candidate.
 3. **Decide**: thread exists → reply in it; prior relationship → informed
    outreach; genuinely cold → cold template, flagged; contacted within
    `DEDUP_DAYS` / suppressed / self → **stop**.
-4. **Draft via the engine** with `cs draft-reply`. Review and edit the mailbox
+4. **Draft via the engine** with `cs draft-reply`. The engine owns the mail: it
+   chooses or verifies the source, addresses the reply and writes the draft. A
+   person's request is never compared with Gmail and is refused only for a named
+   cause with a next step; `--source-id` answers one exact mail, `--body-file`
+   uses the person's own text, `--cc` changes who is copied, `--check` creates
+   nothing and `--replace HANDLE` overwrites a named draft. A scheduled request
+   accepts only the instruction and `--source-id`. Review and edit the mailbox
    draft in any client. `cs draft-send HANDLE` sends its current saved content
    after a human instruction. An authorized scheduled `cs reply-send` answers
    directly with a single delivery confirmed by Sent.

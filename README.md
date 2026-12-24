@@ -413,7 +413,7 @@ from this address across the configured scope — a mailbox is never asked
 about its own owner; every answer prints read, unreadable and skipped mailboxes), `unanswered`, `tasks`, `business`,
 `drive`, `llm`, `config` (the settings in force and which file declares
 each — ask it rather than reading the manifest and the `.env` chain);
-**gated writing**: `draft-reply` (scoped mailbox draft), `reply-send` (authorized scheduled direct reply), `draft-send` (named mailbox draft), `chat` (explicit tool approvals), `campaign` (Sent-dedup, pause file), `draft-delete` (move
+**gated writing**: `draft-reply` (one mailbox draft that answers a mail), `reply-send` (authorized scheduled direct reply), `draft-send` (named mailbox draft), `chat` (explicit tool approvals), `campaign` (Sent-dedup, pause file), `draft-delete` (move
 ONE named draft to Trash), `tasks
 create`/`close`, `handled` (this contact was resolved off-email — by phone,
 WhatsApp, in person — so their mail up to that moment stops being raised),
@@ -428,18 +428,25 @@ age, instead of being handed out as work);
 `cs assignment status`, `preview`, `export` and `commit` consume the engine's
 company task subtype. An independent host operator approves exact writes;
 unknown or human-held thread authority blocks scheduled preparation. A person
-can explicitly request a review draft on a held thread.
-`draft-reply` requires an exact `--thread-id` and compatible engine policy.
+can ask for a reply on a held thread.
 A local `handled` record does not settle company ownership without an exact
 engine acknowledgement. Current availability and examples are in
 [the assignment guide](docs/task-assignment.md).
 
-The v0.75.0 candidate requires `mailbox_reply: 1` for preparing a reply
-and `mailbox_drafts: 1` for named send and Trash. An interactive
-`cs draft-reply "Prepare a reply" --thread-id ROOT --source-id SOURCE`
-returns the native handle visible in the mailbox. A send-enabled launcher
-uses `cs reply-send` for an eligible selected source. Existing drafts remain
-available for review. See the [mailbox draft lifecycle](docs/draft-lifecycle.md).
+### Replies
+
+`cs draft-reply "Prepare a reply" --thread-id ROOT` creates one mailbox draft and
+sends nothing. When a person asks, the command always returns a draft or one
+sentence with the cause and a next step; it never compares the mail with another
+copy. `--source-id` answers one exact mail, `--body-file` uses the person's own
+text, `--cc` changes who is copied, `--check` creates nothing, and
+`--replace HANDLE` overwrites a named draft. The engine must report
+`person_reply: 1`.
+
+A scheduled session names the mail with `--source-id` and uses none of the other
+options; it needs `mailbox_reply: 1`. A send-enabled launcher uses
+`cs reply-send`. Named send and Trash need `mailbox_drafts: 1`. See the
+[mailbox draft lifecycle](docs/draft-lifecycle.md).
 
 ### The kernel's own model calls
 

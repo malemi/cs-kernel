@@ -177,8 +177,15 @@ def _fanout_contract(clone: Path, label: str) -> None:
           f"[{label}] unrelated thread work survives assignment holds while contact safety holds remain")
     check("--thread-id '<exact-thread-key>'" in triage
           and "--source-id" in triage and "parent's direct send" in triage
-          and "suppression, SELF" in triage and "request key" in triage,
+          and "request key" in triage,
           f"[{label}] mailbox reply binds thread, source, mode and retry key")
+    check("suppression, SELF" not in triage and "a warning to report beside the draft, not a refusal" in " ".join(triage.split()),
+          f"[{label}] a do-not-contact entry does not refuse a reply a person asks for")
+    customer = " ".join((clone / ".claude/skills/cs-customer/SKILL.md").read_text().split())
+    check(all(word in customer for word in ("--source-id", "--body-file", "--cc", "--check", "--replace HANDLE",
+              "When a person asks for a reply, prepare it.", "only when the person asked to replace that draft",
+              "asks the person for permission", "some certified mailboxes reject ordinary mail")),
+          f"[{label}] cs-customer gives a person every reply option and asks before replacing or trashing")
     for skill in ("cs-triage-mail", "cs-operator", "cs-customer"):
         text = (clone / f".claude/skills/{skill}/SKILL.md").read_text()
         check(all(word in text for word in ("candidate", "unknown", "conflict", "assignee")),

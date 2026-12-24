@@ -6,7 +6,6 @@ step that works, whatever the mail contained.
 """
 import contextlib
 import io
-import json
 import os
 from pathlib import Path
 import shlex

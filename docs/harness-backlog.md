@@ -53,15 +53,17 @@ would prevent. Delete an entry as the enforcement lands.
   and response schemas belong to the [Desktop backlog](../../mrcall-desktop/docs/harness-backlog.md)
   and the [generated inventory](../../mrcall-desktop/docs/rpc-contract-inventory.json).
 
-- [ ] **Legacy Gmail review-copy admission is not atomic with assignment.**
-  Owner: kernel/Desktop provider-mirroring contract. `cs draft-reply` checks
-  current engine projection before Gmail APPEND, but that external review copy
-  occurs outside the company writer lock. The local contextual-email policy
-  certifies engine private draft writes and SMTP, not this preexisting mirror
-  or manual/external mailbox actions. A future atomic review-copy path requires
-  engine-owned provider admission; another unlocked precheck is insufficient.
-  The new contextual campaign queue copy is refused. Discovered: 2026-10-08;
-  boundary and acceptance in [the candidate contract](task-assignment.md).
+- [ ] **The hosted gate of this repository is red on every recent run.** Owner:
+  cs-kernel. The GitHub workflow `ci.yml` fails on releases whose local
+  `bash tests/run.sh` is green, `v0.76.1` included, so only the local run is
+  evidence. Find what the hosted environment lacks, repair it, and require a
+  green run before a tag. Discovered: 2026-12-23.
+
+- [ ] **`gmail_archive.thread_with` keeps two arguments that no command uses.**
+  Owner: cs-kernel. `thread_root` and `thread_since` served the deleted source
+  comparison of `cs draft-reply`; only `tests/test_interactive_draft_continuity.py`
+  calls them. Remove both with `_window_thread_ids` and their tests, after
+  checking that no clone's `ext/` uses them. Discovered: 2026-12-24.
 
 ## Oversized docs — reviewed
 

@@ -10,25 +10,82 @@ A failed list or incomplete row remains visible to discovery as a hold.
 
 ## Reply preparation
 
-`cs draft-reply [intent] --thread-id ROOT --source-id SOURCE` invokes
-`drafts.compose_reply` with mode `draft`. Interactive preparation
-corroborates the inbound source and applies local SELF and suppression checks.
-A person can use this path to request a review draft on a held thread.
+`drafts.compose_reply` in the engine prepares every reply. The engine owns the
+mail, so it chooses or verifies the source, computes To, Cc, subject and
+threading headers, looks for a draft that already answers the mail, and writes
+the draft. The kernel sends one request and reports the outcome.
 
-An authorized send-mode launcher invokes `cs reply-send` with the same
-source arguments and mode `send`. The generic launcher grants draft
-preparation only. The engine checks assignment, the current conversation,
-Sent and existing drafts before generating. Both modes preserve a draft
-already present and hold a human-answered thread until another inbound arrives.
-Direct send returns the verified Sent message ID without creating a draft.
+### A person asks
 
-Both reply verbs accept `--request-key KEY` and report the key used. Reuse the
-key for the same operation. A local interactive binding stores the owner, key,
-mode, thread and source ID. If the original source becomes unavailable,
-recovery can address an engine operation already admitted for that request.
-An uncertain send stays unconfirmed until exact Sent proof is available.
-Preparation recovery reads the original native draft handle or its operation
-Message-ID in Drafts; it never repeats a possible create.
+`cs draft-reply [INSTRUCTION] --thread-id ROOT [--source-id ID]
+[--body-file PATH|-] [--cc ADDRESS]… [--replace HANDLE] [--check]
+[--operation-id KEY]`
+
+A request is a person's when no scheduled origin is set. The kernel makes two
+calls, `system.capabilities` and `drafts.compose_reply`, and needs
+`person_reply: 1`. It opens no mailbox, compares no text and parses no quote. A
+hold, an assignment, a later mail or a do-not-contact entry does not stop the
+draft.
+
+| Option | Effect |
+|---|---|
+| `--source-id ID` | Answers that mail and its sender, even if others wrote later. Without it the engine takes the newest mail from outside that can be answered |
+| `INSTRUCTION` | Guides the generated text. Without it the engine answers the selected mail |
+| `--body-file PATH` | Uses the UTF-8 text unchanged; `-` reads standard input. No model, published instructions or thread context is read. Excludes `INSTRUCTION` |
+| `--cc ADDRESS` | Replaces the customer's Cc; repeatable. `--cc ''` copies nobody. Without it the customer's Cc is kept |
+| `--replace HANDLE` | Overwrites the whole text and the recipients of that draft. The old draft goes to Trash |
+| `--check` | Runs the same admission, addressing and context code, calls no model and writes nothing |
+
+Standard output is one JSON object: the engine result plus `message` and
+`next_step`. Standard error says the same in words: the draft handle, To and Cc,
+who wrote after the answered mail, what was left out of the context, warnings,
+and doubts to check before sending. A do-not-contact entry that matches To or Cc
+is a warning with the matching entry. The person still decides whether to send.
+
+| Exit | Meaning |
+|---|---|
+| 0 | A draft exists that this request created or replaced, or the check passed |
+| 2 | The command line is wrong or the text file is unreadable; the engine was not called |
+| 3 | No draft was created. The cause is named, with a next step |
+| 5 | The effect is unknown. Repeat the same request with the printed `--operation-id KEY` |
+
+`cs/reply_refusals.py` holds the closed list of causes with their sentences and
+next steps. A cause outside the list is printed as the engine sent it. Text that
+was written and that no draft holds is returned in `unsaved_body` and printed,
+never stored or logged. A person's draft is never overwritten without
+`--replace`: an existing draft exits 3 and prints the exact command that
+replaces it.
+
+Some certified mailboxes reject ordinary mail. A reply to a certified mail is
+drafted with a warning and can still fail when it is sent.
+
+Each refusal is one ERROR in the diagnostic log and appears in the problem inbox
+until a draft is prepared on the same thread. `--check` logs INFO only. See
+[operator observability](operator-observability.md#refused-replies-of-a-person).
+
+### A scheduled session replies
+
+The launcher's mode selects the verb. Draft mode uses `cs draft-reply` and an
+authorized send-mode launcher uses `cs reply-send`, both with `--thread-id` and
+a mandatory `--source-id`. None of the options `--body-file`, `--cc`,
+`--replace` and `--check` is accepted, and the engine needs `mailbox_reply: 1`.
+The generic launcher grants draft preparation only. The kernel checks the
+assignment. The engine then checks assignment, the current conversation, Sent
+and existing drafts before it generates. Both modes preserve a draft already
+present and hold a human-answered thread until another inbound arrives. Direct
+send returns the verified Sent message ID without creating a draft.
+
+When the assignment check fails and the request names both `--source-id` and
+`--operation-id`, the kernel asks the engine to recover that operation only.
+
+### Request keys
+
+Both verbs print the request key they use and accept `--operation-id KEY`
+(`--request-key` is the same option). The same key with the same arguments
+returns the stored outcome; different arguments are refused. An uncertain send
+stays unconfirmed until exact Sent proof is available. Recovery reads the
+original native draft handle or its operation Message-ID in Drafts; it never
+repeats a possible create.
 
 ## Named mailbox operations
 

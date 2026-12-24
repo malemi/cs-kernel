@@ -298,27 +298,30 @@ new diagnostic evidence grants no admission, reply, draft or sending authority.
 Controlled protocol/propagation checks prove these distinctions, not the cause
 of a historical event whose deciding evidence was not retained.
 
-## Interactive source-corroboration diagnostics
+## Refused replies of a person
 
-Draft preparation preserves a separate failed local check alongside the original
-held command/exit3. The source layer uses `draft.prepare`, finite
-`draft_source_body` causes for provider/engine unquoted-tail ambiguity, other
-known authored ambiguity or unequal bodies, and `draft_source_identity` when
-an earlier identity predicate blocks comparison. Known counts and ambiguity,
-comparison-performed and generation-started facts describe actual executed checks.
-The first failed predicate wins; fallback acceptance creates no false failure.
+A reply a person asks for with `cs draft-reply` logs one ERROR when no draft is
+created. The event has stage `generation`, method `draft.prepare`, layer
+`source` and check `person_reply`. Its cause is one of the closed list in
+`cs/reply_refusals.py`; `unknown` marks a cause that list does not hold. The
+optional `detail` carries the engine's internal name for it when that name is a
+lowercase token, and `unnamed` otherwise. An exception keeps its class and
+kernel source line. Mail text, addresses, subjects and exception messages are
+never stored.
 
-The separate ERROR check reaches the ordinary trace and collected inbox even
-though legitimate held commands are excluded from technical-failure admission.
-Safe exception class and relative source/line survive; bodies, parser-note text,
-headers and arbitrary exception strings do not. Unknown evidence stays unknown,
-including later MIME rejection after a successful body comparison. Only actual
-final `draft_preparation/review_prepared` for the same root and method clears a
-source incident; generic wrapper/supervisor success cannot clear it.
+An unconfirmed effect is `unknown-effect` with cause `effect_unconfirmed`. The
+command's own terminal events keep exit 3 as `held` and exit 5 as
+`unknown-effect`. The collector shows each refusal in the problem inbox even
+though held commands are not technical failures. Only a later
+`draft_preparation/review_prepared` on the same thread clears it: a successful
+supervisor or wrapper does not.
 
-These diagnostics preserve parsing, source guards, exit codes and generation
-behavior. They do not repair ambiguous mail or authorize a retry. Historical
-records without the decision remain historically incomplete.
+`cs draft-reply --check` is an observation. Its events are INFO, and it neither
+raises nor clears a problem.
+
+The checks `draft_source_body` and `draft_source_identity` belong to a deleted
+comparison with Gmail. Nothing emits them. The registry still reads them,
+because retained events use them and an unknown name counts as a damaged log.
 
 ## Ten-minute collection and technical notices
 

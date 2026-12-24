@@ -35,9 +35,8 @@ The generic launcher can prepare a mailbox draft. A send-enabled launcher
 can send a newly generated reply directly with `reply-send`. Both preserve
 an existing draft and hold when the inbound has already been answered.
 
-Interactive review preparation corroborates the source and may prepare the
-draft requested by a person on a held conversation. It leaves the assignment
-in place. A person can explicitly send the current named draft or move it
+A reply that a person asks for is prepared on a held conversation too. No
+assignment check runs before it, and the assignment stays in place. A person can explicitly send the current named draft or move it
 to Trash. The [mailbox draft lifecycle](draft-lifecycle.md) describes stable
 request keys and recovery after an uncertain operation.
 
@@ -168,7 +167,7 @@ retain separate provenance. Different or unverifiable escalation/assignee
 identities hold action rather than choosing an authority silently.
 
 The selected source and exact RFC thread bind scheduled `draft-reply` and
-`reply-send`. The engine checks the live conversation before the effect.
+`reply-send`; a scheduled request without `--source-id` is refused. The engine checks the live conversation before the effect.
 An answered thread or an existing draft remains held until the ordinary
 evidence admits new work. A draft edit leaves the assignment unchanged.
 

@@ -124,13 +124,13 @@ The [existing delivery plan](execution-plans/2026-10-23-debug-logs-hybrid-monito
 retains approvals, real-code execution receipts and exact verification limits.
 The missing original historical cause is not reconstructed by these controls.
 
-Interactive source-corroboration diagnostics now distinguish provider quote-tail
-ambiguity, unequal authored bodies and an identity rejection before comparison.
-Controlled actual CLI-to-inbox checks preserve held3 and prove no generation;
-a fresh blind analyst distinguishes these causes, healthy/fallback and policy
-controls, unknown exceptions and unavailable logging. Installed release acceptance
-remains owned by the current release plan. The historical ACCOUNTING trace itself
-is not rewritten, and its source-body parser behavior is unchanged.
+A refused reply of a person names its cause from a closed list, the engine's
+internal name and the thread in one ERROR. Controlled command-to-inbox checks
+produce every cause, prove that no mail text reaches the log, and prove that only
+a draft on the same thread clears it. Better diagnostics are not a repair: a
+comparison that kept refusing replies was logged precisely for two months and
+went on refusing. When the inbox shows a repeated refusal, ask first whether the
+check should exist.
 
 Discovery publication provides another regression boundary: a successful native
 model cannot compensate for a missing inventory. Validate retained real task/review
