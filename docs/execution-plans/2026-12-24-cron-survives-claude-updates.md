@@ -237,6 +237,8 @@ recorded as failed with `execution_read_failed`. Build 2.1.296 trims the end of 
 proof of a routine non-zero read expected the last newline. A second defect would have failed it too: the note that a
 failed capture leaves beside the receipts discarded all of them. v0.78.1 repairs both; replaying the recorded stream of
 that run with the repaired check gives both proofs and no read failure. The trial is repeated on v0.78.1.
+On v0.78.1 the trial of 124-cs passes (2026-12-24, 20:00 to 20:24 UTC): the run is recorded as completed with an
+incomplete read, with two notes of failed captures beside its receipts.
 
 ## Rollback
 
