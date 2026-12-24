@@ -158,6 +158,13 @@ class ReplyLogging(unittest.TestCase):
         self.assertEqual((value['cause'], value['detail'], value['evidence_complete']), ('unknown', 'unnamed', False))
         self.assertEqual(len(self.clone.problems(1)), 1)
 
+    def test_an_unexpected_exception_of_the_engine_is_named_by_its_class(self):
+        for number, name in enumerate(('KeyError', 'JSONDecodeError', 'ProviderException')):
+            self.clone.reply(answer('generation_unusable', detail=name), f'<class-{number}@example.test>')
+        self.clone.reply(answer('generation_unusable', detail='Rossi'), '<word@example.test>')
+        self.assertEqual([event['causal']['detail'] for event in replies(self.clone.events())],
+                         ['KeyError', 'JSONDecodeError', 'ProviderException', 'unnamed'])
+
     def test_an_exception_keeps_its_class_and_never_its_message(self):
         self.clone.reply(Engine(capabilities=RuntimeError(CANARY)), '<lost@example.test>')
         event, = replies(self.clone.events())

@@ -305,7 +305,7 @@ created. The event has stage `generation`, method `draft.prepare`, layer
 `source` and check `person_reply`. Its cause is one of the closed list in
 `cs/reply_refusals.py`; `unknown` marks a cause that list does not hold. The
 optional `detail` carries the engine's internal name for it when that name is a
-lowercase token, and `unnamed` otherwise. An exception keeps its class and
+lowercase token or an exception class, and `unnamed` otherwise. An exception keeps its class and
 kernel source line. Mail text, addresses, subjects and exception messages are
 never stored.
 
