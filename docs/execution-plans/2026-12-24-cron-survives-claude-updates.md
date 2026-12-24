@@ -144,8 +144,10 @@ two in all**; the Drafts folder is counted before and after. The pause file is r
 by an exit trap, which also deletes the attempt scripts and restores `.claude/settings.json` from its saved copy.
 A trap does not run after `SIGKILL`, an out-of-memory kill or a restart of the machine, so the cron lines return only
 after a separate check, run by whoever restores them: both pause files exist, `.claude/settings.json` of both clones
-equals its saved copy byte for byte, and no attempt script is left. Only then is the saved crontab installed, and
-`crontab -l` equals it byte for byte. The saved copies stay outside the clones until then.
+equals its saved copy byte for byte, and no attempt script is left. Before the saved crontab goes back, the live
+`crontab -l` is compared with the trial's commented-out copy; a line that somebody added or changed in the meantime is
+carried into what gets installed, so that it is not lost. Only then is the saved crontab installed, and `crontab -l`
+equals it byte for byte, apart from such lines. The saved copies stay outside the clones until then.
 
 - Full tick with the operator's `SessionStart`, `UserPromptSubmit` and `Stop` hooks in place, plus a `PreCompact` one:
   recorded result, events name 2.1.296, no parent or global instruction text.
