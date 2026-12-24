@@ -283,11 +283,14 @@ def _suppressed(settings, result):
 
 
 def _person_reply(settings, args):
-    root = normalize_key(args.thread_id) or (args.thread_id or "").strip()
+    # The engine finds a mail under the ID it stored, so it gets the ID as typed.
+    # Keys and records keep one form of it, whichever form was typed.
+    typed = (args.thread_id or "").strip()
+    root = normalize_key(typed) or typed
     body_file, check = getattr(args, "body_file", None), bool(getattr(args, "check", False))
     named, cc = getattr(args, "replace", None), getattr(args, "cc", None)
     instruction = getattr(args, "message", None) or None
-    if not root:
+    if not typed:
         return _usage("the thread is missing", "add --thread-id with the thread of the mail to answer")
     if named is not None and not named.strip():
         return _usage("--replace needs the handle of a draft", "copy the handle from the message that named the draft")
@@ -302,11 +305,11 @@ def _person_reply(settings, args):
                           "give a readable UTF-8 file, or - for standard input")
     key = _key(args, "draft", root)
     request = reply_refusals.Request(
-        program=invocation.program(), root=root, key=key, instruction=instruction, body_file=body_file,
+        program=invocation.program(), root=typed, key=key, instruction=instruction, body_file=body_file,
         source_id=(getattr(args, "source_id", None) or "").strip() or None, cc=None if cc is None else _addresses(cc),
         replace=named.strip() if named else None, check=check)
     own = sorted({settings.email_address.strip().lower(), *settings.self_email_set} - {""})
-    params = {"thread_key": root, "request_key": key, "mode": "draft", "own_addresses": own[:OWN_ADDRESSES]}
+    params = {"thread_key": typed, "request_key": key, "mode": "draft", "own_addresses": own[:OWN_ADDRESSES]}
     for name, value in (("source_email_id", request.source_id), ("body", body), ("cc", request.cc),
                         ("replace_draft_id", request.replace), ("check", check or None),
                         ("request_text", instruction if body is None else None)):

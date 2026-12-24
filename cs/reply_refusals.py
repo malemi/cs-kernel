@@ -194,7 +194,8 @@ def next_step(result: dict, request: Request) -> str:
     if cause in ("source_changed", "drafts_unreadable", "draft_not_saved"):
         return "try again; " + _with_text(result, request)
     if cause == "no_answerable_mail":
-        return "check the thread ID, or write a new mail to the person"
+        return (f"take the thread ID from {request.program} thread {ADDRESS} (the person's address), "
+                "or write a new mail to the person")
     if cause in ("certified_receipt", "certified_original_unavailable"):
         return _original(result, request)
     if cause == "draft_exists":

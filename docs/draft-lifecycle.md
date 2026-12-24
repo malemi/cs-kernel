@@ -27,6 +27,13 @@ calls, `system.capabilities` and `drafts.compose_reply`, and needs
 hold, an assignment, a later mail or a do-not-contact entry does not stop the
 draft.
 
+`--thread-id` goes to the engine as typed. The engine reads `<ID>` and its
+HTML-escaped form as one conversation and finds every other form only as it was
+stored. `cs thread ADDRESS` prints the stored IDs. `cs unanswered` prints the key
+that the kernel computes from the headers. That key differs from the stored ID
+when `References` is MIME-encoded, when an escaped ID stands inside brackets
+(`<&lt;ID&gt;>`) or when a line break separates two IDs.
+
 | Option | Effect |
 |---|---|
 | `--source-id ID` | Answers that mail and its sender, even if others wrote later. Without it the engine takes the newest mail from outside that can be answered |

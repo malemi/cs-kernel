@@ -5,6 +5,7 @@ Every cause is produced once and must reach the person as a sentence and a next
 step that works, whatever the mail contained.
 """
 import contextlib
+import html
 import io
 import json
 import os
@@ -23,6 +24,17 @@ BASE = ('Answer', '--thread-id', ROOT)
 NEW_HANDLE = 'gmail:' + 'b' * 64 + ':native'
 EXISTING = {'id': HANDLE, 'to': [CUSTOMER], 'cc': [], 'subject': 'Re: Question', 'updated_at': '2026-10-22T10:00:00+00:00'}
 ANSWERABLE = [{'id': OTHER_ID, 'from_email': COLLEAGUE, 'date': '2026-10-22T09:36:44+00:00', 'subject': 'Question'}]
+
+# A conversation ID as the engine stores it, in every form that mail has brought.
+STORED = {
+    'plain': ROOT,
+    'escaped': html.escape(ROOT),
+    'escaped inside brackets': f'<{html.escape(ROOT)}>',
+    'two IDs on two lines': f'{ROOT}\r\n <second@example.test>',
+    'encoded word': '=?utf-8?Q?=3Croot=40example.test=3E?=',
+    'text after the ID': f'{ROOT},',
+    'no brackets': '0a1b2c3d-0000-4000-8000-0123456789ab',
+}
 
 # cause -> (extra arguments, engine result changes, text the next step must hold)
 REFUSED = {
@@ -236,8 +248,27 @@ class Requests(unittest.TestCase):
         reply = run(engine, '--thread-id', ROOT, '--body-file', '-', stdin=b'x' * (1024 * 1024 + 1))
         self.assertEqual((reply.code, reply.value['cause'], engine.calls), (3, 'text_too_large', []))
 
-    def test_a_folded_or_escaped_thread_is_read_instead_of_refused(self):
-        self.assertEqual(self.sent('Answer', '--thread-id', ' &lt;root@example.test&gt;\n')['thread_key'], ROOT)
+    def test_the_engine_gets_the_thread_id_as_typed(self):
+        """It finds a mail under the ID it stored; a rewritten ID names a thread that does not exist."""
+        for form, stored in STORED.items():
+            for named in ((), ('--source-id', SOURCE_ID)):
+                with self.subTest(form=form, named=bool(named)):
+                    self.assertEqual(self.sent('Answer', '--thread-id', f' {stored}\n', *named)['thread_key'], stored)
+
+    def test_the_next_step_repeats_the_thread_id_as_typed(self):
+        for form, stored in STORED.items():
+            with self.subTest(form=form):
+                step = run(answering('source_changed'), 'Answer', '--thread-id', stored).value['next_step']
+                words = shlex.split(step[step.index('cs draft-reply'):])
+                self.assertEqual(words[words.index('--thread-id') + 1], stored)
+
+    def test_records_hold_one_form_of_a_thread(self):
+        """A draft under one form of the ID clears the refusal under another."""
+        for typed in (ROOT, html.escape(ROOT)):
+            with self.subTest(typed=typed), patch.object(interactive_draft, '_prepared') as prepared, \
+                    patch.object(interactive_draft.observability_operations, 'person_reply') as recorded:
+                self.assertEqual(run(Engine(), 'Answer', '--thread-id', typed).code, 0)
+                self.assertEqual((prepared.call_args.args[1], recorded.call_args.kwargs['root']), (ROOT, ROOT))
 
 
 class Reports(unittest.TestCase):
