@@ -75,8 +75,9 @@ def install():
         existing = {'id': fixture.HANDLE, 'to': [fixture.CUSTOMER], 'cc': [], 'subject': 'Re: Question',
                     'updated_at': None}
         engine = fixture.Engine(mails.get(params.get('thread_key'), ()), capabilities=plan.get('capabilities'),
-            answer=(lambda value: fixture.refusal(value['request_key'], cause, state='draft_exists' if cause == 'draft_exists'
-                    else 'refused', existing_draft=existing if cause == 'draft_exists' else None)) if cause else None)
+            answer=(lambda value: fixture.refusal(value['request_key'], cause, state={'draft_exists': 'draft_exists',
+                    'effect_unconfirmed': 'uncertain'}.get(cause, 'refused'),
+                    existing_draft=existing if cause == 'draft_exists' else None)) if cause else None)
         return engine.call(settings, method, params)
 
     def gmail(settings, address, **options):
@@ -184,10 +185,11 @@ class Measure(unittest.TestCase):
     def test_after_accepts_listed_causes_only(self):
         self.run_tool('select')
         code, value, spoken = self.run_tool('after', refuse={'<outlook@example.test>': 'draft_exists',
-                                                              '<certified@example.test>': 'certified_receipt'})
-        self.assertEqual((code, value, spoken), (0, {'command': 'after', 'threads': 4, 'refused': 2, 'failures': {},
-            'causes': {'accepted': 2, 'draft_exists': 1, 'certified_receipt': 1}}, ''))
-        self.assertEqual({row['exit'] for row in self.written('after').values()}, {0, 3})
+                                                              '<certified@example.test>': 'certified_receipt',
+                                                              '<pinned@example.test>': 'effect_unconfirmed'})
+        self.assertEqual((code, value, spoken), (0, {'command': 'after', 'threads': 4, 'refused': 3, 'failures': {},
+            'causes': {'accepted': 1, 'draft_exists': 1, 'certified_receipt': 1, 'effect_unconfirmed': 1}}, ''))
+        self.assertEqual({row['exit'] for row in self.written('after').values()}, {0, 3, 5})
         composed = [json.loads(line)[1] for line in self.calls.read_text().splitlines() if 'compose_reply' in line]
         self.assertEqual([params['check'] for params in composed], [True] * 4)
         self.assertEqual({params['source_email_id'] for params in composed}, {row['source_id'] for row in self.listed()})

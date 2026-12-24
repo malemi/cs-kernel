@@ -53,7 +53,18 @@ WARNINGS = {
     "do_not_contact_unreadable": "the do-not-contact list could not be read, so nobody was checked against it",
 }
 
+# The internal names of an earlier operation that must end first -> what is not finished.
+# This request wrote nothing, and `operation_id` names that operation.
+WAITS = {
+    "source_create_unconfirmed": "another draft for this mail is still being written",
+    "source_update_unconfirmed": "the draft that answers this mail is still being changed",
+    "source_send_unconfirmed": "an answer to this mail was sent, or is being sent, and is not confirmed in Sent yet",
+    "draft_update_operation_unconfirmed": "the draft you named is still being changed by an earlier request",
+    "draft_send_operation_unconfirmed": "the draft you named was already sent, or is being sent",
+}
+
 TEXT_FILE = "TEXT_FILE"
+ADDRESS = "ADDRESS"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -149,6 +160,28 @@ def _original(result: dict, request: Request) -> str:
     return "write a new mail directly to the customer's address"
 
 
+def _waiting(result: dict) -> str | None:
+    return result.get("detail") if result.get("cause") == "effect_unconfirmed" and result.get("detail") in WAITS else None
+
+
+def _after_waiting(result: dict, request: Request) -> str:
+    """The engine settles a write from Drafts after five minutes, and a send from Sent only."""
+    if _waiting(result) == "draft_send_operation_unconfirmed":
+        named = shlex.quote(request.replace or "HANDLE")
+        return (f"look in Sent; if the reply is there, nothing is left to do. To write another one, move that draft to "
+                f"Trash ({request.program} draft-delete {named} --commit) and " + _with_text(result, request, replace=None))
+    if _waiting(result) == "source_send_unconfirmed":
+        return ("look in Sent; if the reply is there, nothing is left to do. If it is not there after a few minutes, "
+                "answer in Gmail, or " + _with_text(result, request))
+    return "wait five minutes, look in Drafts, then " + _with_text(result, request)
+
+
+def _bad_copy(result: dict, request: Request) -> int | None:
+    """The position in --cc of the address the engine cannot use, from its `..._cc_N`."""
+    number = str(result.get("detail") or "").rpartition("invalid_recipients_cc_")[2]
+    return int(number) - 1 if number.isdecimal() and 0 < int(number) <= len(request.cc or ()) else None
+
+
 def next_step(result: dict, request: Request) -> str:
     """The step that works for this outcome, with the exact command when there is one."""
     cause = result.get("cause")
@@ -172,19 +205,24 @@ def next_step(result: dict, request: Request) -> str:
         return (f"edit it in Gmail, or move it to Trash with its attachments ({request.program} draft-delete "
                 f"{shlex.quote(request.replace or 'HANDLE')} --commit) and " + _with_text(result, request, replace=None))
     if cause == "text_empty":
-        return "put the text of the reply in the file and run the command again"
+        return "put the text of the reply in the file and run: " + request.command()
     if cause == "text_too_large":
-        return "shorten the text to 64 KiB or less and run the command again"
+        return "shorten the text to 64 KiB or less and run: " + request.command()
     if cause == "request_too_large":
         return "shorten the instruction, or " + _own_text(request)
     if cause == "cc_invalid":
-        return "correct --cc: one complete address each time, or --cc '' to copy nobody"
+        bad = _bad_copy(result, request)
+        people = [ADDRESS if place == bad else value for place, value in enumerate(request.cc or ())]
+        return (f"write a complete address in place of {ADDRESS}, or --cc '' to copy nobody, and run: "
+                + request.command(cc=people if bad is not None else [ADDRESS]))
     if cause == "instructions_missing":
         return f"publish them ({request.program} instructions shows how), or " + _own_text(request)
     if cause in ("instructions_changed", "provider_error", "generation_unusable"):
         return f"try again (run: {request.command()}), or " + _own_text(request)
     if cause in ("budget_reached", "generation_cut_off"):
         return _own_text(request)
+    if _waiting(result):
+        return _after_waiting(result, request)
     if cause == "effect_unconfirmed":
         same = " and the same text" if request.body_file == "-" else ""
         return (f"look in Drafts, then repeat the same request with its own key{same}, which never creates a second "
@@ -201,7 +239,7 @@ def next_step(result: dict, request: Request) -> str:
     return "report this cause: the reply command does not know it. A reply can still be written in Gmail"
 
 
-def message(result: dict) -> str:
+def message(result: dict, request: Request) -> str:
     """One sentence with the outcome."""
     handle = clean(result.get("draft_id"))
     if result.get("ok"):
@@ -221,11 +259,16 @@ def message(result: dict) -> str:
         sentence = "the draft this request created is no longer in Drafts; it was sent, moved or deleted"
     elif cause == "request_key_conflict" and result.get("detail") == "stable_request_key_required":
         sentence = "the operation ID is not one this command can use: it needs 16 to 128 letters, digits or _ . : -"
+    elif _waiting(result):
+        operation = clean(result.get("operation_id"))
+        sentence = WAITS[_waiting(result)] + (f" (operation {operation})" if operation else "")
+    elif cause == "cc_invalid" and _bad_copy(result, request) is not None:
+        sentence += f': "{clean(request.cc[_bad_copy(result, request)])}"'
     elif cause == "draft_exists" and (result.get("existing_draft") or {}).get("id"):
         sentence += ": " + _named(result["existing_draft"])
     elif cause == "engine_unreachable" and result.get("detail"):
         sentence += f" ({clean(result['detail'])})"
-    if result.get("state") == "uncertain":
+    if result.get("state") == "uncertain" and not _waiting(result):
         return "It is not certain whether a draft was created: " + sentence
     return "No draft was created: " + sentence
 

@@ -41,7 +41,7 @@ REFUSED = {
     'text_empty': ((), {}, 'text of the reply in the file'),
     'text_too_large': ((), {}, '64 KiB'),
     'request_too_large': ((), {}, '--body-file'),
-    'cc_invalid': (('--cc', 'broken'), {}, 'correct --cc'),
+    'cc_invalid': (('--cc', 'broken'), {}, 'a complete address in place of ADDRESS'),
     'instructions_missing': ((), {}, '--body-file'),
     'instructions_changed': ((), {}, '--body-file'),
     'budget_reached': ((), {}, '--body-file'),
@@ -322,13 +322,72 @@ class EngineExamples(unittest.TestCase):
                 self.assertEqual('Missing for the reply: ' in reply.spoken, doubts and not example['ok'])
                 self.assertFalse([line for line in reply.spoken.splitlines() if line != line.rstrip()])
                 if not example['ok']:
-                    self.assertIn(reply_refusals.CAUSES[example['cause']], reply.spoken)
+                    self.assertIn(reply_refusals.WAITS.get(example['detail'], reply_refusals.CAUSES[example['cause']])
+                                  if example['cause'] == 'effect_unconfirmed' else reply_refusals.CAUSES[example['cause']],
+                                  reply.spoken)
                     self.assertIn('Next: ', reply.spoken)
                 if example['unsaved_body']:
                     self.assertIn(example['unsaved_body'], reply.spoken)
 
 
+def waits(detail, **changes):
+    return lambda params: result(params['request_key'], ok=False, state='uncertain', cause='effect_unconfirmed',
+                                 detail=detail, effect_certainty='unconfirmed', operation_id='other-operation',
+                                 draft_id=None, created=None, current_draft=None, **changes)
+
+
+class Waiting(unittest.TestCase):
+    """An earlier operation on the same mail or draft must end first; this request wrote nothing."""
+    CASES = {
+        'source_create_unconfirmed': ((), 'another draft for this mail', 'five minutes'),
+        'source_update_unconfirmed': ((), 'the draft that answers this mail', 'five minutes'),
+        'source_send_unconfirmed': ((), 'an answer to this mail', 'look in Sent'),
+        'draft_update_operation_unconfirmed': (('--replace', HANDLE), 'the draft you named', 'five minutes'),
+        'draft_send_operation_unconfirmed': (('--replace', HANDLE), 'the draft you named', 'look in Sent'),
+    }
+
+    def test_it_names_what_it_waits_for_and_claims_no_draft(self):
+        for detail, (arguments, subject, step) in self.CASES.items():
+            with self.subTest(detail=detail):
+                reply = run(Engine(answer=waits(detail)), *BASE, *arguments)
+                self.assertEqual(reply.code, 5)
+                self.assertTrue(reply.value['message'].startswith('No draft was created: '), reply.value['message'])
+                self.assertIn(subject, reply.value['message'])
+                self.assertIn('other-operation', reply.value['message'])
+                self.assertNotIn('It is not certain', reply.spoken)
+                self.assertIn(step, reply.value['next_step'])
+                self.assertNotIn('--operation-id', reply.value['next_step'])
+                self.assertIn('draft-reply Answer --thread-id', reply.value['next_step'])
+
+    def test_a_draft_that_was_sent_is_not_named_again_as_the_one_to_replace(self):
+        reply = run(Engine(answer=waits('draft_send_operation_unconfirmed')), *BASE, '--replace', HANDLE)
+        self.assertIn('draft-delete ' + HANDLE + ' --commit', reply.value['next_step'])
+        self.assertNotIn('--replace', reply.value['next_step'])
+
+    def test_text_already_written_is_kept_for_the_next_request(self):
+        reply = run(Engine(answer=waits('source_create_unconfirmed', unsaved_body='Written text.')), *BASE)
+        self.assertIn('Written text.', reply.spoken)
+        self.assertIn('--body-file TEXT_FILE', reply.value['next_step'])
+
+
+class CopiedPeople(unittest.TestCase):
+    def test_the_unusable_address_is_named(self):
+        engine = Engine(answer=lambda params: refusal(params['request_key'], 'cc_invalid', detail='invalid_recipients_cc_3'))
+        reply = run(engine, *BASE, '--cc', f'{COLLEAGUE}, Bo <bo@example.test>', '--cc', 'bo@example..test')
+        self.assertEqual(engine.composed()[0]['cc'], [COLLEAGUE, 'bo@example.test', 'bo@example..test'])
+        self.assertIn('bo@example..test', reply.value['message'])
+        self.assertNotIn(COLLEAGUE, reply.value['message'])
+
+
 class OperationId(unittest.TestCase):
+    def test_a_step_that_repeats_the_request_leaves_the_used_operation_id_out(self):
+        for cause in ('text_empty', 'text_too_large', 'cc_invalid', 'source_changed', 'provider_error', 'draft_not_saved'):
+            with self.subTest(cause=cause):
+                engine = Engine(answer=lambda params, cause=cause: refusal(params['request_key'], cause))
+                step = run(engine, *BASE, '--operation-id', 'stored-key-0000001').value['next_step']
+                self.assertNotIn('stored-key', step)
+                self.assertTrue('without --operation-id' in step or 'draft-reply' in step, step)
+
     def test_an_operation_id_the_engine_cannot_use_is_not_called_a_conflict(self):
         engine = Engine(answer=lambda params: refusal(params['request_key'], 'request_key_conflict',
                                                       detail='stable_request_key_required'))

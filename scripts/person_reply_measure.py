@@ -220,7 +220,8 @@ def failure(code, value, causes, exists):
     cause = value.get("cause")
     if code == 0:
         return None if value.get("state") == "checked" and not cause else "invalid_result"
-    if code != 3 or not cause:
+    # A check creates nothing: exit 5 means that an earlier operation on the mail must end first.
+    if code != (5 if cause == "effect_unconfirmed" else 3) or not cause:
         return "invalid_result"
     if cause in NOT_MEASURED:
         return "not_measured"

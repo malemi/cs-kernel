@@ -18,7 +18,7 @@
    "older": 0,
    "source_text_cut": false
   },
-  "operation_id": "191dd202-18e5-4582-ac14-f64b91425e3e",
+  "operation_id": "4573e0b0-1840-4f11-8f1b-ad0f91118c62",
   "refers_to": null,
   "replaced": null,
   "request_key": "person-reply-key-0000",
@@ -26,7 +26,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "6a77b16e-75e2-48e8-a0b8-ef6669b33dae",
+   "id": "4bf4e9bd-bf14-4f17-aea7-b6721c3f6d59",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -45,7 +45,7 @@
   "cc": [],
   "created": null,
   "current_draft": null,
-  "detail": "invalid_recipients",
+  "detail": "invalid_recipients_cc_3",
   "draft_id": null,
   "effect_certainty": "not-dispatched",
   "existing_draft": null,
@@ -74,7 +74,7 @@
    {
     "date": "2026-10-09T00:01:00",
     "from_email": "other@example.test",
-    "id": "6584b001-0b54-44be-ab07-a3e12c9342de",
+    "id": "ede038b4-a382-4826-9108-491183197cd5",
     "subject": "Later"
    }
   ],
@@ -103,7 +103,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "posta-certificata@provider.test",
-   "id": "fbb1944f-06cc-4700-9ce5-210358512d04",
+   "id": "10d42aab-e6c8-42c8-bb89-fd65043681b6",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -118,7 +118,7 @@
    {
     "date": "2026-10-08T10:00:00",
     "from_email": "customer@example.test",
-    "id": "f11ef528-8753-4a35-bf9a-e80ff0bc876a",
+    "id": "2c2175c5-95a9-4f9a-b3f7-0786f22e347c",
     "subject": null
    }
   ],
@@ -147,7 +147,7 @@
   "source": {
    "date": "2026-10-09T00:01:00",
    "from_email": "posta-certificata@provider.test",
-   "id": "b3a4924d-e11c-41af-a8df-4810851c5e76",
+   "id": "8d4005d9-f6f6-449c-a818-71a80307ce5d",
    "subject": "Later",
    "thread_id": "<customer-root@example.test>"
   },
@@ -184,7 +184,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "9728e057-403c-4395-933f-b5417f9a10b5",
+   "id": "03be7741-043e-426d-8092-a6fc7d98e8c5",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -217,7 +217,7 @@
    "older": 0,
    "source_text_cut": false
   },
-  "operation_id": "3316d989-3c45-48ff-b079-ab0b5b4d2e3b",
+  "operation_id": "df18fa7e-1827-4a68-9042-8f7370f30fc2",
   "refers_to": null,
   "replaced": null,
   "request_key": "person-reply-key-0000",
@@ -228,7 +228,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "2c5acc3f-f9cf-4153-8932-d7cfb214af43",
+   "id": "40892ee3-beb1-47fa-b99f-9108c87fe348",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -251,13 +251,15 @@
   "draft_id": null,
   "effect_certainty": "not-dispatched",
   "existing_draft": {
-   "cc": [],
+   "cc": [
+    "ada@example.test"
+   ],
    "id": "imap:69b1145a03334875161ea18c1373b5703aeeff144990a9f847867ff83ed5aaad:draft-by-hand",
    "subject": "Re: Saved",
    "to": [
     "customer@example.test"
    ],
-   "updated_at": "2026-12-24T02:42:54+00:00"
+   "updated_at": "2026-12-24T03:59:59+00:00"
   },
   "mode": "draft",
   "newer_messages": [],
@@ -267,18 +269,15 @@
    "older": 0,
    "source_text_cut": false
   },
-  "operation_id": "ac0031de-9852-4e93-813c-64817f9f7dea",
+  "operation_id": null,
   "refers_to": null,
   "replaced": null,
   "request_key": "person-reply-key-0000",
-  "review": {
-   "missing_facts": [],
-   "reason": ""
-  },
+  "review": null,
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "eaccfd66-4381-4a0a-b482-f4ad8d8dce16",
+   "id": "2c05600e-8cdd-4b92-8138-5edf9247bfca",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -287,7 +286,7 @@
   "to": [
    "customer@example.test"
   ],
-  "unsaved_body": "The requested answer.",
+  "unsaved_body": null,
   "warnings": []
  },
  "draft_not_saved": {
@@ -297,7 +296,7 @@
   "cc": [],
   "created": null,
   "current_draft": null,
-  "detail": "reply_operation_without_mailbox_receipt",
+  "detail": "source_send_unconfirmed",
   "draft_id": null,
   "effect_certainty": "not-dispatched",
   "existing_draft": null,
@@ -309,10 +308,10 @@
    "older": 0,
    "source_text_cut": false
   },
-  "operation_id": "ab22c30a-1e96-4fd5-b953-ef8cb72ced31",
+  "operation_id": "d41f40df-83a0-4f5b-a53f-e82107f25600",
   "refers_to": null,
   "replaced": null,
-  "request_key": "a-key-of-a-stopped-engine",
+  "request_key": "a-key-that-is-overtaken",
   "review": {
    "missing_facts": [],
    "reason": ""
@@ -320,7 +319,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "603f4052-b60c-45e4-ad57-593d57839a9c",
+   "id": "ef994415-dd65-4167-9803-d728cb2d4b03",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -357,7 +356,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "67d2485d-c09f-4eb4-aee9-b15b765c41a1",
+   "id": "666c8843-a535-48b6-b0f9-70c9da70459b",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -376,7 +375,47 @@
   "cc": [],
   "created": null,
   "current_draft": null,
-  "detail": "draft_update_unconfirmed",
+  "detail": "reply_operation_in_progress",
+  "draft_id": null,
+  "effect_certainty": "unknown",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": "c7836437-f612-4ef4-8c4c-f1a768705eb2",
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "a-write-just-reserved",
+  "review": {
+   "missing_facts": [],
+   "reason": ""
+  },
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "493fcc9b-5204-458c-8155-a6d11962a571",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "uncertain",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "effect_unconfirmed_other_operation": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "effect_unconfirmed",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "source_send_unconfirmed",
   "draft_id": null,
   "effect_certainty": "unconfirmed",
   "existing_draft": null,
@@ -388,24 +427,25 @@
    "older": 0,
    "source_text_cut": false
   },
-  "operation_id": "fd23a085-72de-4354-9bfc-91ffabb43ac4",
+  "operation_id": "c22da5a4-93f0-4af2-b8f6-68278a8b5805",
   "refers_to": null,
   "replaced": null,
-  "request_key": "an-interrupted-replace",
-  "review": null,
+  "request_key": "a-key-that-is-overtaken",
+  "review": {
+   "missing_facts": [],
+   "reason": ""
+  },
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "0c96f1ad-5223-4c7f-95de-a141444f2a98",
+   "id": "ef994415-dd65-4167-9803-d728cb2d4b03",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
   "state": "uncertain",
-  "subject": "Re:",
-  "to": [
-   "customer@example.test"
-  ],
-  "unsaved_body": "A new text.",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
   "warnings": []
  },
  "generation_cut_off": {
@@ -427,7 +467,7 @@
    "older": 0,
    "source_text_cut": false
   },
-  "operation_id": "1f600d42-585a-402b-8c63-d6e2eb3427aa",
+  "operation_id": "c6795cb6-1741-4afe-a89c-d73359dd343d",
   "refers_to": null,
   "replaced": null,
   "request_key": "person-reply-key-0000",
@@ -435,7 +475,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "e1a63bac-bfcc-4cad-922b-31b4196f88d9",
+   "id": "2203f873-11fa-4a7b-9b1b-3d4fb3ccbf64",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -466,7 +506,7 @@
    "older": 0,
    "source_text_cut": false
   },
-  "operation_id": "868fb6a3-7b13-4997-b949-49c55af45b15",
+  "operation_id": "a122b5ea-3de8-43cf-aecf-ef9f1e68555e",
   "refers_to": null,
   "replaced": null,
   "request_key": "a-key-of-the-old-engine",
@@ -479,7 +519,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "1aff14de-9278-4a83-9c36-f529ad9bdca3",
+   "id": "f2caa1d1-1456-45a6-87aa-191c0c41bc4a",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -508,7 +548,7 @@
    "older": 0,
    "source_text_cut": false
   },
-  "operation_id": "765e76db-7ded-4605-b463-9a631f72db91",
+  "operation_id": "3de91be5-a70d-46a7-ae78-ff593696887d",
   "refers_to": null,
   "replaced": null,
   "request_key": "person-reply-key-0001",
@@ -519,7 +559,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "f803c825-ddc5-47d1-b8a1-e809bb597a03",
+   "id": "ae312b7a-578e-447c-a3a1-0b83e9b12ba8",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -558,7 +598,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "f803c825-ddc5-47d1-b8a1-e809bb597a03",
+   "id": "ae312b7a-578e-447c-a3a1-0b83e9b12ba8",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -587,7 +627,7 @@
    "to": [
     "customer@example.test"
    ],
-   "updated_at": "2026-12-24T02:42:55+00:00"
+   "updated_at": "2026-12-24T04:00:00+00:00"
   },
   "mode": "draft",
   "newer_messages": [],
@@ -605,7 +645,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "b763571f-486b-43f4-8734-566cc30a31a0",
+   "id": "00fda131-c905-4f8c-849c-d3a4bb209cee",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -644,7 +684,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "b763571f-486b-43f4-8734-566cc30a31a0",
+   "id": "00fda131-c905-4f8c-849c-d3a4bb209cee",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -673,7 +713,7 @@
    "to": [
     "customer@example.test"
    ],
-   "updated_at": "2026-12-24T02:42:55+00:00"
+   "updated_at": "2026-12-24T04:00:00+00:00"
   },
   "mode": "draft",
   "newer_messages": [],
@@ -691,7 +731,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "b763571f-486b-43f4-8734-566cc30a31a0",
+   "id": "00fda131-c905-4f8c-849c-d3a4bb209cee",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -784,7 +824,7 @@
    "older": 0,
    "source_text_cut": false
   },
-  "operation_id": "4e81ce28-d061-491d-ad50-f184a153940d",
+  "operation_id": "31438e25-192c-411d-9ca4-2232e5833c8f",
   "refers_to": null,
   "replaced": null,
   "request_key": "person-reply-key-0000",
@@ -792,7 +832,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "38426978-c36c-4327-afd4-056248060729",
+   "id": "dac2b428-dcab-4abe-983f-8215b4a20002",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -825,7 +865,7 @@
    "older": 0,
    "source_text_cut": false
   },
-  "operation_id": "fd23a085-72de-4354-9bfc-91ffabb43ac4",
+  "operation_id": "e647e3fd-41e0-4cee-8ecd-25fd68a5e557",
   "refers_to": null,
   "replaced": "imap:69b1145a03334875161ea18c1373b5703aeeff144990a9f847867ff83ed5aaad:draft-by-hand",
   "request_key": "an-interrupted-replace",
@@ -833,7 +873,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "0c96f1ad-5223-4c7f-95de-a141444f2a98",
+   "id": "01f9a92d-012b-4c45-886c-6ffd76f3fc9e",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -912,7 +952,7 @@
    {
     "date": "2026-10-08T10:00:00",
     "from_email": "customer@example.test",
-    "id": "421bc8a7-811d-462c-a639-35b3ce253ca8",
+    "id": "79a846e4-6924-49f3-bc7d-d12383e15acd",
     "subject": null
    }
   ],
@@ -933,7 +973,7 @@
    "older": 0,
    "source_text_cut": false
   },
-  "operation_id": "56e60cb0-441b-4270-9f6b-c6aaca222669",
+  "operation_id": "abbb4e53-b04b-4475-ab3f-fb52d6505e88",
   "refers_to": null,
   "replaced": null,
   "request_key": "person-reply-key-0000",
@@ -944,7 +984,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "421bc8a7-811d-462c-a639-35b3ce253ca8",
+   "id": "79a846e4-6924-49f3-bc7d-d12383e15acd",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -983,7 +1023,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": "customer@example.test",
-   "id": "e7cfff42-c1a6-4a86-808a-ec4db8831ce5",
+   "id": "d83968f7-e527-4070-9ce6-8e2c7406e4ca",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -1020,7 +1060,7 @@
   "source": {
    "date": "2026-10-08T10:00:00",
    "from_email": null,
-   "id": "e7cfff42-c1a6-4a86-808a-ec4db8831ce5",
+   "id": "d83968f7-e527-4070-9ce6-8e2c7406e4ca",
    "subject": null,
    "thread_id": "<customer-root@example.test>"
   },
@@ -1035,13 +1075,13 @@
    {
     "date": "2026-10-09T00:02:00",
     "from_email": "other@example.test",
-    "id": "076c5e32-d76c-4411-8281-1ba388a7830f",
+    "id": "0d6afac9-2d63-46c9-a63b-d0f6386fe967",
     "subject": "Later"
    },
    {
     "date": "2026-10-08T10:00:00",
     "from_email": "customer@example.test",
-    "id": "27daf26b-dac1-4816-8c4c-90d8576f5ac6",
+    "id": "2e349ea5-979f-449c-a372-a4b90a3fdbeb",
     "subject": null
    }
   ],

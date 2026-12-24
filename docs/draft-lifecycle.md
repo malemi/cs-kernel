@@ -47,7 +47,7 @@ is a warning with the matching entry. The person still decides whether to send.
 | 0 | A draft exists that this request created or replaced, or the check passed |
 | 2 | The command line is wrong or the text file is unreadable; the engine was not called |
 | 3 | No draft was created. The cause is named, with a next step |
-| 5 | The effect is unknown. Repeat the same request with the printed `--operation-id KEY` |
+| 5 | The effect is unknown: repeat the same request with the printed `--operation-id KEY`. Or an earlier operation on the same mail or draft is not finished: this request wrote nothing, and the message names what it waits for |
 
 `cs/reply_refusals.py` holds the closed list of causes with their sentences and
 next steps. A cause outside the list is printed as the engine sent it. Text that
@@ -87,7 +87,10 @@ When the assignment check fails and the request names both `--source-id` and
 
 Both verbs print the request key they use and accept `--operation-id KEY`
 (`--request-key` is the same option). The same key with the same arguments
-returns the stored outcome; different arguments are refused. An uncertain send
+returns the stored outcome, a stored refusal included; different arguments are
+refused. A next step that tries again therefore leaves the key out. When the
+draft of a stored outcome has left Drafts, a person's request exits 3 and offers
+a new one. An uncertain send
 stays unconfirmed until exact Sent proof is available. Recovery reads the
 original native draft handle or its operation Message-ID in Drafts; it never
 repeats a possible create.

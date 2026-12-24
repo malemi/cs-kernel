@@ -326,7 +326,7 @@ def _person_reply(settings, args):
     if result.get("source") and request.source_id is None:
         # Name the mail in the next command, so a later arrival cannot change it.
         request = dataclasses.replace(request, source_id=result["source"].get("id"))
-    result["message"] = reply_refusals.message(result)
+    result["message"] = reply_refusals.message(result, request)
     result["next_step"] = (reply_refusals.success_step if result["ok"] else reply_refusals.next_step)(result, request)
     unknown = result["state"] == "uncertain" or result["effect_certainty"] in ("unknown", "unconfirmed")
     code = 0 if result["ok"] else 5 if unknown else 3

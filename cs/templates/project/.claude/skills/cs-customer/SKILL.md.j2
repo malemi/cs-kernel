@@ -207,8 +207,9 @@ When no draft was created, the command names the cause and the next step. Take
 that step when it needs no decision; otherwise put the choice to the person. If
 a draft for the mail exists already, show it to them. Add `--replace HANDLE`
 only when the person asked to replace that draft: it overwrites their edits, and
-the old draft goes to Trash. If the result was not confirmed (exit 5), repeat
-the same command with the `--operation-id` it printed.
+the old draft goes to Trash. On exit 5 follow the printed step exactly: either
+the result was not confirmed, and the same command is repeated with its
+`--operation-id`, or an earlier operation on this mail has to end first.
 
 The draft is visible in Gmail and Desktop. Read it with
 `cs rpc drafts.get '{"draft_id":"HANDLE"}'`. A person
