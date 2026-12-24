@@ -233,11 +233,14 @@ safety suites and the read-only commands, `cs campaign pending` among them, and 
 2. `cs draft-reply --check` on a real conversation, and one next step that it prints.
 3. One run of the collector. `cs monitor status` then reports `stale: false`.
 
-**Current operational pin** (both maintained clones, 2026-12-24): **`v0.77.1`**.
-Both clones install the public tag at `feafef4a`; `cs verify-install` matches all
-175 files. The pass with scheduled origin is good on both, on the candidate and on
-the installed package: the review is accepted, the workset is complete, and Sent and
-Drafts hold no new message. A printed next step ran as printed on each clone. The
+**Current operational pin** (both maintained clones, 2026-12-24): **`v0.78.1`**.
+Both clones install the public tag at `03785fdc`; `cs verify-install` matches all
+178 files. The six safety tests pass with each clone's own dependencies, and the
+upgrade changed no sent mail and no draft.
+
+On `v0.77.1`, the pass with scheduled origin was good on both, on the candidate and on the
+installed package: the review was accepted, the workset complete, and Sent and Drafts held
+no new message. A printed next step ran as printed on each clone. The
 first collection after the installation wrote both inboxes again: `cs monitor status`
 reports `stale: false`. The MrCall clone then has 7,622 open problems and shows 176,
 Café 124 has 5,781 and shows 173. Every kind of open problem is among those shown.
