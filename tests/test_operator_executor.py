@@ -575,7 +575,10 @@ cli.cmd_tasks_create = effect
         from pydantic_ai.models.anthropic import AnthropicModel
         from pydantic_ai.providers.anthropic import AnthropicProvider
         self.install_services(fail_effect=effect_mode == 'failed')
-        overrides = dict(campaign_enabled=True, tool_timeout_seconds=1 if effect_mode == 'timeout' else 2730)
+        # The timeout under test belongs to the effect. The reads before it are real
+        # child processes whose start-up alone can take seconds on a loaded host.
+        tool_timeout = 2729 if effect_mode == 'timeout' else 2730
+        overrides = dict(campaign_enabled=True, tool_timeout_seconds=tool_timeout)
         if founder:
             os.environ.update(FOUNDER_SWEEP_ENABLED='true', FOUNDER_SWEEP_ACCOUNT='founder', CS_ACCOUNTS='founder:fixture-founder')
             overrides.update(founder_enabled=True, founder_account='founder', founder_question='List fixture mailbox')
@@ -632,6 +635,18 @@ cli.cmd_tasks_create = effect
             def append(self, item):
                 if item[0] not in seen and item not in self: super().append(item)
         reads = ReadQueue()
+        real_wait_for = asyncio.wait_for
+        effect_waits = []
+        async def effect_wait_for(awaitable, timeout):
+            if timeout != tool_timeout or not effect_count:
+                return await real_wait_for(awaitable, timeout)
+            effect_waits.append(timeout)
+            waiting = asyncio.ensure_future(awaitable)
+            started = self.base / 'effects.txt'
+            # Expire one second after the effect began, never while Python starts.
+            while not waiting.done() and not started.exists():
+                await asyncio.sleep(0.05)
+            return await real_wait_for(waiting, 1)
         async def control():
             async with httpx2.AsyncClient(transport=httpx2.MockTransport(transport),
                     event_hooks={'request':[runtime.provider_submission]}) as http:
@@ -640,7 +655,9 @@ cli.cmd_tasks_create = effect
                 # Only this check is bypassed for the in-memory MockTransport.
                 # Global ALLOW_MODEL_REQUESTS=False remains set; no real network
                 # transport or production endpoint exists in this control.
-                with patch('pydantic_ai.models.anthropic.check_allow_model_requests', lambda: None):
+                bounded = (patch('cs.operator_executor_tools.asyncio.wait_for', effect_wait_for)
+                           if effect_mode == 'timeout' else contextlib.nullcontext())
+                with patch('pydantic_ai.models.anthropic.check_allow_model_requests', lambda: None), bounded:
                     return await runtime.run('Complete fixture', model=model)
         terminal = self.run_async(control())
         end = parse_journal(Path(self.config.journal_path))[-1].payload
@@ -665,6 +682,7 @@ cli.cmd_tasks_create = effect
             self.assertEqual(effects[0].status, 'timeout' if effect_mode == 'timeout' else 'error')
             self.assertIsNotNone(rows[-1].diagnostic)
             self.assertEqual(rows[-1].outstanding_tool_ids, [])
+            self.assertEqual(effect_waits, [tool_timeout] if effect_mode == 'timeout' else [])
 
     def test_full_controller_actual_wire_and_no_duplicate_raw_coverage(self):
         self.exercise_full_controller()
