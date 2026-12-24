@@ -45,7 +45,8 @@ differs. Files: `operator_discovery_receipt.py`, `operator_recovery.py`, `cron.p
 
 | Taken from `~/.claude/settings.json` today | In the run's file |
 |---|---|
-| `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, `DISABLE_AUTOUPDATER=1`, `MRCALL_KIT_SESSION_MEMORY=off` | `env` |
+| `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, `DISABLE_AUTOUPDATER=1` | `env` |
+| the switch for the session memory of the operator's own hooks, not carried: none of his hooks loads in the run, and the kernel names no tool of his | nothing |
 | `autoMemoryEnabled: false`, `autoCompactWindow: 232000` | same keys |
 | `switchModelsOnFlag: true`, `idleCompaction: false`, `promptSuggestionEnabled: false` | same keys |
 | allow `Bash(echo:*)`, `Bash(true)` (`git log` is already in the clone's rules) | `permissions.allow` |
