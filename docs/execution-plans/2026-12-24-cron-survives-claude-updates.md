@@ -161,8 +161,15 @@ equals its saved copy byte for byte, and no attempt script is left. Before the s
 carried into what gets installed, so that it is not lost. Only then is the saved crontab installed, and `crontab -l`
 equals it byte for byte, apart from such lines. The saved copies stay outside the clones until then.
 
-- Full tick with the operator's `SessionStart`, `UserPromptSubmit` and `Stop` hooks in place, plus a `PreCompact` one:
-  recorded result, events name 2.1.296, no parent or global instruction text.
+- Full tick with the operator's settings as they are; `~/.claude/settings.json` is not edited, because his other sessions
+  read it while they work: recorded result, events name 2.1.296, no parent or global instruction text. That file holds
+  hooks for `SessionStart`, `UserPromptSubmit`, `Stop`, `StopFailure`, `SessionEnd` and `PreCompact`. None of them is
+  in the run's events: the events name no hook kind but the run's `UserPromptSubmit` and `PostToolUse`, and the
+  `UserPromptSubmit` hooks are a multiple of the run's 64 slots. Events do not show every kind, and a run need not
+  reach `StopFailure` or `PreCompact`. So each clone's copy of the build also runs from a configuration folder of its
+  own (`CLAUDE_CONFIG_DIR`), whose settings file has a marker hook of all six kinds: a success, a `/compact` and a
+  request to an unknown model, first with the user source, where every marker must appear, and then with the run's
+  `--setting-sources project`, where none may. The folder holds a copy of the login for that time only.
 - Founder phases pass on both clones. On 124-cs they are part of the tick. mrcall-cs has its founder sweep off, so its
   briefing runs `tasks` and `ask` on the founder account of its manifest.
 - Fixed job: a small program that calls `agent_run()` and then `preparation.status`, run once from a temporary cron
