@@ -147,6 +147,9 @@ def observe(stage, *, success='result', effect='unknown', identities=()):
                 try:
                     result = function(*args, **kwargs)
                 except BaseException as exc:
+                    if stage == 'cli' and os.environ.get('CS_OPERATOR_HEALTH_CONTEXT'):
+                        from .operator_read_notices import cli_failure
+                        cli_failure(selected, (exc.code or 0) if isinstance(exc, SystemExit) else 1)
                     if isinstance(exc, SystemExit) and exc.code in (None, 0):
                         emit(settings, stage, 'result', reason='none', exit_code=0, **metadata)
                     else:
@@ -156,6 +159,9 @@ def observe(stage, *, success='result', effect='unknown', identities=()):
                     raise
                 status, certainty, reason = success, effect, 'none'
                 if type(result) is int:
+                    if stage == 'cli' and os.environ.get('CS_OPERATOR_HEALTH_CONTEXT'):
+                        from .operator_read_notices import cli_failure
+                        cli_failure(selected, result)
                     metadata['exit_code'] = result
                     if result == 3:
                         status, reason = 'held', 'incomplete-input'

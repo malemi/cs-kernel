@@ -129,7 +129,13 @@ The first decisive failure remains authoritative, including a pending notice
 write failure before a healthy child starts. A later generic wrapper observation
 cannot erase it. `supervisor_completion/run_verified` is emitted only after the
 actual applicable native, health and notice checks pass; it is not proof that
-every customer received a reply. `supervisor_completion/run_completed_with_read_gap`
+every customer received a reply. An ordinary run records failed or refused
+reads in its private `read-notices.json` with finite reason codes and available
+conversation identifiers, including a denied background read that never starts
+a task. RPC read notices apply to the scheduled read allowlist, all joined RPC
+refusals are notices, and model-menu reads (`llm models`) also receive notices. The CLI records failures independently
+for calls made inside scripts. The tick log names the report and count without customer details.
+These diagnostics grant no reading or effect proof. `supervisor_completion/run_completed_with_read_gap`
 marks a run whose only defect is a conversation whose owner it could not tell
 (`assignment_read_incomplete`). It closes the earlier problems of the scheduled run as
 `run_verified` does, except such an incomplete read. A run that could not read the whole

@@ -304,7 +304,7 @@ def _read_decision(check, cause, command, tool=None, session=None, **facts):
     return decision(check, cause, phase=phase, command=known, method='operator.health.native_read', tool=tool, session=session, **facts)
 
 
-def native_read_failed(events, business_proofs=(), discovery_proven=False):
+def native_read_failed(events, business_proofs=(), discovery_proven=False, ignored_errors=()):
     import shlex
     from .operator_discovery_receipt import COMMAND
     reads = {}
@@ -341,7 +341,7 @@ def native_read_failed(events, business_proofs=(), discovery_proven=False):
                 if block.get('is_error', False) is False:
                     continue
                 command, session = reads[tool]
-                if command == COMMAND and discovery_proven:
+                if tool in ignored_errors or command == COMMAND and discovery_proven:
                     continue
                 matching = [proof for proof in business_proofs if proof.get('tool_use_id') == tool
                     and proof.get('session_id') == session

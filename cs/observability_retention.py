@@ -19,7 +19,7 @@ NATIVE_BYTES = 96*1024**2
 
 def _capture_files(directory):
     """Inventory only the fixed, shallow capture layout used by the supervisor."""
-    fixed={'native-stream.jsonl','native-stream.json','discovery.json','discovery-failure.json','inventory-view.jsonl','inventory-view-envelope.json','inventory-view-progress.json','inventory-context-settings.json','.observability-active','dossier-context-failure.json'}
+    fixed={'native-stream.jsonl','native-stream.json','discovery.json','discovery-failure.json','read-notices.json','inventory-view.jsonl','inventory-view-envelope.json','inventory-view-progress.json','inventory-context-settings.json','.observability-active','dossier-context-failure.json'}
     contents=list(directory.iterdir())
     if len(contents)>4096:
         raise ValueError('capture file inventory exceeds bound')
@@ -42,7 +42,7 @@ def _capture_files(directory):
                 files.append((child,meta,known))
         else:
             meta=_safe(path)
-            known=path.name in fixed or re.fullmatch(r'workset-[a-z0-9-]+\.json|context-delivered-[a-f0-9]+|dossier-root-[a-f0-9]+\.json',path.name) is not None
+            known=path.name in fixed or re.fullmatch(r'read-failure-\d+\.json|workset-[a-z0-9-]+\.json|context-delivered-[a-f0-9]+|dossier-root-[a-f0-9]+\.json',path.name) is not None
             files.append((path,meta,known))
     return files,complete
 

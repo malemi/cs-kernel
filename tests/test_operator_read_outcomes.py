@@ -312,6 +312,12 @@ sys.exit(p.returncode)
                         return
                     self.assertEqual(len({proof['tool_use_id'] for proof in proofs}),repeat)
                     self.assertFalse(native_read_failed(events,proofs))
+                    from cs.operator_read_notices import assess
+                    with tempfile.TemporaryDirectory() as directory:
+                        self.assertEqual(assess(events, proofs, Path(directory)), (set(), False))
+                        notices = json.loads((Path(directory)/'read-notices.json').read_text())
+                        self.assertEqual({row['tool_use_id'] for row in notices}, {proof['tool_use_id'] for proof in proofs})
+                        self.assertEqual(len(notices), repeat)
                     self.assertEqual(outcomes.join(events[:1]+events[3:],identity,'owner',producer),[])
                     return
                 self.assertEqual(len(outcomes.join(events,identity,'owner',producer)),1)

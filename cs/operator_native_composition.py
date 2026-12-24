@@ -88,7 +88,10 @@ def _composition(events, producer):
             return False
         canonical = (words[:3] in (['.venv/bin/python', '-m', 'cs'],
             ['.venv/bin/python3', '-m', 'cs']) or words[:1] in (['.venv/bin/cs'], ['cs']))
-        return canonical and (command_scope(command) or {}).get('kind') != 'method_refused'
+        from .operator_read_notices import parts, read, unaccount
+        segments = parts(command)
+        return canonical and (command_scope(command) or {}).get('kind') != 'method_refused' and not (
+            segments and all(a == [] or a and read(unaccount(a)) for a in segments))
 
     require(isinstance(events, list) and bool(events))
     from .operator_native_hooks import hook_indices, own_hook

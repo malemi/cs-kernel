@@ -61,6 +61,7 @@ class Attempt:
     ordinary_native: bool = False
     health_context: dict[str, Any] | None = None
     business_read_proofs: list[dict[str, Any]] | None = None
+    ignored_read_errors: set[str] | tuple = ()
     executor_proof: dict[str, Any] | None = None
     executor_facts: dict[str, Any] | None = None
     executor_fallback_chain: dict[str, Any] | None = None
@@ -310,6 +311,8 @@ def _write_acceptance_receipt(attempt, child_identity):
                          if task['kind'] == 'foreground' and task['exit_code'] in (1, 3)]
                         if lifecycle is not None and lifecycle['proof'].get('version') == 2 else [])
     for task in foreground_holds:
+        if task['tool_use_id'] in attempt.ignored_read_errors:
+            continue
         business = [proof for proof in attempt.business_read_proofs
                     if proof.get('tool_use_id') == task['tool_use_id']
                     and proof.get('task_id') == task['task_id'] and proof.get('run_id') == task['run_id']
@@ -327,7 +330,7 @@ def _write_acceptance_receipt(attempt, child_identity):
     discovery_proven = bool([row for row in phases if row.get('phase') == 'discovery']) and all(
         row.get('discovery_complete') is True and isinstance(row.get('transport'), dict)
         for row in phases if row.get('phase') == 'discovery')
-    if native_read_failed(attempt.events, attempt.business_read_proofs, discovery_proven):
+    if native_read_failed(attempt.events, attempt.business_read_proofs, discovery_proven, attempt.ignored_read_errors):
         attempt.health_failure = attempt.health_failure or 'execution_read_failed'
     stat = Path("/proc/self/stat").read_text().rsplit(")", 1)[1].split()
     package_root = Path(__file__).parent
@@ -814,6 +817,11 @@ def _run(claude_bin: str, denies: list[str], *, prompt: str = "/cs-operator",
     from .operator_read_outcomes import join as join_reads
     attempt.business_read_proofs = join_reads(events, child_identity, settings.engine_owner_uid,
         producer, attempt.lifecycle, health_context)
+    if ordinary_native:
+        from .operator_read_notices import assess as assess_read_notices
+        attempt.ignored_read_errors, conflict = assess_read_notices(events, attempt.business_read_proofs, Path(run_directory))
+        if conflict:
+            attempt.health_failure = 'execution_read_failed'
     native_capture.finish(attempt, child_identity, total, bool(key))
     from .observability_producers import emit as diagnostic_emit
     native_result, native_checks = _native_checks(attempt)
@@ -855,9 +863,10 @@ def _run(claude_bin: str, denies: list[str], *, prompt: str = "/cs-operator",
             later = operator_health.inspection_failure(
                 attempt.events, health_context, phase_results, settings.founder_sweep_enabled)
         if operator_health.native_read_failed(attempt.events, attempt.business_read_proofs,
-                discovery_proven=gap or not operator_health.assess(health_context, child_identity, settings.engine_owner_uid)) or any(
+                discovery_proven=gap or not operator_health.assess(health_context, child_identity, settings.engine_owner_uid),
+                ignored_errors=attempt.ignored_read_errors) or any(
                 row.get("is_error") is True and row.get("phase") != "discovery"
-                for row in phase_results):
+                and row.get("tool_use_id") not in attempt.ignored_read_errors for row in phase_results):
             later = later or "execution_read_failed"
         if gap and later:
             print(f"operator: incomplete read ({attempt.health_failure}) and a further failed check ({later})", flush=True)

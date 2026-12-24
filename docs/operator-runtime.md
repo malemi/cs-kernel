@@ -757,8 +757,20 @@ checks the exported typed and native bindings. Human/configured-peer evidence
 grants no action authority; required discovery/review phases remain mandatory.
 
 Unreadable, unknown, partial, duplicate or foreign evidence is not an observation.
-Other canonical read errors, raw RPC errors, off-workset deferral and failed
-effects remain unhealthy. Public CLI output, codes, flags and effect-time guards
+In an ordinary Claude scheduled run, a failed or refused read, including a raw
+read RPC or off-workset deferral, leaves a private diagnostic receipt. The
+supervisor records the reason and available root or contact in
+`read-notices.json`, including allowed RPC reads with a timeout before the method,
+`campaign packs`, `llm models` and reads denied before background execution starts.
+RPC methods outside the scheduled read allowlist and the `analysis` operations
+retain their existing failure and typed-refusal checks. Every joined RPC refusal
+is a run notice. The final parsed occurrence of a repeated assignment selection,
+thread or contact option determines the conversation. Arguments after `--` remain positional text. Read notice matching recognizes literal Bash line
+continuations and newline-separated CLI commands.
+An effect on the same conversation without another proven
+read remains a failure. Mandatory discovery, inventory and effect checks remain
+in force. The supervisor still launches the agent to read discovery and assess
+its other duties. Public CLI output, codes, flags and effect-time guards
 are unchanged. Scheduled factual sources use selected RFC roots; off-workset
 corroboration is deferred without its RPC. Complete task output is inspected
 through built-in Read with paging, without Python/shell summarizers or another

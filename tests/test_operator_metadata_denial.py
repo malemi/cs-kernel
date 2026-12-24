@@ -70,12 +70,197 @@ class MetadataDenialTests(unittest.TestCase):
         from cs.operator_recovery import Attempt
         for prefix in ['.venv/bin/python -m cs', '.venv/bin/python3 -m cs', '.venv/bin/cs', 'cs']:
             for suffix in ['whoami', 'config', 'tasks --json', 'unanswered --json', 'review --json',
-                    'assignment-status x', 'dossier x', 'draft-reply x', 'draft-send x', 'campaign pending']:
+                    'assignment-status x', 'dossier x', 'draft-reply x', 'draft-send x', 'campaign pending',
+                    'analysis install', 'analysis uninstall', 'analysis run', 'campaign packs']:
                 events = fixture(command=prefix + ' ' + suffix)
                 with self.subTest(prefix=prefix, suffix=suffix):
-                    self.assertIsNone(composition(events, producer()))
-                    self.assertIsNone(Attempt(0, events, ordinary_native=True, native_producer=producer()).result)
+                    effect = suffix in ('assignment-status x', 'draft-reply x', 'draft-send x') or suffix.startswith('analysis ')
+                    self.assertEqual(composition(events, producer()) is None, effect)
+                    self.assertEqual(Attempt(0, events, ordinary_native=True, native_producer=producer()).result is None, effect)
                     self.assertTrue(native_read_failed(events))
+                    if not effect:
+                        from cs.operator_read_notices import assess
+                        with tempfile.TemporaryDirectory() as directory:
+                            ignored, conflict = assess(events, [], Path(directory))
+                            self.assertFalse(conflict)
+                            self.assertFalse(native_read_failed(events, ignored_errors=ignored))
+                            self.assertEqual(json.loads((Path(directory)/'read-notices.json').read_text())[0]['reason'],
+                                             'permission_denied')
+
+    def test_denied_background_read_has_a_notice_without_task_notification(self):
+        from cs.operator_health import native_read_failed
+        from cs.operator_read_notices import assess
+        events = fixture(command='cs dossier fixture@example.test')
+        events[5]['message']['content'][0]['input']['run_in_background'] = True
+        events[-1]['permission_denials'][0]['tool_input']['run_in_background'] = True
+        self.assertIsNotNone(composition(events, producer()))
+        self.assertFalse(any(e.get('subtype') == 'task_notification' and e.get('tool_use_id') == 'denied-0' for e in events))
+        with tempfile.TemporaryDirectory() as directory:
+            ignored, conflict = assess(events, [], Path(directory))
+            self.assertFalse(conflict)
+            self.assertFalse(native_read_failed(events, ignored_errors=ignored))
+            notice, = json.loads((Path(directory)/'read-notices.json').read_text())
+            self.assertEqual((notice['reason'], notice['conversation']), ('permission_denied', 'fixture@example.test'))
+
+    def test_rpc_timeout_before_method_preserves_conversation(self):
+        import shlex
+        from cs.operator_read_notices import assess
+        root = '<fixture@example.test>'
+        for method, params, conversation in (
+                ('emails.list_by_thread', {'thread_id':root}, root),
+                ('emails.search', {'query':'fixture@example.test'}, 'fixture@example.test')):
+            for timeout in ('--timeout 10', '--timeout=10', '--time 10', '--', '--timeout 10 --'):
+                with self.subTest(method=method, timeout=timeout), tempfile.TemporaryDirectory() as directory:
+                    command = 'cs rpc ' + timeout + ' ' + method + ' ' + shlex.quote(json.dumps(params))
+                    events = fixture(command=command)
+                    effect = ("cs draft-reply fixture --thread-id " + shlex.quote(root) if conversation == root
+                              else 'cs tasks create --email fixture@example.test')
+                    events[-1:-1] = [
+                        dict(type='assistant', message={'content':[dict(type='tool_use', name='Bash', id='effect', input={'command':effect})]}),
+                        dict(type='user', message={'content':[dict(type='tool_result', tool_use_id='effect', is_error=False, content='{}')]})]
+                    ignored, conflict = assess(seal(events), [], Path(directory))
+                    self.assertTrue(conflict)
+                    self.assertEqual(ignored, {'denied-0'})
+                    notice, = json.loads((Path(directory)/'read-notices.json').read_text())
+                    self.assertEqual(notice['conversation'], conversation)
+
+    def test_last_thread_option_controls_effect_identity(self):
+        import shlex
+        from cs.operator_read_notices import assess
+        root, other = '<fixture@example.test>', '<other@example.test>'
+        command = 'cs rpc emails.list_by_thread ' + shlex.quote(json.dumps({'thread_id':root}))
+        for first, last, conflict in ((other, root, True), (root, other, False)):
+            for flag in ('--thread-id ', '--thread-id=', '--thread '):
+                with self.subTest(first=first, flag=flag), tempfile.TemporaryDirectory() as directory:
+                    events = fixture(command=command)
+                    effect = ('cs draft-reply fixture --thread-id ' + shlex.quote(first)
+                              + ' ' + flag + shlex.quote(last))
+                    events[-1:-1] = [
+                        dict(type='assistant', message={'content':[dict(type='tool_use', name='Bash', id='effect', input={'command':effect})]}),
+                        dict(type='user', message={'content':[dict(type='tool_result', tool_use_id='effect', is_error=False, content='{}')]})]
+                    ignored, actual = assess(seal(events), [], Path(directory))
+                    self.assertEqual(actual, conflict)
+                    self.assertEqual(ignored, {'denied-0'})
+        with tempfile.TemporaryDirectory() as directory:
+            events = fixture(command=command)
+            effect = ('cs draft-reply --thread-id ' + shlex.quote(other) + ' --thread-id ' + shlex.quote(root)
+                      + ' -- ' + shlex.quote('--thread-id=' + other))
+            events[-1:-1] = [
+                dict(type='assistant', message={'content':[dict(type='tool_use', name='Bash', id='effect', input={'command':effect})]}),
+                dict(type='user', message={'content':[dict(type='tool_result', tool_use_id='effect', is_error=False, content='{}')]})]
+            ignored, conflict = assess(seal(events), [], Path(directory))
+            self.assertTrue(conflict)
+            self.assertEqual(ignored, {'denied-0'})
+
+    def test_rpc_mutation_denials_keep_the_existing_failure(self):
+        from cs.operator_health import native_read_failed
+        from cs.operator_read_notices import assess
+        for command in ('cs rpc drafts.send', 'cs rpc --timeout=10 emails.send',
+                        'cs rpc tasks.complete --timeout 10'):
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as directory:
+                events = fixture(command=command)
+                self.assertIsNotNone(composition(events, producer()))
+                ignored, conflict = assess(events, [], Path(directory))
+                self.assertFalse(conflict)
+                self.assertTrue(native_read_failed(events, ignored_errors=ignored))
+                self.assertFalse((Path(directory)/'read-notices.json').exists())
+
+    def test_last_assignment_selection_controls_read_identity(self):
+        from cs.operator_read_notices import assess, conversation
+        for command in ('cs assignment status --selected 1 --selected=2 --json',
+                        'cs assignment status --selected=1 --sel 02 --json',
+                        'cs --account first --account=second assignment status --selected 1 --selected 2 --json'):
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory)
+                roots = ['<first@example.test>', '<second@example.test>']
+                discovery = path/'discovery.json'
+                discovery.write_text(json.dumps({'discovery':{'triage_workset':{'selected':[
+                    {'thread_key':root} for root in roots]}}}))
+                discovery.chmod(0o600)
+                events = fixture(command=command)
+                events[-1:-1] = [
+                    dict(type='assistant', message={'content':[dict(type='tool_use', name='Bash', id='effect',
+                        input={'command':"cs draft-reply fixture --thread-id '<second@example.test>'"})]}),
+                    dict(type='user', message={'content':[dict(type='tool_result', tool_use_id='effect', is_error=False, content='{}')]})]
+                ignored, conflict = assess(seal(events), [], path)
+                self.assertTrue(conflict)
+                self.assertEqual(ignored, {'denied-0'})
+                notice, = json.loads((path/'read-notices.json').read_text())
+                self.assertEqual(notice['conversation'], roots[1])
+        self.assertEqual(conversation(['tasks','create','--email','first@example.test','--email=second@example.test']),
+                         'second@example.test')
+
+    def test_joined_rpc_refusal_does_not_count_as_an_effect(self):
+        from cs.operator_health import native_read_failed
+        from cs.operator_read_notices import assess
+        for method in ('preparation.status', 'drafts.send'):
+            with self.subTest(method=method), tempfile.TemporaryDirectory() as directory:
+                events = fixture(command='cs dossier fixture@example.test')
+                command = 'cs rpc ' + method
+                events[-1:-1] = [
+                    dict(type='assistant', message={'content':[dict(type='tool_use', name='Bash', id='refused', input={'command':command})]}),
+                    dict(type='user', message={'content':[dict(type='tool_result', tool_use_id='refused', is_error=True,
+                        content='Exit code 3\nMethod not allowed in a scheduled agent run')]})]
+                seal(events)
+                proof = {'tool_use_id':'refused','kind':'method_refused','scope':{'method':method,'argv':['rpc',method]},
+                         'session_id':events[-1]['session_id'],'command_digest':hashlib.sha256(command.encode()).hexdigest(),
+                         'exit_code':3}
+                ignored, conflict = assess(events, [proof], Path(directory))
+                self.assertFalse(conflict)
+                self.assertEqual(ignored, {'denied-0'})
+                self.assertFalse(native_read_failed(events, [proof], ignored_errors=ignored))
+                self.assertTrue(native_read_failed(events, [], ignored_errors=ignored))
+                notices = json.loads((Path(directory)/'read-notices.json').read_text())
+                self.assertEqual(len(notices), 2)
+                self.assertEqual(notices[0]['conversation'], 'fixture@example.test')
+                self.assertEqual((notices[1]['method'], notices[1]['reason'], notices[1]['tool_use_id']),
+                                 (method, 'method_refused', 'refused'))
+
+    def test_llm_models_denial_is_a_read_notice(self):
+        from cs.operator_health import native_read_failed
+        from cs.operator_read_notices import assess
+        for suffix in ('llm models', 'llm models --refresh'):
+            with self.subTest(suffix=suffix), tempfile.TemporaryDirectory() as directory:
+                events = fixture(command='cs ' + suffix)
+                self.assertIsNotNone(composition(events, producer()))
+                ignored, conflict = assess(events, [], Path(directory))
+                self.assertFalse(conflict)
+                self.assertFalse(native_read_failed(events, ignored_errors=ignored))
+                notice, = json.loads((Path(directory)/'read-notices.json').read_text())
+                self.assertEqual((notice['command'], notice['reason']), ('llm','permission_denied'))
+
+    def test_multiline_task_effect_keeps_failed_read_binding(self):
+        import shlex
+        from cs.operator_read_notices import assess, parts
+        root = '<fixture@example.test>'
+        command = 'cs rpc emails.list_by_thread ' + shlex.quote(json.dumps({'thread_id':root}))
+        task = ('.venv/bin/python -m cs tasks create --email fixture@example.test --title "Fixture" '
+                + chr(92) + chr(10) + '  --event-id ' + shlex.quote('<message@example.test>')
+                + ' --thread-id ' + shlex.quote(root))
+        for effect in (task, 'cs memory\n' + task, 'cs memory # comment\n' + task,
+                       'cs memory;\n' + task):
+            with self.subTest(effect=effect), tempfile.TemporaryDirectory() as directory:
+                events = fixture(command=command)
+                events[-1:-1] = [
+                    dict(type='assistant', message={'content':[dict(type='tool_use', name='Bash', id='effect', input={'command':effect})]}),
+                    dict(type='user', message={'content':[dict(type='tool_result', tool_use_id='effect', is_error=False, content='{}')]})]
+                ignored, conflict = assess(seal(events), [], Path(directory))
+                self.assertEqual(ignored, {'denied-0'})
+                self.assertTrue(conflict)
+        from cs.operator_health import native_read_failed
+        events = fixture(command=command.replace('rpc ', 'rpc ' + chr(92) + chr(10) + ' '))
+        self.assertIsNotNone(composition(events, producer()))
+        with tempfile.TemporaryDirectory() as directory:
+            ignored, conflict = assess(events, [], Path(directory))
+            self.assertFalse(conflict)
+            self.assertFalse(native_read_failed(events, ignored_errors=ignored))
+            notice, = json.loads((Path(directory)/'read-notices.json').read_text())
+            self.assertEqual(notice['conversation'], root)
+        literal = 'first' + chr(92) + chr(10) + 'second'
+        self.assertEqual(parts("cs tasks create --title '" + literal + "' --email fixture@example.test"),
+                         [['tasks','create','--title',literal,'--email','fixture@example.test']])
+        self.assertEqual(parts('cs tasks create --title "' + literal + '" --email fixture@example.test'),
+                         [['tasks','create','--title','firstsecond','--email','fixture@example.test']])
 
     def test_every_required_component(self):
         base = fixture()

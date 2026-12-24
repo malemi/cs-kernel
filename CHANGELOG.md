@@ -1,5 +1,23 @@
 # Changelog — cs-kernel
 
+## v0.78.2 — 2026-12-24 (PATCH)
+
+**A refused or failed scheduled read is a run notice.** The supervisor records
+the reason and available conversation identifier in a private report. A CLI
+failure inside a script also leaves a diagnostic receipt. An effect on the
+same conversation still requires another proven read, and existing discovery,
+inventory, execution and effect checks remain in force. RPC timeout flag order
+preserves the conversation identifier, and repeated assignment and effect
+options use their final value. Joined RPC refusals are always notices. Denied background, campaign pack and model-menu reads are covered.
+Refused analysis operations and unproved denied RPC mutations remain failures. Literal
+multiline commands retain their conversation binding.
+
+**Migration.** Run `cs update`.
+
+**Re-collaudo tier: static on both maintained clones, plus one trial of the
+scheduled run.** The repair concerns read failure diagnostics and end-of-run
+judgment.
+
 ## v0.78.1 — 2026-12-24 (PATCH)
 
 Two repairs without which a finished scheduled run of `v0.78.0` is recorded as failed, and

@@ -3,25 +3,25 @@
 Enforcement / tooling gaps: what check is missing and what class of error it
 would prevent. Delete an entry as the enforcement lands.
 
-- [ ] **One refused or failed command can still fail a whole scheduled run.**
-  Discovered: 2026-12-24, at the review of `v0.78.1`. The first regular runs are watched
-  for exactly this; if it happens once there, it is repaired before anything else in the
-  kernel.
-  (a) Any `cs` command that ends with an error and has no receipt fails the run. Only a
-  direct `cs rpc` refusal gets a receipt. Without one: commands blocked by the permission
-  rules, `cs analysis` refused with exit 3, and a refused call written with `2>&1` or `&&`.
-  (b) A single bad receipt throws away every proof of the run, also when it belongs to a
-  command that needs no proof.
-  (c) The notes of failed captures count toward the limit of 24 files, so many refused
-  calls from scripts can crowd out needed receipts.
-  (d) Output of more than 30000 characters cannot be proven; the largest held
-  conversation in the first trial had 20990.
-  (e) Anything on standard error during a read breaks its proof.
-  (f) The capture budget of 4.5 seconds includes the checksum of the 256 MB Claude
-  binary, which takes longer under load.
-  (g) A thread ID with control characters should be printed as `$'...'`, in the output of
-  `cs thread` and in the printed next command (`Request.command`): a terminal copy loses the
-  carriage return of an ID that holds a line break.
+- [ ] **Read-proof capture gaps remain.** Discovered: 2026-12-24. Individual
+  failed or refused reads are run notices in the ordinary Claude judge, subject
+  to the scheduled RPC read allowlist and existing required inventory and effect
+  checks. The typed proof capture
+  still has these gaps:
+  (a) A damaged typed receipt can discard unrelated proofs.
+  (b) Capture-failure notes count toward the receipt limit.
+  (c) Output above 30000 characters cannot be proven.
+  (d) Stderr can invalidate otherwise complete typed evidence.
+  (e) The 4.5-second capture budget includes hashing the 256 MB Claude binary.
+  (f) Thread IDs with control characters need shell quoting in printed commands.
+  (g) An effect whose conversation cannot be resolved, such as a campaign
+  mutation by contact ID, can still make an unrelated failed read fatal.
+
+- [ ] **Skip a scheduled run with no work.** The supervisor performs mail intake
+  before launch. The agent reads discovery, draft/task review and campaign
+  eligibility after launch, so the supervisor cannot yet establish that no work
+  exists. A prelaunch complete inventory and normal result/held-conversation
+  publication are required to record `nothing_to_do` safely.
 
 - [ ] **IMPORTANT: `cs update` silently drops refusals that a clone added by hand.**
   Discovered: 2026-12-24, at the upgrade of Café 124 to `v0.78.0`. `.claude/settings.json`

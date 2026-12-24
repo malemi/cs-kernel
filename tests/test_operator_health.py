@@ -34,6 +34,7 @@ if case=='unread_mailbox':
     unanswered._record_unread_mailbox({'normal':False,'configuration':{'owner_uid':'owner'},'observation':{'inbound_complete':True,'sent_complete':False}})
     raise SystemExit(3)
 if case in ('large','large_unread','partial','early_draft','early_chat','early_send','late_chat'): value['open']=[{'subject':'x'*1000,'thread_key':str(i)} for i in range(70)]
+if case=='read_contact': value['open']=[{'thread_key':'outside','email':'contact@example.test','subject':'fixture'}]
 if case=='human': value['human_work']=[{'assignment':{'complete':True,'hold_auto_reply':True,'state':'assigned'}}]
 if case=='candidate':
     value['assignment_incomplete']=True
@@ -68,8 +69,8 @@ with patch.object(cli.config,'load',return_value=Settings(engine_owner_uid='owne
     child=subprocess.run([os.environ['HEALTH_PYTHON'],'-c',code],capture_output=True)
     if child.returncode not in (0,3): print(child.stderr.decode(),file=sys.stderr)
     case=os.environ.get('HEALTH_CASE')
-    def use(command, output, identifier, error=False):
-        print(json.dumps({'type':'assistant','message':{'content':[{'type':'tool_use','id':identifier,'name':'Bash','input':{'command':command}}]}}))
+    def use(command, output, identifier, error=False, background=False):
+        print(json.dumps({'type':'assistant','message':{'content':[{'type':'tool_use','id':identifier,'name':'Bash','input':{'command':command,'run_in_background':background}}]}}))
         print(json.dumps({'type':'user','message':{'content':[{'type':'tool_result','tool_use_id':identifier,'is_error':error,'content':output}]}}))
     for index,command in enumerate(['whoami','config','tasks --json','review --json','campaign pending']):
         if case=='missing_phase' and command=='campaign pending': continue
@@ -82,6 +83,47 @@ with patch.object(cli.config,'load',return_value=Settings(engine_owner_uid='owne
     output='[native output clipped]' if clipped else child.stdout.decode()
     if child.returncode==3: output='Exit code 3'+chr(10)+output
     use('.venv/bin/python -m cs unanswered --days 14 --json --all-buckets',output,'discovery',child.returncode!=0)
+    if case in ('dec24','read_same','read_other','read_recovered','read_compound','read_contact','read_cli','read_same_task','read_same_send','read_cli_same','read_timeout_same','read_cli_timeout_same','read_duplicate_same','read_duplicate_other','read_multiline_task','read_multiline_sequence'):
+        root='<outside@example.test>'
+        thread='.venv/bin/python -m cs rpc emails.list_by_thread '+shlex.quote(json.dumps({'thread_id':root}))
+        if case=='read_timeout_same':
+            thread=thread.replace('rpc emails.list_by_thread','rpc --timeout=10 emails.list_by_thread')
+        if case=='read_contact':
+            use('cs dossier contact@example.test','Exit code 3'+chr(10)+'unavailable','refused',True)
+        elif case not in ('read_cli_same','read_cli_timeout_same'):
+            use(thread+(' 2>&1 && true' if case=='read_compound' else ''),
+                'Exit code 3'+chr(10)+'Scheduled deep mail read deferred outside selected workset','refused',True)
+        if case=='read_recovered':
+            use(thread,json.dumps({'emails':[{'body':'fixture'}]}),'recovered')
+        if case in ('read_same','read_other','read_recovered','read_contact','read_same_task','read_same_send','read_cli_same','read_timeout_same','read_cli_timeout_same','read_duplicate_same','read_duplicate_other'):
+            effect_root='<different@example.test>' if case in ('read_other','read_duplicate_other') else root
+            verb='tasks create --email contact@example.test' if case=='read_same_task' else 'reply-send fixture' if case=='read_same_send' else 'draft-reply fixture'
+            first=' --thread-id '+shlex.quote('<different@example.test>' if case=='read_duplicate_same' else root) if case in ('read_duplicate_same','read_duplicate_other') else ''
+            use('.venv/bin/python -m cs '+verb+first+' --thread-id '+shlex.quote(effect_root),'{}','effect')
+        if case in ('read_multiline_task','read_multiline_sequence'):
+            task='.venv/bin/python -m cs tasks create --email fixture@example.test --title "Fixture" '+chr(92)+chr(10)
+            task+='  --event-id '+shlex.quote('<message@example.test>')+' --thread-id '+shlex.quote(root)
+            if case=='read_multiline_sequence':
+                task='cs memory # comment'+chr(10)+task
+            use(task,'{}','multiline-effect')
+        if case in ('read_cli','read_cli_same','read_cli_timeout_same'):
+            script="""import json,os
+from unittest.mock import patch
+from cs import cli
+from cs.config import Settings
+with patch.object(cli.config,'load',return_value=Settings(engine_owner_uid='owner')),patch.object(cli,'cmd_memory',return_value=1),patch.object(cli,'cmd_rpc',return_value=3):
+ args=['rpc','emails.list_by_thread',json.dumps({'thread_id':'<outside@example.test>'})] if os.environ['HEALTH_CASE']!='read_cli' else ['memory']
+ if os.environ['HEALTH_CASE']=='read_cli_timeout_same':
+  args[1:1]=['--timeout','10']
+ raise SystemExit(cli.main(args))
+"""
+            result=subprocess.run([os.environ['HEALTH_PYTHON'],'-c',script],capture_output=True)
+            assert result.returncode==(1 if case=='read_cli' else 3)
+    if case=='analysis_install_refused': use('cs analysis install','Exit code 3'+chr(10)+'refused','analysis',True)
+    if case=='rpc_send_denied': use('cs rpc drafts.send','Permission denied','rpc-send',True)
+    if case=='llm_models_failed': use('cs llm models','Exit code 1'+chr(10)+'unavailable','models',True)
+    if case=='packs_failed': use('cs campaign packs','Exit code 1'+chr(10)+'unavailable','packs',True)
+    if case=='background_refused': use('cs dossier fixture@example.test','Exit code 3'+chr(10)+'refused','background',True,True)
     if case=='send_success': use('.venv/bin/python -m cs draft-send exact-full-id','sent and recorded','send')
     if case=='send_pending':
         print(json.dumps({'type':'assistant','message':{'content':[{'type':'tool_use','id':'send-pending','name':'Bash','input':{'command':'.venv/bin/python -m cs draft-send exact-full-id'}}]}}))
@@ -134,6 +176,37 @@ with tempfile.TemporaryDirectory() as temporary:
         for case in ('empty', 'human', 'candidate', 'large', 'ancestry', 'late_chat', 'send_success'):
             os.environ['HEALTH_CASE'] = case
             assert recovery.run(str(binary), ['Write']) == 0, case
+        for case, expected in [('dec24',0),('read_same',1),('read_other',0),('read_recovered',0),
+                               ('read_compound',0),('read_cli',0),('read_same_task',1),('read_same_send',1),
+                               ('read_contact',1),('read_cli_same',1),('read_timeout_same',1),('read_cli_timeout_same',1),
+                               ('read_duplicate_same',1),('read_duplicate_other',0),('read_multiline_task',1),('read_multiline_sequence',1)]:
+            os.environ['HEALTH_CASE'] = case
+            before = set((settings.state_dir / 'operator-runs').iterdir())
+            assert recovery.run(str(binary), ['Write']) == expected, case
+            run, = set((settings.state_dir / 'operator-runs').iterdir()) - before
+            notices = json.loads((run/'read-notices.json').read_text())
+            expected_conversation = 'contact@example.test' if case=='read_contact' else '<outside@example.test>'
+            expected_reason = 'read_refused' if case in ('read_contact','read_cli_same','read_cli_timeout_same') else 'outside_selected_workset'
+            assert any(n['conversation']==expected_conversation and n['reason']==expected_reason for n in notices), case
+            assert (run/'read-notices.json').stat().st_mode & 0o777 == 0o600
+            if case=='read_cli':
+                assert any(n['command']=='memory' and n['reason']=='read_failed' for n in notices)
+        for case, expected, command in (('analysis_install_refused',1,None),('rpc_send_denied',1,None),
+                                        ('packs_failed',0,'campaign'),('llm_models_failed',0,'llm'),
+                                        ('background_refused',0,'dossier')):
+            os.environ['HEALTH_CASE'] = case
+            before = set((settings.state_dir / 'operator-runs').iterdir())
+            assert recovery.run(str(binary), ['Write']) == expected, case
+            run, = set((settings.state_dir / 'operator-runs').iterdir()) - before
+            report = run/'read-notices.json'
+            if command is None:
+                assert not report.exists()
+            else:
+                notice, = json.loads(report.read_text())
+                assert notice['command'] == command
+                assert notice['reason'] == ('read_failed' if case in ('packs_failed','llm_models_failed') else 'read_refused')
+        os.environ['HEALTH_CASE'] = 'empty'
+        assert recovery.run(str(binary), ['Write']) == 0
         artifacts = list((settings.state_dir / 'operator-runs').glob('*/discovery.json'))
         large = next(path for path in artifacts if len(path.read_bytes()) > 20000)
         assert len(json.loads(large.read_text())['discovery']['open']) == 70
@@ -380,3 +453,40 @@ for state in ('closed', 'later-inbound'):
 for state in ('unknown', 'normal', None):
     assert not _held_state({'state': state, 'complete': True, 'provenance': escalation}), state
 print('Held states: a closed task holds only a taken-over contact PASS')
+
+# A joined refusal is an observation of nonexecution, never a successful read.
+from cs.operator_read_notices import assess as assess_notices
+for contact in ('contact@example.test', 'CONTACT@example.test'):
+    command = '.venv/bin/python -m cs dossier ' + contact
+    effect = '.venv/bin/python -m cs tasks create --email contact@example.test'
+    events = [
+        {'message': {'content': [{'type':'tool_use','name':'Bash','id':'read','input':{'command':command}}]}},
+        {'message': {'content': [{'type':'tool_result','tool_use_id':'read','is_error':True,'content':'Exit code 3\noutside selected workset'}]}},
+        {'message': {'content': [{'type':'tool_use','name':'Bash','id':'effect','input':{'command':effect}}]}},
+        {'message': {'content': [{'type':'tool_result','tool_use_id':'effect','is_error':False,'content':'{}'}]}},
+    ]
+    with tempfile.TemporaryDirectory() as directory:
+        ignored, conflict = assess_notices(events, [{'tool_use_id':'read','kind':'outside_selected_workset'}], Path(directory))
+        assert conflict and ignored == {'read'}
+        assert json.loads((Path(directory)/'read-notices.json').read_text())[0]['conversation']=='contact@example.test'
+
+with tempfile.TemporaryDirectory() as directory:
+    path = Path(directory)
+    (path/'discovery.json').write_text(json.dumps({'discovery':{'triage_workset':{'selected':[{'thread_key':'<r@example.test>'}]}}}))
+    (path/'discovery.json').chmod(0o600)
+    events[0]['message']['content'][0]['input']['command'] = 'cs assignment status --json --selected=1'
+    events[2]['message']['content'][0]['input']['command'] = "cs tasks create --thread-id '<r@example.test>'"
+    ignored, conflict = assess_notices(events, [], path)
+    assert conflict and ignored == {'read'}
+    assert json.loads((path/'read-notices.json').read_text())[0]['conversation']=='<r@example.test>'
+
+with tempfile.TemporaryDirectory() as directory:
+    path = Path(directory)
+    (path/'discovery.json').write_text(json.dumps({'discovery':{'open':[
+        {'thread_key':'<a@example.test>','email':'contact@example.test'},
+        {'thread_key':'<b@example.test>','email':'contact@example.test'}]}}))
+    (path/'discovery.json').chmod(0o600)
+    events[0]['message']['content'][0]['input']['command'] = "cs assignment status '<b@example.test>' --json"
+    events[2]['message']['content'][0]['input']['command'] = "cs tasks create --thread-id '<a@example.test>'"
+    ignored, conflict = assess_notices(events, [], path)
+    assert not conflict and ignored == {'read'}

@@ -56,7 +56,7 @@ Historical deployment observations and verification sequences remain archived.
 - `cs unanswered --json` exits 3 on both clones while the engine cannot establish
   the assignment of some threads. It still prints the list; the held threads are
   in `--all-buckets` under `human_work`. `v0.76.1` does the same.
-- A fixed-template campaign can keep returning a previously classified reply. Deep reads outside the current selection can cause an execution failure. The source candidate instructs scheduled operators to defer pending items that lack an exact selected match. Campaign state and read authority are unchanged.
+- A fixed-template campaign can keep returning a previously classified reply. The untagged 0.78.2 candidate records individual failed or refused reads as notices. Effects on the same conversation still require another proven read. Idle-run detection remains open. The source candidate instructs scheduled operators to defer pending items that lack an exact selected match. Campaign state and read authority are unchanged.
 
 - The Pydantic executor's OpenRouter route refuses a cached run with
   `wire_usage_bucket_binding_differs` when the package is installed in a fresh
