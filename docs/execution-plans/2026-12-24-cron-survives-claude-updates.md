@@ -149,8 +149,8 @@ For the trial on both clones, `CRON_FALLBACK_BUDGET_USD=0` in the trial's enviro
 
 ## Acceptance on both clones (brief checks 1 to 7)
 
-Preparation. Save `crontab -l`. Install a copy with every clone job commented out, the hourly signup loop included,
-because it shares the pause file. Before that copy is installed, the operator watch must have saved the active line of
+Preparation. Save `crontab -l`. Install a copy with every clone job commented out. The hourly signup loop shares the
+mrcall pause file, so its line is off before this: the script that makes the copy stops if it is not. Before that copy is installed, the operator watch must have saved the active line of
 each scheduled job (`cron_line` in `~/.local/state/operator-tick-watch/state.json`). Record the Sent folder listing, the send receipts, `preparation.status` and the
 output of the three listed methods. After the upgrade, repeat the three calls and compare field by field.
 
@@ -170,9 +170,14 @@ launcher and an hourly signup job. The crons return drafts only, from the live c
 in the meantime stays. Each step is started by itself and has its way back (pause file and commented lines). First
 124-cs: its operator line and collector, its pause file removed. Later mrcall-cs: its operator line with
 `bin/cs_operator_cron.sh` in place of `ext/cs_operator_send_cron.sh`, keeping `BASH_ENV`, its collector, `cs_triage_mode
-= "draft"` and every campaign excluded in its `manifest.toml`; the signup line stays commented. The saved copies stay
+= "draft"` and every campaign excluded in its `manifest.toml`; the signup line stays commented. The return of support@
+drafts only, with every campaign excluded, is the lead's decision, told to the operator; sending returns only on the
+operator's word. The saved copies stay
 outside the clones.
 
+- In a scheduled run of a clone that is not in `send` mode, `cs campaign send-reminder` and `send-sms` refuse to
+  commit (9960324, `test_drafts_only_run_sends_no_reminder_or_sms` in `tests/test_excluded_campaigns.py`). The tag
+  v0.78.0 contains that commit.
 - Full tick with the operator's settings as they are; `~/.claude/settings.json` is not edited, because his other sessions
   read it while they work: recorded result, events name 2.1.296, no parent or global instruction text. That file holds
   hooks for `SessionStart`, `UserPromptSubmit`, `Stop`, `StopFailure`, `SessionEnd` and `PreCompact`. None of them is
