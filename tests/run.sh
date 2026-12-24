@@ -326,7 +326,14 @@ step "8. installed CLI routes mailbox preparation, direct send, Trash and replay
 if CLI_TEST_HELPERS="$ROOT/tests" "$VENV/bin/python" "$ROOT/tests/test_installed_cli.py"; then echo "OK"; else echo "FAIL: installed mailbox CLI"; FAIL=1; fi
 if "$VENV/bin/python" "$ROOT/tests/test_operator_request_guard.py"; then echo "OK"; else echo "FAIL: explicit assignment guard"; FAIL=1; fi
 
-if "$VENV/bin/python" "$ROOT/tests/test_interactive_draft_continuity.py" && "$VENV/bin/python" "$ROOT/tests/test_draft_identity.py"; then echo "OK"; else echo "FAIL: exact source or authored MIME evidence regressed"; FAIL=1; fi
+# A reply a person asks for was refused four times because Gmail and the engine
+# quoted the same mail differently. These gates hold the opposite: the request
+# reaches the engine once, opens no mailbox, reads no quoted text, and every
+# cause that remains is named with a next step that works.
+if "$VENV/bin/python" "$ROOT/tests/test_interactive_draft_continuity.py" && "$VENV/bin/python" "$ROOT/tests/test_person_reply.py"; then echo "OK"; else echo "FAIL: a person's reply is refused, compared, or left without a cause and a next step"; FAIL=1; fi
+if "$VENV/bin/python" "$ROOT/tests/test_draft_identity.py"; then echo "OK"; else echo "FAIL: authored MIME evidence regressed"; FAIL=1; fi
+# The tool that counts refusals before and after a release runs in both clones.
+if "$VENV/bin/python" "$ROOT/tests/test_person_reply_measure.py"; then echo "OK"; else echo "FAIL: the reply measurement miscounts, exposes private data or writes to the clone"; FAIL=1; fi
 
 step "9. unanswered open-logic (deterministic Sent-anchored sweep)"
 # `cs unanswered` replaced a NON-DETERMINISTIC LLM discovery query (incident
@@ -1440,7 +1447,7 @@ step "65b. discovery publication material declares every list element it can car
 if "$VENV/bin/python" -m unittest discover -s "$ROOT/tests" -p test_operator_inventory_material.py; then echo "OK"; else echo "FAIL: discovery publication material schema rejects a designed review state"; FAIL=1; fi
 
 step "66. ordinary diagnostic persistence, request traces and independent monitoring stay bounded and owner-scoped"
-if "$VENV/bin/python" "$ROOT/tests/test_draft_source_logging.py"; then echo "OK"; else echo "FAIL: exact draft-source diagnostic logging regressed"; FAIL=1; fi
+if "$VENV/bin/python" "$ROOT/tests/test_draft_source_logging.py"; then echo "OK"; else echo "FAIL: a refused reply no longer reaches the log or the problem inbox"; FAIL=1; fi
 if "$VENV/bin/python" -m unittest discover -s "$ROOT/tests" -p 'test_observability*.py'; then echo "OK"; else echo "FAIL: diagnostic persistence, lifecycle evidence or retention regressed"; FAIL=1; fi
 if "$VENV/bin/python" -m unittest discover -s "$ROOT/tests" -p test_logs_cli.py; then echo "OK"; else echo "FAIL: operator log discovery, bounded exports or ownership regressed"; FAIL=1; fi
 if "$VENV/bin/python" -m unittest discover -s "$ROOT/tests" -p 'test_monitor*.py'; then echo "OK"; else echo "FAIL: independent monitoring, watchdog or alert safety regressed"; FAIL=1; fi

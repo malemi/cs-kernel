@@ -3,7 +3,9 @@
 The current kernel delegates mailbox drafts to the Desktop engine. The
 [mailbox draft lifecycle](draft-lifecycle.md) owns current preparation, recovery,
 send and recoverable deletion semantics. `cs draft-reply` uses
-`drafts.compose_reply`; `cs draft-send` addresses a current opaque mailbox handle.
+`drafts.compose_reply`. A person's request compares nothing with Gmail: the engine
+chooses or verifies the source mail by its ID, and a refusal names one cause of
+`cs/reply_refusals.py`. `cs draft-send` addresses a current opaque mailbox handle.
 Missing or externally sent drafts are not recreated. The engine owns provider
 mutations and exact Sent confirmation.
 

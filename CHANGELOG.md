@@ -1,5 +1,74 @@
 # Changelog — cs-kernel
 
+## v0.77.0 — 2026-12-24 (MINOR)
+
+`cs draft-reply` no longer refuses a reply that a person asks for because Gmail
+and the engine hold the same mail in different words. Until now the kernel read
+the thread from Gmail and compared sender, second, subject and newly written text
+with the engine's copy. It refused replies written in Outlook, mails with nothing
+new above the quote, folded subjects, and every mail that was not the last of its
+thread. The compared text had not been used since composition moved to the engine.
+The comparison is deleted, with its format exceptions and its diagnostics.
+
+**What a person gets.** Always one draft, or one sentence with the cause and a
+next step that works. The causes are a closed list in `cs/reply_refusals.py`. A
+hold, an assignment, a later mail and a do-not-contact entry are reported beside
+the draft and do not stop it.
+
+- `--source-id` answers any mail of the thread, not only the last one.
+- `--body-file PATH` (or `-`) uses the person's own text; no model reads it.
+- `--cc ADDRESS`, repeatable, replaces the customer's Cc, which is kept
+  otherwise; `--cc ''` copies nobody.
+- `--check` says whether the mail can be answered and to whom, and creates nothing.
+- `--replace HANDLE` overwrites a named draft. Without it an existing draft is
+  left alone, and the command prints the exact line that replaces it.
+
+**Exit codes.** 0: a draft exists that this request made, or the check passed.
+2: wrong command line or unreadable file. 3: no draft, with the cause; this now
+includes a draft that already existed, which exited 0 before. 5: the effect is
+unknown, repeat with the printed `--operation-id`; or an earlier operation on the
+same mail or draft is not finished, this request wrote nothing, and the message
+names what it waits for. A step that tries again never reuses the operation ID,
+because a stored refusal is returned again for the same one.
+
+**Scheduled sessions.** They keep every guard and mode check. `draft-reply` and
+`reply-send` now refuse a scheduled request without `--source-id`, and accept
+none of the new options. Every stamped scheduled command already names the
+source. Permission rules and the executor grammar are unchanged.
+
+**Diagnostics.** Each refusal is one ERROR of the check `person_reply` and stays
+in the problem inbox until a draft is prepared on the same thread. Retained
+events of the deleted checks remain readable.
+
+**Needs an engine that reports `person_reply: 1`.** With an older engine a
+person's request exits 3 and says so. Deploy the engine first. A scheduled reply
+needs `mailbox_reply: 1` as before.
+
+**Migration.** Run `cs update`: it changes `cs-customer`, `cs-triage-mail`,
+`AGENTS.md` and `docs/ARCHITECTURE.md`. No setting changes. The local table
+`mailbox_reply_sources` stays in `cs.db` and is not read any more.
+
+`scripts/person_reply_measure.py` counts refusals by cause over a fixed list of
+threads, before and after the upgrade. It is not packaged.
+
+**Scope.** The release branch starts at `v0.76.1` and contains nothing that only
+`main` has; integration in `main` is separate work. The incident stays open in
+`docs/known-issues-and-solutions.md` until a person's reply is proven from both
+clones with the installed release.
+
+**Re-collaudo tier: full on BOTH maintained clones.** The release touches the
+send path: it changes `draft-reply` and `reply-send`, which both launchers and
+every person use, and it deletes the guard that stood in front of a person's
+reply. Run the installed safety suites and the measurement on both clones, create
+the three live drafts of the release plan on each, replace one and move all to
+Trash, and confirm that Sent holds no new message.
+
+**Current operational pin** (both maintained clones, 2026-12-24): **`v0.77.0`**.
+Both clones install the public tag at `1dfeca58`; `cs verify-install` matches all
+165 files. FULL passes on both, before publication and on the installed package.
+Over the latest 50 customer threads of each clone, `v0.76.1` refused 43 and 34;
+`v0.77.0` refuses 0 and 5, and each of the 5 mails has a draft in Gmail.
+
 ## v0.76.1 — 2026-11-24 (PATCH, local prepublication candidate)
 
 Provider-verified operational originals remain independent conversation candidates
@@ -63,7 +132,7 @@ reference their current mailbox draft. Fixed-template bulk sending uses SMTP.
 permission scopes, ordinary selection on consecutive ticks, current mailbox
 edits, externally removed drafts, direct Sent confirmation and keyed recovery.
 
-**Current operational pin** (both maintained clones, 2026-11-25): **`v0.76.1`**.
+**Historical operational pin** (2026-11-25): **`v0.76.1` on both clones**.
 Both normal clones install the actual public HTTPS tag at `6b5fa007`. Cumulative
 BOTH-clone FULL and separate final judgment are approved. Default installed console
 and module verification match all 164 files. Retained dependency payloads,

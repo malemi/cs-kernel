@@ -97,6 +97,49 @@ def record(settings, value, *, command, root=None):
         pass
 
 
+def person_reply(settings, value, *, root, check, uncertain, error=None):
+    """Log the outcome of a reply a person asked for.
+
+    A refusal is one ERROR with its cause, so the problem inbox shows it before
+    the operator has to. A check is an observation: it is INFO and neither
+    raises nor clears a problem. `reply_summary` gives the enclosing command
+    the same facts, which its exit code alone would misreport.
+    """
+    try:
+        from .observability_producers import emit, error_metadata
+
+        command, method = "draft-reply", "draft.prepare"
+        if value.get("ok") is True and not check:
+            record(settings, value, command=command, root=root)
+            return
+        known = value.get("cause") in causal.PAIRS["person_reply"]
+        cause, detail = value.get("cause") if known else "unknown", value.get("detail")
+        metadata = {"command": command, "root_id": root, "method": method}
+        if not value.get("ok"):
+            metadata["causal"] = causal.decision(
+                "person_reply", cause, layer="source", method=method, phase="review", command=command,
+                outcome="unknown" if cause == "unknown" else "held" if check else "failed",
+                detail=detail if isinstance(detail, str) and causal.DETAIL.fullmatch(detail) else "unnamed")
+        if error is not None:
+            metadata.update(error_metadata(error))
+        if check:
+            status, reason, certainty = "not-attempted", "none", "none"
+            metadata["level"] = "INFO"
+        elif uncertain:
+            status, reason, certainty = "unknown-effect", "unknown", "unknown"
+            metadata.update(level="ERROR", operation_id=value.get("request_key"))
+        else:
+            status, reason, certainty = "failed", "incomplete-input", "none"
+            metadata["level"] = "ERROR"
+        emit(settings, "generation", status, reason=reason, effect_certainty=certainty, **metadata)
+        state = causal._STATE.get()
+        if state is not None and (check or uncertain):
+            state["operation_summary"] = state["reply_summary"] = {
+                "status": status, "reason": reason, "effect_certainty": certainty, "metadata": metadata}
+    except Exception:
+        pass
+
+
 def assignment_hold(settings, value, root, *, operator=False):
     evidence = value.get("reply_evidence") or []
     positive = (value.get("state") == "needs-assignment" and value.get("reason") == "NEEDS_HUMAN_VERIFICATION"

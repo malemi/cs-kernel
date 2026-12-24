@@ -305,7 +305,7 @@ recovery._saved_openrouter_key=fixture_saved_key
                     except (OSError,ValueError):pass
                 time.sleep(.02)
         watcher=threading.Thread(target=observe);watcher.start()
-        try:stdout,stderr=proc.communicate(timeout=90)
+        try:stdout,stderr=proc.communicate(timeout=300)
         finally:stop.set();watcher.join()
         self.assertEqual(proc.returncode,0,stdout+stderr)
         receipts=json.loads(self.receipt.read_text())

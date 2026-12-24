@@ -3,6 +3,29 @@
 Enforcement / tooling gaps: what check is missing and what class of error it
 would prevent. Delete an entry as the enforcement lands.
 
+- [ ] **The next step of `cs draft-reply` names a command that does not exist.**
+  Discovered: 2026-12-24, on both clones with `v0.77.0`. `cs/interactive_draft.py`
+  builds every printed command from `settings.prog_name`, which `cs/config.py`
+  declares display only. A person who copies `Next: … <prog_name> draft-reply
+  … --replace HANDLE` gets "command not found"; `.venv/bin/cs` with the same
+  arguments works. Build `reply_refusals.Request.program` from the command that
+  is running: the path of `sys.argv[0]` for the console script, `sys.executable`
+  with `-m cs` for the module, each relative to the current folder. The test runs
+  a printed command as it is. Other messages in `cs/cli.py` and `cs/drive.py`
+  print the same name and need the same helper.
+
+- [ ] **The ten-minute collector stops for good when its state passes 256 KB.**
+  Discovered: 2026-12-24, on both clones; `problems.json` was last written on
+  2026-12-19 and 2026-11-24. `cs/monitor_evaluate.py` keeps up to 512 failures by
+  count, and `cs/monitor_store.py` refuses a value above 262,144 bytes. Between
+  164 and 293 failures already weigh that much, so each scan ends with
+  "Monitoring state limit", prints only "Problem collection unavailable" and never
+  reaches the inbox. New problems, refused replies included, are in the event log
+  (`cs logs`) and not in `cs-diagnose`. Bound the collection by bytes, or raise the
+  store limit above what 512 entries can weigh, and add a test with 512 failures of
+  real size. Name the exception in the collector log, and report an inbox that is
+  older than one hour.
+
 - [ ] **Nothing stops a tag shipping over a red suite** — Discovered:
   2026-07-27, narrowed 2026-07-30 — gate 1 was red at every tag `v0.3.1` …
   `v0.3.7` and they all shipped anyway. The gate itself is FIXED as of
@@ -53,6 +76,24 @@ would prevent. Delete an entry as the enforcement lands.
   and response schemas belong to the [Desktop backlog](../../mrcall-desktop/docs/harness-backlog.md)
   and the [generated inventory](../../mrcall-desktop/docs/rpc-contract-inventory.json).
 
+- [ ] **The hosted gate of this repository is red on every recent run.** Owner:
+  cs-kernel. The GitHub workflow `ci.yml` fails on releases whose local
+  `bash tests/run.sh` is green, `v0.76.1` included, so only the local run is
+  evidence. Find what the hosted environment lacks, repair it, and require a
+  green run before a tag. Discovered: 2026-12-23.
+
+- [ ] **`gmail_archive.thread_with` keeps two arguments that no command uses.**
+  Owner: cs-kernel. `thread_root` and `thread_since` served the deleted source
+  comparison of `cs draft-reply`; only `tests/test_interactive_draft_continuity.py`
+  calls them. Remove both with `_window_thread_ids` and their tests, after
+  checking that no clone's `ext/` uses them. Discovered: 2026-12-24.
+
+- [ ] **`tests/test_operator_dossier.py` is not in the gate and is stale.**
+  Owner: cs-kernel. Its `M2_NATIVE` settings lack `cs_triage_mode`, so the cases
+  that expect one assignment check stop before it, on `v0.76.1` too. Its
+  two-second limits also fail on a loaded host. Repair the fixture, measure the
+  limits from the start of the work as `test_operator_executor.py` does, and add
+  the file to `tests/run.sh`. Discovered: 2026-12-24.
 
 ## Oversized docs — reviewed
 

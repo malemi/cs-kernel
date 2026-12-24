@@ -3,6 +3,37 @@
 Issues with a confirmed fix, kept because the symptom is misleading enough that
 the next person would re-diagnose it from scratch.
 
+## 2026-12-23 — A person's reply was refused because two copies of the mail differed
+
+**Repaired in the source of kernel `v0.77.0`. Not resolved yet:** it also needs
+the engine release that reports `person_reply: 1`, and a person's reply proven
+from both maintained clones with the installed release.
+
+**Symptom.** `cs draft-reply` exits 3 with "Gmail and engine source do not
+identify the same latest inbound", "latest inbound source body is incomplete" or
+"requested source is not the latest inbound". The mail is ordinary: a reply
+written in Outlook, a folded subject, text under a quote delimiter, or a mail
+from one participant after which another wrote. It looks like damaged mail or a
+bad sync, and it is neither.
+
+**Root cause.** Before every reply a person asked for, the kernel read the thread
+from Gmail and required sender, second, subject and newly written text to equal
+the engine's copy. A parser extracted that text by quote format and returned
+nothing for a format it did not know. The compared text had stopped being used on
+2026-11-23, when composition moved to the engine; the check stayed as a refusal.
+
+**Why it came back four times.** Each repair taught the parser one more format or
+logged the refusal better, and the tests required the refusal, so a green suite
+proved that it worked. The last repair reached one clone's engine only.
+
+**Fix.** The comparison is deleted, not extended. The engine's row, named by ID,
+is the source. The kernel test that forbids any mailbox read or quote parsing on
+this path covers formats nobody has listed yet.
+
+**Rule.** Do not add a source check in front of a person's reply. A cause that
+must stop it belongs in the engine, in the closed list of
+[`cs/reply_refusals.py`](../cs/reply_refusals.py), with a next step that works.
+
 ## 2026-10-06 — Self-owner history was mistaken for a colleague reply
 
 **Local candidate fix; release pending.** A fan-out asking a colleague's own

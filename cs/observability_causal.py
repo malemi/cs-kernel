@@ -9,6 +9,8 @@ import math
 import re
 import uuid
 
+from .reply_refusals import CAUSES as REPLY_CAUSES
+
 PAIRS = {
     "exact_draft_operation": {'sent_confirmed', 'mailbox_draft_available', 'mailbox_draft_trashed', 'unsupported_operation', 'explicit_operator_request', 'assignment_hold', 'automatic_manual_hold', 'changed_snapshot', 'review_verified', 'operation_not_dispatched', 'mirror_retired', 'sent_verified_cleanup_pending', 'thread_conflict', 'local_send_hold', 'operation_held', 'saved_unpublished', 'uncertain_provider_outcome'},
     "assignment_peer_projection": {"remote_invalid_params", "remote_error", "REPLY_SOURCE_UNAVAILABLE", "SOURCE_UNAVAILABLE", "SOURCE_OWNER_REQUIRED", "projection_invalid", "transport_unavailable", "alias_authority_conflict", "alias_scope_unavailable", "unknown"},
@@ -21,9 +23,12 @@ PAIRS = {
     'assignment_read': {'remote_invalid_params', 'remote_error', 'request_timeout', 'batch_deadline', 'shared_deadline', 'worker_timeout', 'connection_failure', 'transport_unavailable', 'connection_setup_timeout', 'account_timeout_deferred', 'capacity_timeout_deferred', 'read_deferred_after_failure'},
     'discovery_context_capacity': {'context_slots_exhausted'},
     'discovery_publication': {'publication_prepared', 'material_unknown_field', 'material_type_invalid', 'material_complexity'},
+    # No longer emitted. A retained event uses them, and an unknown name would
+    # make the reader report that event as a damaged log.
     'draft_source_body': {'provider_authored_unquoted_tail', 'engine_authored_unquoted_tail', 'source_authored_ambiguous', 'source_body_different'},
     'draft_source_identity': {'source_identity_uncorroborated'},
     'draft_preparation': {'review_prepared'},
+    'person_reply': {*REPLY_CAUSES, 'unknown'},
     'supervisor_completion': {'run_verified'},
     'required_phase_presence': {'required_phase_absent'},
     'discovery_tool_cardinality': {'discovery_cardinality_invalid'},
@@ -55,12 +60,15 @@ COMMANDS = {'whoami', 'config', 'tasks', 'unanswered', 'review', 'campaign', 'as
 METHODS = {'tasks.assignment.budget', 'fixture.admission', 'fixture.connect', 'fixture.login', 'fixture.select', 'fixture.uidvalidity', 'fixture.fetch', 'fixture.mime', 'fixture.logout', 'tasks.assignment.project', 'operator.discovery.context', 'operator.discovery.publication', 'operator.discovery.prepare', 'operator.discovery.parse', 'operator.discovery.view', 'operator.discovery.material', 'operator.discovery.capture', 'operator.discovery.verify', 'draft.prepare', 'sync.run', 'operator.notice', 'operator.health.assess', 'operator.health.inspection', 'operator.health.native_read', 'operator.native.terminal', 'operator.tick'}
 NATIVE_TERMINALS = {'completed', 'budget_exhausted', 'max_turns', 'api_error', 'error', 'unknown'}
 FACTS = {'engine_saved', 'review_visible', 'sent_verified', 'cleanup_verified', 'operator_requested', 'native_total_cost_usd', 'native_terminal_reason', 'scoped_sent_match_unique', 'expected_roots', 'effective_entry_ms', 'scheduler_dispatched', 'returned_values', 'read_timeouts', 'scheduler_deferred', 'serial_read_ms', 'global_concurrency', 'account_concurrency', 'inbound_count', 'enrollment_count', 'match_count', 'candidate_count', 'confirmed_count', 'expired_count', 'attempted', 'shared_deadline_selected', 'batch_deadline_selected', 'request_timeout_selected', 'elapsed_ms', 'bound_ms', 'remaining_ms', 'remaining_available', 'available', 'review_material', 'gmail_draft_material', 'engine_body_chars', 'provider_body_chars', 'engine_authored_chars', 'provider_authored_chars', 'engine_parse_ambiguous', 'provider_parse_ambiguous', 'body_comparison_performed', 'generation_started', 'required', 'present', 'expected', 'observed', 'uses', 'results', 'reads', 'completed', 'matching_proofs', 'process_exit', 'malformed', 'overflow', 'timed_out', 'native_is_error', 'delivery_ok', 'no_work_proven'}
+# The engine's internal name for a refusal, or the class of an exception it did
+# not expect. Never free text, which can quote a mail.
+DETAIL = re.compile('[a-z][a-z0-9_]{0,79}|[A-Z][A-Za-z0-9]{0,69}(?:Error|Exception)')
 REFS = ('run_id', 'attempt_id', 'child_event_id', 'cause_event_id', 'tool_id_hash', 'session_id_hash')
 _STATE = contextvars.ContextVar('causal_decision', default=None)
 
 
 def _validate(value):
-    if not isinstance(value, dict) or set(value) - {'timing'} != {'version', 'layer', 'check', 'cause', 'outcome', 'phase', 'command', 'method', 'facts', 'refs', 'missing_refs', 'evidence_complete'}:
+    if not isinstance(value, dict) or set(value) - {'timing', 'detail'} != {'version', 'layer', 'check', 'cause', 'outcome', 'phase', 'command', 'method', 'facts', 'refs', 'missing_refs', 'evidence_complete'}:
         raise ValueError('Invalid causal shape')
     if type(value['version']) is not int or value['version'] != 1:
         raise ValueError('Invalid causal version')
@@ -83,6 +91,8 @@ def _validate(value):
                 raise ValueError('Invalid native terminal')
         elif type(item) not in (bool, int) or (type(item) is int and (not -(2**53) < item < 2**53 or (key != 'process_exit' and item < 0))):
             raise ValueError('Invalid causal fact')
+    if 'detail' in value and (not isinstance(value['detail'], str) or not DETAIL.fullmatch(value['detail'])):
+        raise ValueError('Invalid causal detail')
     if 'timing' in value:
         timing = value['timing']
         allowed = {'worker_pid', 'worker_start_ticks', 'worker_start_available', 'worker_exit', 'signal_attempted', 'signal_sent',
@@ -131,7 +141,7 @@ def scope():
         _STATE.reset(token)
 
 
-def decision(check, cause, *, layer='ordinary_health', phase=None, command=None, method=None, outcome='failed', tool=None, session=None, replace=False, timing=None, **facts):
+def decision(check, cause, *, layer='ordinary_health', phase=None, command=None, method=None, outcome='failed', tool=None, session=None, replace=False, timing=None, detail=None, **facts):
     try:
         from .observability import current_context, diagnostic_id
         state = _STATE.get()
@@ -149,7 +159,7 @@ def decision(check, cause, *, layer='ordinary_health', phase=None, command=None,
             facts = {**state.get('native_facts', {}), **facts}
         if state is not None and state.get('process_exit') is not None:
             facts.setdefault('process_exit', state['process_exit'])
-        value = validate(dict(version=1, layer=layer, check=check, cause=cause, outcome=outcome, phase=phase, command=command, method=method, facts=facts, **({'timing': timing} if timing is not None else {}), refs=refs, missing_refs=[key for key in REFS if refs[key] is None], evidence_complete=cause != 'unknown'))
+        value = validate(dict(version=1, layer=layer, check=check, cause=cause, outcome=outcome, phase=phase, command=command, method=method, facts=facts, **({'timing': timing} if timing is not None else {}), **({'detail': detail} if detail is not None else {}), refs=refs, missing_refs=[key for key in REFS if refs[key] is None], evidence_complete=cause != 'unknown'))
         if state is not None and (replace or state['causal'] is None or (state['causal']['outcome'] in {'accepted', 'held'} and outcome == 'failed')):
             state['causal'] = value
         return value

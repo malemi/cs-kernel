@@ -2,7 +2,7 @@
 
 ## Scheduled reads on the source candidate
 
-In a scheduled native run, `cs assignment status --selected 1 --json` reads the first reserved conversation. Position 2 is available when the run selected a second conversation. Positions follow discovery order and start at 1. Each read checks the current run and reservation before asking the engine. Missing or changed evidence holds the read. The exact-key interface remains available for interactive use. Both maintained clones install v0.74.1 and expose this selected-position interface.
+In a scheduled native run, `cs assignment status --selected 1 --json` reads the first reserved conversation. Position 2 is available when the run selected a second conversation. Positions follow discovery order and start at 1. Each read checks the current run and reservation before asking the engine. Missing or changed evidence holds the read. The exact-key interface remains available for interactive use. Both maintained clones expose this selected-position interface.
 
 ## Availability
 
@@ -35,9 +35,8 @@ The generic launcher can prepare a mailbox draft. A send-enabled launcher
 can send a newly generated reply directly with `reply-send`. Both preserve
 an existing draft and hold when the inbound has already been answered.
 
-Interactive review preparation corroborates the source and may prepare the
-draft requested by a person on a held conversation. It leaves the assignment
-in place. A person can explicitly send the current named draft or move it
+A reply that a person asks for is prepared on a held conversation too. No
+assignment check runs before it, and the assignment stays in place. A person can explicitly send the current named draft or move it
 to Trash. The [mailbox draft lifecycle](draft-lifecycle.md) describes stable
 request keys and recovery after an uncertain operation.
 
@@ -168,7 +167,7 @@ retain separate provenance. Different or unverifiable escalation/assignee
 identities hold action rather than choosing an authority silently.
 
 The selected source and exact RFC thread bind scheduled `draft-reply` and
-`reply-send`. The engine checks the live conversation before the effect.
+`reply-send`; a scheduled request without `--source-id` is refused. The engine checks the live conversation before the effect.
 An answered thread or an existing draft remains held until the ordinary
 evidence admits new work. A draft edit leaves the assignment unchanged.
 

@@ -126,8 +126,10 @@ assignment. Only an exact signed operation acknowledged by the original
 creator's source-owner engine can do that, with nonempty verified own inbound
 coverage. This context skill neither requests mutations nor signs them. Missing
 or unsupported authority is UNKNOWN, never evidence of no owner. Any subsequent
-reply uses `cs draft-reply "<instruction>" --thread-id '<exact-thread-key>'`
-under that workflow's separate authorization and prewrite guard.
+reply uses `cs draft-reply "<instruction>" --thread-id '<exact-thread-key>'
+--source-id '<source-email-id>'` under that workflow's separate authorization and
+prewrite guard. These holds bind automatic replies: when a person asks for a
+reply, follow [the last section](#requested-interactive-reply-and-mailbox-actions).
 
 ## 4. Reconcile and report
 
@@ -174,21 +176,49 @@ absence of an error. Mail-sourced facts follow the normal sync/memory pipeline.
 
 ## Requested interactive reply and mailbox actions
 
-Read the exact original and current mailbox instructions. A person's explicit
-request may prepare a review draft on a held thread without changing its
-assignment. Use a stable request key for each operation.
+When a person asks for a reply, prepare it. A held or assigned thread, a later
+mail from somebody else, an unusual quote format and a do-not-contact entry are
+facts to report beside the draft, never reasons to withhold it. The draft sends
+nothing and leaves the assignment unchanged.
+
+Read the mail to answer first. Its ID is the `id` of its row in
+`cs rpc emails.list_by_thread '{"thread_id":"<exact-thread-key>"}'`. Then run one of:
 
 ```bash
-.venv/bin/python -m cs draft-reply "<instruction>" --thread-id '<exact-thread-key>' --source-id '<source-email-id>' --operation-id PREPARE_KEY --json
+.venv/bin/python -m cs draft-reply "<instruction>" --thread-id '<exact-thread-key>' --source-id '<source-email-id>'
+.venv/bin/python -m cs draft-reply --body-file <text-file> --thread-id '<exact-thread-key>' --source-id '<source-email-id>'
 ```
 
-The result identifies the mailbox draft visible in Gmail and Desktop. Read
-the selected draft with `cs rpc drafts.get '{"draft_id":"HANDLE"}'`. A person
+- **The mail**: `--source-id` answers exactly that mail and its sender, even if
+  others wrote later. Without it the newest mail from outside is answered.
+- **The person's own words**: when they give the text, save it unchanged in a
+  UTF-8 file and pass `--body-file`. No model rewrites it.
+- **People**: the customer's Cc is kept. `--cc ADDRESS`, repeated as needed,
+  replaces it; `--cc ''` copies nobody.
+- **Only a look**: `--check` says whether the mail can be answered and to whom,
+  and creates nothing.
+
+Tell the person the draft handle, To and Cc, who wrote after the mail being
+answered, anything left out of the context, every warning and every
+`Check before sending` line. Warn them that some certified mailboxes reject
+ordinary mail when the source is a certified one.
+
+When no draft was created, the command names the cause and the next step. Take
+that step when it needs no decision; otherwise put the choice to the person. If
+a draft for the mail exists already, show it to them. Add `--replace HANDLE`
+only when the person asked to replace that draft: it overwrites their edits, and
+the old draft goes to Trash. On exit 5 follow the printed step exactly: either
+the result was not confirmed, and the same command is repeated with its
+`--operation-id`, or an earlier operation on this mail has to end first.
+
+The draft is visible in Gmail and Desktop. Read it with
+`cs rpc drafts.get '{"draft_id":"HANDLE"}'`. A person
 may save edits in Gmail or Superhuman. When asked to send that draft, use
 `cs draft-send HANDLE --operation-id SEND_KEY --json`. Report delivery on
 the verified Sent receipt. Repeat the same key to reconcile an unconfirmed
 operation. A missing handle never authorizes recreating a draft.
 
 When asked to delete the named draft, use `cs draft-delete HANDLE --commit
---operation-id TRASH_KEY`. Without `--commit` the command reads the draft.
-Gmail moves the named draft to recoverable Trash.
+--operation-id TRASH_KEY`. The workspace asks the person for permission before
+it runs. Without `--commit` the command reads the draft. Gmail moves the named
+draft to recoverable Trash.

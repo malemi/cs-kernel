@@ -1,7 +1,4 @@
-"""Source decisions through real preparation, ordinary logs and durable collection."""
-import contextlib
-import copy
-import io
+"""A refused reply is visible: ordinary log, trace, collector and problem inbox."""
 import json
 import os
 from pathlib import Path
@@ -9,213 +6,212 @@ import subprocess
 import sys
 import tempfile
 import time
-from types import SimpleNamespace
 import unittest
-import uuid
-from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
-from cs import cli, config, gmail_archive, interactive_draft as draft, rpc
 from cs import observability_causal as causal
+from cs import reply_refusals, task_assignment
 from cs.monitor_config import Component, MonitorConfig
-from cs.monitor_evaluate import initial_state, observe
-from cs.observability import context, current_context, safe_metadata, store_for
-from cs.observability_store import _validate_event
 from cs.monitor_details import safe_detail
-from test_contextual_email import settings
-from test_interactive_draft_continuity import SOURCE, GMAIL, ROOT
+from cs.monitor_evaluate import initial_state, observe
+from cs.observability import safe_metadata, store_for
+from cs.observability_store import _validate_event
+from person_reply_fixture import CUSTOMER, Engine, refusal, run, settings
 
-CANARY = 'PRIVATE_SOURCE_CANARY_86741'
+CANARY = 'PRIVATE_REPLY_CANARY_86741'
+UNCERTAIN = 'effect_unconfirmed'
 
 
-class SourceLogging(unittest.TestCase):
-    def invoke(self, selected, source=None, provider=None, unknown=False, sink=False, policy=False):
-        calls = []
-        copies = []
-        def call(s, method, params, timeout=None):
-            calls.append(method)
-            if method == 'system.capabilities':
-                return {'mailbox_reply': 1}
-            if method == 'emails.list_by_thread':
-                if unknown:
-                    raise RuntimeError(CANARY)
-                return {'emails': [source or SOURCE]}
-            if method == 'drafts.compose_reply':
-                return {'ok': True, 'state': 'completed', 'draft_id':'native',
-                        'current_draft':{'exists': True}, 'request_key':params['request_key']}
-            raise AssertionError(method)
-        def read(s, addr, **kwargs):
-            kwargs['observation']['inventory_complete'] = True
-            return [provider or GMAIL]
-        stdout, stderr = io.StringIO(), io.StringIO()
-        with contextlib.ExitStack() as stack:
-            for target, method, effect in ((rpc, 'call_sync', call), (gmail_archive,'thread_with',read)):
-                stack.enter_context(patch.object(target, method, side_effect=effect))
-            stack.enter_context(patch.object(config, 'load', return_value=selected))
-            stack.enter_context(contextlib.redirect_stdout(stdout))
-            stack.enter_context(contextlib.redirect_stderr(stderr))
-            if sink:
-                stack.enter_context(patch('cs.observability.EventStore.emit', side_effect=OSError(CANARY)))
-            if policy:
-                from cs import task_assignment
-                stack.enter_context(patch.dict(os.environ, {'CS_OPERATOR_HEADLESS':'1'}))
-                stack.enter_context(patch.object(cli, '_scheduled_workset_scope', return_value=True))
-                stack.enter_context(patch.object(task_assignment, 'guard', side_effect=task_assignment.AssignmentUnavailable('Held')))
-            rc = cli.main(['draft-reply', 'Answer', '--thread-id', ROOT, '--timeout', '10'])
-        return rc, calls, stdout.getvalue() + stderr.getvalue()
+def root_of(cause):
+    return '<' + cause.replace('_', '-') + '@example.test>'
 
-    def test_real_preparation_cli_collector_corpus(self):
-        retained = os.environ.get('DRAFT_SOURCE_EVIDENCE_DIR')
-        manager = contextlib.nullcontext(retained) if retained else tempfile.TemporaryDirectory()
-        with manager as directory:
-            base = Path(directory)
-            base.mkdir(parents=True, exist_ok=True, mode=0o700)
-            corpus = base/'corpus'; corpus.mkdir(exist_ok=True, mode=0o700)
-            truth = base/'private-truth'; truth.mkdir(exist_ok=True, mode=0o700)
-            cases = [
-                ('tail', None, {**GMAIL, 'body': 'Please answer.\nOn Tuesday someone wrote:\n> old\n'+CANARY}, 'provider_authored_unquoted_tail'),
-                ('unequal', None, {**GMAIL, 'body': 'Different request. '+CANARY}, 'source_body_different'),
-                ('identity', None, {**GMAIL, 'subject': CANARY, 'body': 'On Tuesday someone wrote:\nunquoted'}, 'source_identity_uncorroborated'),
-                ('fallback', {**SOURCE, 'body_plain': 'Please answer.\n-----Messaggio originale-----'},
-                    {**GMAIL, 'body': 'Please answer.\n-----Messaggio originale-----\nDa: support@fixture.example\nInviato: Yesterday\nA: customer@example.test\nOggetto: old\n'+CANARY}, None),
-                ('equal', None, None, None), ('policy', None, None, None),
-                ('unknown', None, None, 'unknown'), ('sink', None, {**GMAIL, 'body': CANARY}, None),
-            ]
-            for case, source, provider, expected in cases:
-                identity = uuid.uuid4().hex
-                root = base/identity; root.mkdir(mode=0o700)
-                manifest = root/'manifest.toml'
-                manifest.write_text('[company]\nslug="fixture"\n[engine]\nowner_uid="fixture-owner"\n')
-                env = {**os.environ, 'HOME': str(root), 'CS_MANIFEST': str(manifest),
-                       'CS_ENGINE_OWNER_UID': 'fixture-owner', 'PYTHONPATH': str(Path.cwd()),
-                       'CS_OPERATOR_HEADLESS':'', 'CS_HEADLESS_SEND':''}
-                with patch.dict(os.environ, env):
-                    selected = settings().model_copy(update={'slug':'fixture'})
-                    store = store_for(selected)
-                    with causal.scope():
-                        parent = causal.decision('pause_state', 'paused', outcome='held')
-                        rc, calls, stderr = self.invoke(selected, source, provider,
-                            unknown=case=='unknown', sink=case=='sink', policy=case=='policy')
-                        self.assertEqual(causal.selected(), parent)
-                    self.assertIsNone(draft._SOURCE.get())
-                    events = store.events(limit=200)['events']
-                    terminals = [e for e in events if e['stage']=='generation' and e.get('exit_code')==3]
-                    failures = [e for e in events if e.get('causal', {}).get('layer')=='source' and e.get('error_class')]
-                    if expected:
-                        self.assertEqual(rc, 3)
-                        self.assertNotIn('drafts.compose_reply', calls)
-                        self.assertNotIn('chat', calls)
-                        self.assertNotIn('drafts.list', calls)
-                        self.assertNotIn('append', calls)
-                        self.assertEqual(len(failures), 1)
-                        self.assertEqual(len(terminals), 1)
-                        event = failures[0]; value = event['causal']
-                        self.assertEqual(value['cause'], expected)
-                        self.assertEqual(event['error_class'], 'RuntimeError' if case=='unknown' else 'ValueError')
-                        if case != 'unknown':
-                            self.assertEqual(event['error_file'], 'cs/interactive_draft.py')
-                        self.assertEqual(event['level'], 'ERROR')
-                        self.assertEqual(event['effect_certainty'], 'none')
-                        self.assertEqual(safe_metadata({'causal': value})['causal'], value)
-                        self.assertEqual(safe_detail({'causal': value})['causal'], value)
-                        self.assertTrue(_validate_event(event, store))
-                        if case=='identity':
-                            self.assertEqual(value['facts'], {'body_comparison_performed': False, 'generation_started': False})
-                        if case=='tail':
-                            self.assertTrue(value['facts']['provider_parse_ambiguous'])
-                            self.assertEqual(value['facts']['provider_authored_chars'], 0)
-                        if case=='unequal':
-                            self.assertFalse(value['facts']['provider_parse_ambiguous'])
-                    else:
-                        self.assertFalse(failures)
-                        self.assertEqual(rc, 3 if case in {'policy','sink'} else 0)
-                    trace_id = (failures or events)[-1]['trace_id'] if events else None
-                    command = [sys.executable, '-m', 'cs', 'logs', 'trace', '--trace-id', trace_id or 'a'*32, '--local', '--json']
-                    logs = subprocess.run(command, capture_output=True, text=True, env=env)
-                    self.assertEqual(logs.returncode, 0, logs.stderr)
-                    log_data = json.loads(logs.stdout)
-                    if expected:
-                        self.assertIn(value, [e.get('causal') for e in log_data['local']['events']])
-                    cfg = MonitorConfig(mode='filesystem', clone_label='sample', scan_seconds=600,
-                        monitor_id='a'*32, owner_uid='fixture-owner', state_dir=str(root/'monitor'),
-                        expected_start_utc=int(time.time()), components=[Component(id='operator',kind='kernel',local_root=str(store.root))])
-                    cfgpath = root/'monitor.json'; cfgpath.write_text(cfg.model_dump_json()); cfgpath.chmod(0o600)
-                    command = [sys.executable, '-m', 'cs', 'monitor', 'once', '--config', str(cfgpath)]
-                    result = subprocess.run(command, capture_output=True, text=True, env=env)
-                    self.assertIn(result.returncode, (0, 1), result.stderr)
-                    inbox = json.loads((root/'monitor'/'problems.json').read_text())
-                    if expected:
-                        problem = next(p for p in inbox['problems'] if p['evidence'].get('causal')==value)
-                        self.assertEqual(problem['evidence']['event_id'], event['event_id'])
-                        repeated = subprocess.run(command, capture_output=True, text=True, env=env)
-                        self.assertEqual(repeated.returncode, 1, repeated.stderr)
-                        again = json.loads((root/'monitor'/'problems.json').read_text())
-                        self.assertTrue(any(p['id']==problem['id'] and p['evidence'].get('causal')==value for p in again['problems']))
-                    if case=='tail':
-                        with causal.scope():
-                            supervisor=causal.decision('supervisor_completion','run_verified',layer='supervisor',outcome='accepted',method='operator.tick')
-                        store.emit('launch','result',reason='none',method='operator.tick',root_id=ROOT,causal=supervisor)
-                        subprocess.run(command,capture_output=True,text=True,env=env,check=False)
-                        unchanged=json.loads((root/'monitor'/'problems.json').read_text())
-                        self.assertTrue(any(p['id']==problem['id'] for p in unchanged['problems']))
-                        self.assertEqual(self.invoke(selected)[0],0)
-                        recovered=subprocess.run(command,capture_output=True,text=True,env=env)
-                        self.assertEqual(recovered.returncode,0,recovered.stdout+recovered.stderr)
-                        cleared=json.loads((root/'monitor'/'problems.json').read_text())
-                        self.assertFalse(any(p['id']==problem['id'] for p in cleared['problems']))
-                    artifact = {'logs':log_data, 'inbox':inbox}
-                    self.assertNotIn(CANARY, json.dumps(artifact))
-                    path=corpus/(identity+'.json'); path.write_text(json.dumps(artifact)); path.chmod(0o600)
-                    key=truth/(identity+'.json'); key.write_text(json.dumps({'case':case,'expected_cause':expected,'return_code':rc,'calls':calls,'event_ids':[e['event_id'] for e in events]})); key.chmod(0o600)
 
-    def test_post_comparison_mime_bound_preserves_actual_fact(self):
-        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'HOME':directory,
-                'CS_OPERATOR_HEADLESS':'', 'CS_HEADLESS_SEND':''}):
-            selected = settings()
-            provider = {**GMAIL, 'body_alternatives':[{'type':'text/html','body':'x'*65536}]}
-            rc, calls, stderr = self.invoke(selected, provider=provider)
-            self.assertEqual(rc, 3)
-            self.assertIn('total 65536 character prompt bound', stderr)
-            self.assertNotIn('drafts.compose_reply', calls)
-            self.assertNotIn('chat', calls)
-            self.assertNotIn('drafts.list', calls)
-            self.assertNotIn('append', calls)
-            events = store_for(selected).events(limit=100)['events']
-            failure = next(e for e in events if e.get('causal',{}).get('layer')=='source')
-            self.assertEqual(failure['causal']['cause'], 'unknown')
-            self.assertEqual(failure['causal']['facts'],
-                {'body_comparison_performed':True, 'generation_started':False})
-            self.assertEqual(failure['error_class'], 'ValueError')
-            self.assertTrue(any(e['stage']=='generation' and e.get('exit_code')==3 and e['exit_code']==3 for e in events))
-            self.assertIsNone(draft._SOURCE.get())
+def answer(cause, **changes):
+    """A refusal whose every free text would betray a leak into the log."""
+    def reply(params):
+        if cause == UNCERTAIN:
+            changes.update(state='uncertain', effect_certainty='unknown')
+        return refusal(params['request_key'], cause, unsaved_body=CANARY, to=[CUSTOMER], subject=CANARY,
+                       review={'reason': CANARY, 'missing_facts': []}, **changes)
+    return Engine(answer=reply)
 
-    def test_recovery_binding_and_concurrent_scope(self):
-        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'HOME': directory}):
-            selected = settings(); store=store_for(selected)
-            self.invoke(selected, provider={**GMAIL, 'body':'Different'})
-            event=next(e for e in store.events(limit=100)['events'] if e.get('causal',{}).get('layer')=='source')
-            state=initial_state(); observe(state,event,time.time())
+
+class Clone:
+    """One synthetic workspace with its real event store and the real monitor."""
+
+    def __init__(self, directory):
+        self.home = Path(directory)
+        manifest = self.home / 'manifest.toml'
+        manifest.write_text('[company]\nslug="fixture"\n[engine]\nowner_uid="fixture-owner"\n')
+        self.env = {**os.environ, 'HOME': str(self.home), 'CS_MANIFEST': str(manifest),
+                    'CS_ENGINE_OWNER_UID': 'fixture-owner', 'PYTHONPATH': str(Path.cwd()),
+                    'CS_OPERATOR_HEADLESS': '', 'CS_HEADLESS_SEND': '', 'CS_OPERATOR_HEALTH_CONTEXT': ''}
+        with patch.dict(os.environ, self.env):
+            self.store = store_for(settings())
+        config = MonitorConfig(mode='filesystem', clone_label='sample', scan_seconds=600, monitor_id='a' * 32,
+                               owner_uid='fixture-owner', state_dir=str(self.home / 'monitor'),
+                               expected_start_utc=int(time.time()),
+                               components=[Component(id='operator', kind='kernel', local_root=str(self.store.root))])
+        self.config = self.home / 'monitor.json'
+        self.config.write_text(config.model_dump_json())
+        self.config.chmod(0o600)
+
+    def reply(self, engine, root, *arguments, **options):
+        return run(engine, 'Answer ' + CANARY, '--thread-id', root, *arguments, home=self.home, **options)
+
+    def events(self):
+        found, cursor = [], None
+        while True:
+            page = self.store.events(cursor=cursor, limit=100)
+            found += page['events']
+            if not page.get('next_cursor') or not page['events'] or page['next_cursor'] == cursor:
+                return found
+            cursor = page['next_cursor']
+
+    def command(self, *arguments):
+        return subprocess.run([sys.executable, '-m', 'cs', *arguments], capture_output=True, text=True, env=self.env)
+
+    def problems(self, code):
+        done = self.command('monitor', 'once', '--config', str(self.config))
+        if done.returncode != code:
+            raise AssertionError((done.returncode, done.stdout, done.stderr))
+        return json.loads((self.home / 'monitor' / 'problems.json').read_text())['problems']
+
+
+def replies(events):
+    return [event for event in events if event.get('causal', {}).get('check') == 'person_reply']
+
+
+class ReplyLogging(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.clone = Clone(directory.name)
+
+    def test_every_cause_reaches_the_log_the_collector_and_the_inbox(self):
+        causes = sorted(reply_refusals.CAUSES)
+        self.assertEqual(causal.PAIRS['person_reply'], {*causes, 'unknown'})
+        expected = {}
+        for cause in causes:
+            with self.subTest(cause=cause):
+                before = {event['event_id'] for event in self.clone.events()}
+                reply = self.clone.reply(answer(cause), root_of(cause))
+                self.assertEqual(reply.code, 5 if cause == UNCERTAIN else 3)
+                new = [event for event in self.clone.events() if event['event_id'] not in before]
+                event, *more = replies(new)
+                if cause != UNCERTAIN:
+                    self.assertEqual([e['event_id'] for e in new if e['level'] in ('ERROR', 'CRITICAL')],
+                                     [event['event_id']])
+                    self.assertEqual((more, event['status'], event['effect_certainty']), ([], 'failed', 'none'))
+                else:
+                    self.assertEqual((event['status'], event['effect_certainty']), ('unknown-effect', 'unknown'))
+                value = event['causal']
+                self.assertEqual((value['cause'], value['detail'], value['layer'], value['method']),
+                                 (cause, 'internal_' + cause, 'source', 'draft.prepare'))
+                self.assertEqual((event['level'], event['command']), ('ERROR', 'draft-reply'))
+                self.assertEqual(event['root_id'], safe_metadata({'root_id': root_of(cause)})['root_id'])
+                self.assertEqual(safe_metadata({'causal': value})['causal'], value)
+                self.assertEqual(safe_detail({'causal': value})['causal'], value)
+                self.assertTrue(_validate_event(event, self.clone.store))
+                expected[cause] = event
+        trace = self.clone.command('logs', 'trace', '--trace-id', expected['draft_exists']['trace_id'], '--local', '--json')
+        self.assertEqual(trace.returncode, 0, trace.stderr)
+        self.assertIn(expected['draft_exists']['causal'],
+                      [event.get('causal') for event in json.loads(trace.stdout)['local']['events']])
+        problems = self.clone.problems(1)
+        shown = {problem['evidence']['causal']['cause']: problem['evidence'] for problem in problems
+                 if problem['evidence'].get('causal', {}).get('check') == 'person_reply'}
+        self.assertEqual(set(shown), set(causes))
+        for cause, event in expected.items():
+            self.assertEqual(shown[cause]['causal']['detail'], 'internal_' + cause)
+            self.assertEqual(shown[cause]['root_id'], event['root_id'])
+        self.assertNotIn(CANARY, json.dumps(problems) + json.dumps(self.clone.events()) + trace.stdout)
+        # A supervisor that finished well says nothing about these threads.
+        with causal.scope():
+            verified = causal.decision('supervisor_completion', 'run_verified', layer='supervisor', outcome='accepted',
+                                       method='operator.tick')
+        self.clone.store.emit('launch', 'result', reason='none', method='operator.tick', causal=verified)
+        self.assertEqual({problem['id'] for problem in self.clone.problems(1)}, {problem['id'] for problem in problems})
+        # A draft on the same thread is the evidence that clears its refusal.
+        for cause in causes:
+            self.assertEqual(self.clone.reply(Engine(), root_of(cause)).code, 0)
+        self.assertEqual(self.clone.problems(0), [])
+
+    def test_a_check_is_information_that_neither_raises_nor_clears_a_problem(self):
+        root = root_of('provider_error')
+        self.assertEqual(self.clone.reply(answer('provider_error'), root).code, 3)
+        raised = self.clone.problems(1)
+        before = {event['event_id'] for event in self.clone.events()}
+        for engine, code in ((answer('certified_receipt'), 3), (Engine(), 0),
+                             (Engine(answer=lambda params: TimeoutError()), 3)):
+            for thread in (root, '<another@example.test>'):
+                self.assertEqual(self.clone.reply(engine, thread, '--check').code, code)
+        checks = [event for event in self.clone.events() if event['event_id'] not in before]
+        self.assertEqual({event['level'] for event in checks}, {'INFO', 'DEBUG'})
+        self.assertEqual({event['status'] for event in checks if event['level'] == 'DEBUG'}, {'start'})
+        self.assertIn('certified_receipt', [event['causal']['cause'] for event in replies(checks)])
+        self.assertEqual([problem['id'] for problem in self.clone.problems(1)], [problem['id'] for problem in raised])
+
+    def test_a_cause_or_detail_outside_the_registry_is_logged_as_unknown(self):
+        self.clone.reply(answer('a_cause_of_tomorrow', detail=CANARY + ' from ' + CUSTOMER), '<new@example.test>')
+        value, = [event['causal'] for event in replies(self.clone.events())]
+        self.assertEqual((value['cause'], value['detail'], value['evidence_complete']), ('unknown', 'unnamed', False))
+        self.assertEqual(len(self.clone.problems(1)), 1)
+
+    def test_an_unexpected_exception_of_the_engine_is_named_by_its_class(self):
+        for number, name in enumerate(('KeyError', 'JSONDecodeError', 'ProviderException')):
+            self.clone.reply(answer('generation_unusable', detail=name), f'<class-{number}@example.test>')
+        self.clone.reply(answer('generation_unusable', detail='Rossi'), '<word@example.test>')
+        self.assertEqual([event['causal']['detail'] for event in replies(self.clone.events())],
+                         ['KeyError', 'JSONDecodeError', 'ProviderException', 'unnamed'])
+
+    def test_an_exception_keeps_its_class_and_never_its_message(self):
+        self.clone.reply(Engine(capabilities=RuntimeError(CANARY)), '<lost@example.test>')
+        event, = replies(self.clone.events())
+        self.assertEqual((event['causal']['cause'], event['causal']['detail'], event['error_class']),
+                         ('engine_unreachable', 'unnamed', 'RuntimeError'))
+        self.assertNotIn(CANARY, json.dumps(self.clone.events()))
+
+    def test_scheduled_holds_and_an_unavailable_log_keep_their_behavior(self):
+        with patch.object(task_assignment, 'guard', side_effect=task_assignment.AssignmentUnavailable('Held')):
+            held = self.clone.reply(Engine(), '<held@example.test>', '--source-id', 'S', env={'CS_OPERATOR_HEADLESS': '1'})
+        self.assertEqual(held.code, 3)
+        self.assertEqual(replies(self.clone.events()), [])
+        with patch('cs.observability.EventStore.emit', side_effect=OSError(CANARY)):
+            self.assertEqual(self.clone.reply(answer('cc_invalid'), '<quiet@example.test>').code, 3)
+            self.assertEqual(self.clone.reply(Engine(), '<quiet@example.test>').code, 0)
+
+    def test_an_event_of_the_deleted_comparison_stays_readable(self):
+        for check, cause in (('draft_source_body', 'source_body_different'),
+                             ('draft_source_identity', 'source_identity_uncorroborated')):
             with causal.scope():
-                supervisor=causal.decision('supervisor_completion','run_verified',outcome='accepted',method='operator.tick')
-            later={**event,'level':'INFO','status':'result','reason':'none','causal':supervisor,'method':'operator.tick'}
-            observe(state,later,time.time())
-            self.assertTrue(state['failures'])
-            self.invoke(selected)
-            accepted=next(e for e in store.events(limit=100)['events'] if e.get('causal',{}).get('cause')=='review_prepared')
-            other={**accepted,'root_id':'<other@example.test>'}
-            observe(state,other,time.time()); self.assertTrue(state['failures'])
-            observe(state,accepted,time.time()); self.assertFalse(state['failures'])
-        @draft._preparation_scope
-        def classify(text):
-            self.assertFalse(draft._same_source_body('plain',text,'owner','sender'))
-            return causal.selected()['cause']
-        texts=['other','answer\nOn Tuesday someone wrote:\nunquoted']*8
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            causes=list(pool.map(classify,texts))
-        self.assertEqual(causes,['source_body_different','provider_authored_unquoted_tail']*8)
-        self.assertIsNone(draft._SOURCE.get())
+                value = causal.decision(check, cause, layer='source', method='draft.prepare', phase='review',
+                                        command='draft-reply', body_comparison_performed=True, generation_started=False)
+            self.assertIsNotNone(self.clone.store.emit('generation', 'failed', level='ERROR', reason='incomplete-input',
+                                                       effect_certainty='none', root_id=root_of(check), causal=value,
+                                                       method='draft.prepare'))
+        self.assertEqual(self.clone.store.health()['gaps'], [])
+        self.assertEqual(len(self.clone.problems(1)), 2)
+
+    def test_the_request_leaves_the_decision_of_its_caller_alone(self):
+        with causal.scope():
+            parent = causal.decision('pause_state', 'paused', outcome='held')
+            self.clone.reply(answer('provider_error'), '<nested@example.test>')
+            self.assertEqual(causal.selected(), parent)
         self.assertIsNone(causal.selected())
 
+    def test_only_a_draft_on_the_same_thread_clears_a_refusal(self):
+        self.clone.reply(answer('provider_error'), '<one@example.test>')
+        failure, = replies(self.clone.events())
+        state = initial_state()
+        observe(state, failure, time.time())
+        for root, left in (('<two@example.test>', 1), ('<one@example.test>', 0)):
+            self.clone.reply(Engine(), root)
+            accepted = [event for event in self.clone.events()
+                        if event.get('causal', {}).get('cause') == 'review_prepared'][-1]
+            observe(state, accepted, time.time())
+            self.assertEqual(len(state['failures']), left)
 
-if __name__=='__main__':
+
+if __name__ == '__main__':
     unittest.main()

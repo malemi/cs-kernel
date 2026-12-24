@@ -14,14 +14,9 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## State now
 
-**Latest release tag: `v0.76.1` (published); Current HEAD status: untagged.**
-The public tag is immutable at `6b5fa007`. Both maintained normal clones
-install that tag with exact 164-file inventories and approved FULL acceptance.
-Seven hosted engines run immutable dev16 from Desktop product source `626d303d`.
-Main integration adds the nine independent embedded Desktop helpers to the
-released source without a new tag, repin, installed pairing or runtime rollout.
-The [main integration plan](execution-plans/2026-11-25-mailbox-main-integration.md)
-owns combined-source verification.
+- **Latest release tag: `v0.77.0` (published); Current HEAD status: untagged.** The public tag is immutable at `1dfeca58` on `release/v0.77.0`. Main holds that release plus the nine independent embedded Desktop helpers, without a new tag, repin or runtime rollout. The [main integration plan](execution-plans/2026-11-25-mailbox-main-integration.md) owns the helpers' source verification; the [delivery plan](execution-plans/2026-12-23-person-reply-never-refused.md) owns this release.
+- **A person's reply is not compared with Gmail any more.** `cs draft-reply` sends one request to the engine and needs `person_reply: 1`, so the engine of a clone is upgraded before the clone and rolled back after it. It has `--body-file`, `--cc`, `--replace` and `--check`; scheduled replies must name `--source-id` and keep every check. [Contract](draft-lifecycle.md), [incident](known-issues-and-solutions.md). A person's reply is proven from both clones. The incident stays open until the final review of the delivery plan.
+- Both maintained clones pin and install the public `v0.77.0` at `1dfeca58`. Hosted engines are released and restarted independently of the clone version; the two engines the clones compose with report `person_reply: 1`.
 
 The mailbox delivery is complete with explicit qualifications. Gmail acceptance
 covers saved-body public-MCP send, recoverable unflagged Trash and external send
@@ -54,13 +49,6 @@ Durable contracts are the [kernel charter](kernel-charter.md),
 Historical deployment observations and verification sequences remain archived.
 
 ## Unresolved
-
-- `cs draft-reply` refuses a person's request when the customer's mail is an
-  Outlook reply. Both clones are affected at `v0.76.1`; no release repairs it. The
-  Café 124 production engine also refuses every generated reply. The approved
-  [brief](briefs/2026-12-23-person-reply-never-refused.md) defines the repair.
-
-- The unchanged release baseline has a timing-sensitive executor timeout fixture failure: a preliminary CLI read fails before the intended effect. An isolated exact-case run passes and records the intended unknown-effect terminal result. The full baseline failure remains retained separately from integration checks.
 
 - A fixed-template campaign can keep returning a previously classified reply. Deep reads outside the current selection can cause an execution failure. The source candidate instructs scheduled operators to defer pending items that lack an exact selected match. Campaign state and read authority are unchanged.
 
@@ -115,3 +103,6 @@ Historical deployment observations and verification sequences remain archived.
 
 Preserve recurring pauses, exact cron, spending controls and uncertain receipts.
 Continue unrelated kernel work only under its existing owner and acceptance.
+
+Print next steps of `cs draft-reply` that a person can run as they are, and repair
+the ten-minute collector: the first two items of the [harness backlog](harness-backlog.md).

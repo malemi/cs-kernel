@@ -1,0 +1,1179 @@
+{
+ "budget_reached": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "budget_reached",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "reply_generation_budget_or_provider_refusal",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": "4573e0b0-1840-4f11-8f1b-ad0f91118c62",
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0000",
+  "review": null,
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "4bf4e9bd-bf14-4f17-aea7-b6721c3f6d59",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "refused",
+  "subject": "Re:",
+  "to": [
+   "customer@example.test"
+  ],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "cc_invalid": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "cc_invalid",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "invalid_recipients_cc_3",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0000",
+  "review": null,
+  "source": null,
+  "state": "refused",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "certified_original_unavailable": {
+  "answerable": [
+   {
+    "date": "2026-10-09T00:01:00",
+    "from_email": "other@example.test",
+    "id": "ede038b4-a382-4826-9108-491183197cd5",
+    "subject": "Later"
+   }
+  ],
+  "bcc": [],
+  "cause": "certified_original_unavailable",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "certified_original_unavailable",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0000",
+  "review": null,
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "posta-certificata@provider.test",
+   "id": "10d42aab-e6c8-42c8-bb89-fd65043681b6",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "refused",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "certified_receipt": {
+  "answerable": [
+   {
+    "date": "2026-10-08T10:00:00",
+    "from_email": "customer@example.test",
+    "id": "2c2175c5-95a9-4f9a-b3f7-0786f22e347c",
+    "subject": null
+   }
+  ],
+  "bcc": [],
+  "cause": "certified_receipt",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "certified_receipt",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0001",
+  "review": null,
+  "source": {
+   "date": "2026-10-09T00:01:00",
+   "from_email": "posta-certificata@provider.test",
+   "id": "8d4005d9-f6f6-449c-a818-71a80307ce5d",
+   "subject": "Later",
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "refused",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "checked": {
+  "answerable": [],
+  "bcc": [],
+  "cause": null,
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": null,
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": true,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0003",
+  "review": null,
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "03be7741-043e-426d-8092-a6fc7d98e8c5",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "checked",
+  "subject": "Re:",
+  "to": [
+   "customer@example.test"
+  ],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "completed": {
+  "answerable": [],
+  "bcc": [],
+  "cause": null,
+  "cc": [],
+  "created": true,
+  "current_draft": {
+   "exists": true
+  },
+  "detail": null,
+  "draft_id": "imap:69b1145a03334875161ea18c1373b5703aeeff144990a9f847867ff83ed5aaad:draft-1",
+  "effect_certainty": "verified",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": true,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": "df18fa7e-1827-4a68-9042-8f7370f30fc2",
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0000",
+  "review": {
+   "missing_facts": [],
+   "reason": ""
+  },
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "40892ee3-beb1-47fa-b99f-9108c87fe348",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "completed",
+  "subject": "Re:",
+  "to": [
+   "customer@example.test"
+  ],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "draft_exists": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "draft_exists",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "draft_exists",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": {
+   "cc": [
+    "ada@example.test"
+   ],
+   "id": "imap:69b1145a03334875161ea18c1373b5703aeeff144990a9f847867ff83ed5aaad:draft-by-hand",
+   "subject": "Re: Saved",
+   "to": [
+    "customer@example.test"
+   ],
+   "updated_at": "2026-12-24T03:59:59+00:00"
+  },
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0000",
+  "review": null,
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "2c05600e-8cdd-4b92-8138-5edf9247bfca",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "draft_exists",
+  "subject": "Re:",
+  "to": [
+   "customer@example.test"
+  ],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "draft_not_saved": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "draft_not_saved",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "source_send_unconfirmed",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": "d41f40df-83a0-4f5b-a53f-e82107f25600",
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "a-key-that-is-overtaken",
+  "review": {
+   "missing_facts": [],
+   "reason": ""
+  },
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "ef994415-dd65-4167-9803-d728cb2d4b03",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "refused",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "drafts_unreadable": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "drafts_unreadable",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "imap_inventory_incomplete",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0000",
+  "review": null,
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "666c8843-a535-48b6-b0f9-70c9da70459b",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "refused",
+  "subject": "Re:",
+  "to": [
+   "customer@example.test"
+  ],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "effect_unconfirmed": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "effect_unconfirmed",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "reply_operation_in_progress",
+  "draft_id": null,
+  "effect_certainty": "unknown",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": "c7836437-f612-4ef4-8c4c-f1a768705eb2",
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "a-write-just-reserved",
+  "review": {
+   "missing_facts": [],
+   "reason": ""
+  },
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "493fcc9b-5204-458c-8155-a6d11962a571",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "uncertain",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "effect_unconfirmed_other_operation": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "effect_unconfirmed",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "source_send_unconfirmed",
+  "draft_id": null,
+  "effect_certainty": "unconfirmed",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": "c22da5a4-93f0-4af2-b8f6-68278a8b5805",
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "a-key-that-is-overtaken",
+  "review": {
+   "missing_facts": [],
+   "reason": ""
+  },
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "ef994415-dd65-4167-9803-d728cb2d4b03",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "uncertain",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "generation_cut_off": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "generation_cut_off",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "incomplete_or_tool_generation_refused",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": "c6795cb6-1741-4afe-a89c-d73359dd343d",
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0000",
+  "review": null,
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "2203f873-11fa-4a7b-9b1b-3d4fb3ccbf64",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "refused",
+  "subject": "Re:",
+  "to": [
+   "customer@example.test"
+  ],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "generation_unusable": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "generation_unusable",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "needs_review",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": "a122b5ea-3de8-43cf-aecf-ef9f1e68555e",
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "a-key-of-the-old-engine",
+  "review": {
+   "missing_facts": [
+    "Price"
+   ],
+   "reason": "The price is missing."
+  },
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "f2caa1d1-1456-45a6-87aa-191c0c41bc4a",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "refused",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "instructions_changed": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "instructions_changed",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "current_instruction_versions_required",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": "3de91be5-a70d-46a7-ae78-ff593696887d",
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0001",
+  "review": {
+   "missing_facts": [],
+   "reason": ""
+  },
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "ae312b7a-578e-447c-a3a1-0b83e9b12ba8",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "refused",
+  "subject": "Re:",
+  "to": [
+   "customer@example.test"
+  ],
+  "unsaved_body": "The requested answer.",
+  "warnings": []
+ },
+ "instructions_missing": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "instructions_missing",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "published_identity_and_procedures_required",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0002",
+  "review": null,
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "ae312b7a-578e-447c-a3a1-0b83e9b12ba8",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "refused",
+  "subject": "Re:",
+  "to": [
+   "customer@example.test"
+  ],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "named_draft_answers_another_mail": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "named_draft_answers_another_mail",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "named_draft_answers_another_mail",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": {
+   "cc": [],
+   "id": "imap:69b1145a03334875161ea18c1373b5703aeeff144990a9f847867ff83ed5aaad:draft-by-hand",
+   "subject": "Re: Saved",
+   "to": [
+    "customer@example.test"
+   ],
+   "updated_at": "2026-12-24T04:00:00+00:00"
+  },
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0001",
+  "review": null,
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "00fda131-c905-4f8c-849c-d3a4bb209cee",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "refused",
+  "subject": "Re:",
+  "to": [
+   "customer@example.test"
+  ],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "named_draft_gone": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "named_draft_gone",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "named_draft_not_found",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0004",
+  "review": null,
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "00fda131-c905-4f8c-849c-d3a4bb209cee",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "refused",
+  "subject": "Re:",
+  "to": [
+   "customer@example.test"
+  ],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "named_draft_has_attachments": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "named_draft_has_attachments",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "draft_attachments_not_supported",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": {
+   "cc": [],
+   "id": "imap:69b1145a03334875161ea18c1373b5703aeeff144990a9f847867ff83ed5aaad:draft-by-hand",
+   "subject": "Re: Saved",
+   "to": [
+    "customer@example.test"
+   ],
+   "updated_at": "2026-12-24T04:00:00+00:00"
+  },
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0000",
+  "review": null,
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "00fda131-c905-4f8c-849c-d3a4bb209cee",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "refused",
+  "subject": "Re:",
+  "to": [
+   "customer@example.test"
+  ],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "no_answerable_mail": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "no_answerable_mail",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "no_answerable_mail",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0000",
+  "review": null,
+  "source": null,
+  "state": "refused",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "profile_mismatch": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "profile_mismatch",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "Verified profile session required",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0001",
+  "review": null,
+  "source": null,
+  "state": "refused",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "provider_error": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "provider_error",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "reply_generation_provider_error",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": "31438e25-192c-411d-9ca4-2232e5833c8f",
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0000",
+  "review": null,
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "dac2b428-dcab-4abe-983f-8215b4a20002",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "refused",
+  "subject": "Re:",
+  "to": [
+   "customer@example.test"
+  ],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "replaced": {
+  "answerable": [],
+  "bcc": [],
+  "cause": null,
+  "cc": [],
+  "created": false,
+  "current_draft": {
+   "exists": true
+  },
+  "detail": null,
+  "draft_id": "imap:69b1145a03334875161ea18c1373b5703aeeff144990a9f847867ff83ed5aaad:draft-replacement-1",
+  "effect_certainty": "verified",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": true,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": "e647e3fd-41e0-4cee-8ecd-25fd68a5e557",
+  "refers_to": null,
+  "replaced": "imap:69b1145a03334875161ea18c1373b5703aeeff144990a9f847867ff83ed5aaad:draft-by-hand",
+  "request_key": "an-interrupted-replace",
+  "review": null,
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "01f9a92d-012b-4c45-886c-6ffd76f3fc9e",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "completed",
+  "subject": "Re:",
+  "to": [
+   "customer@example.test"
+  ],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "request_key_conflict": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "request_key_conflict",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "request_key_payload_conflict",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "a-key-of-the-scheduled-operator",
+  "review": null,
+  "source": null,
+  "state": "refused",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "request_too_large": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "request_too_large",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "bounded_request_required",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0000",
+  "review": null,
+  "source": null,
+  "state": "refused",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "source_changed": {
+  "answerable": [
+   {
+    "date": "2026-10-08T10:00:00",
+    "from_email": "customer@example.test",
+    "id": "79a846e4-6924-49f3-bc7d-d12383e15acd",
+    "subject": null
+   }
+  ],
+  "bcc": [],
+  "cause": "source_changed",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "source_changed_before_mailbox_effect",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": "abbb4e53-b04b-4475-ab3f-fb52d6505e88",
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0000",
+  "review": {
+   "missing_facts": [],
+   "reason": ""
+  },
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "79a846e4-6924-49f3-bc7d-d12383e15acd",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "refused",
+  "subject": "Re:",
+  "to": [
+   "customer@example.test"
+  ],
+  "unsaved_body": "The requested answer.",
+  "warnings": []
+ },
+ "source_own_address": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "source_own_address",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "source_own_address",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0001",
+  "review": null,
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": "customer@example.test",
+   "id": "d83968f7-e527-4070-9ce6-8e2c7406e4ca",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "refused",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "source_sender_unusable": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "source_sender_unusable",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "source_sender_unusable",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0004",
+  "review": null,
+  "source": {
+   "date": "2026-10-08T10:00:00",
+   "from_email": null,
+   "id": "d83968f7-e527-4070-9ce6-8e2c7406e4ca",
+   "subject": null,
+   "thread_id": "<customer-root@example.test>"
+  },
+  "state": "refused",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "source_unknown": {
+  "answerable": [
+   {
+    "date": "2026-10-09T00:02:00",
+    "from_email": "other@example.test",
+    "id": "0d6afac9-2d63-46c9-a63b-d0f6386fe967",
+    "subject": "Later"
+   },
+   {
+    "date": "2026-10-08T10:00:00",
+    "from_email": "customer@example.test",
+    "id": "2e349ea5-979f-449c-a372-a4b90a3fdbeb",
+    "subject": null
+   }
+  ],
+  "bcc": [],
+  "cause": "source_unknown",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "exact_source_required",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0001",
+  "review": null,
+  "source": null,
+  "state": "refused",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "text_empty": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "text_empty",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "bounded_plain_draft_body_required",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0000",
+  "review": null,
+  "source": null,
+  "state": "refused",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
+  "warnings": []
+ },
+ "text_too_large": {
+  "answerable": [],
+  "bcc": [],
+  "cause": "text_too_large",
+  "cc": [],
+  "created": null,
+  "current_draft": null,
+  "detail": "bounded_plain_draft_body_required",
+  "draft_id": null,
+  "effect_certainty": "not-dispatched",
+  "existing_draft": null,
+  "mode": "draft",
+  "newer_messages": [],
+  "ok": false,
+  "omitted": {
+   "certified": 0,
+   "older": 0,
+   "source_text_cut": false
+  },
+  "operation_id": null,
+  "refers_to": null,
+  "replaced": null,
+  "request_key": "person-reply-key-0000",
+  "review": null,
+  "source": null,
+  "state": "refused",
+  "subject": null,
+  "to": [],
+  "unsaved_body": null,
+  "warnings": []
+ }
+}

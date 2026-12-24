@@ -193,8 +193,11 @@ boundary.
   that re-derived its authority from a permission file instead escalated a day
   of answerable mail it was entitled to answer. Sending also needs a deliberate
   human `CS_TRIAGE_MODE=send`. A scheduled answer uses `cs reply-send`
-  under explicit launcher authority. Draft-mode replies use `cs draft-reply`.
-  Both modes preserve any existing mailbox draft and check for a member's
+  under explicit launcher authority. Draft-mode replies use `cs draft-reply`,
+  and both name the mail with `--source-id`. When a PERSON asks for a reply,
+  `cs draft-reply` prepares it: a hold, a later mail or a do-not-contact entry
+  is reported beside the draft and never stops it (`cs-customer` has the options).
+  Both scheduled modes preserve any existing mailbox draft and check for a member's
   answer. A person may edit, send or delete the draft in Gmail or Desktop.
   `cs draft-send HANDLE` sends its current saved contents and checks Sent.
   Fixed-template bulk mail uses the kernel SMTP sender.
@@ -208,7 +211,9 @@ boundary.
   review repeats it back to him as "you are on this one". Your own uncertainty
   is not this verb — that is an OPEN task plus a line in your report. Denied on
   the cron for the same reason.
-- **NEVER contact a `SELF_UID`/`SELF_EMAIL`** or a suppressed address.
+- **NEVER contact a `SELF_UID`/`SELF_EMAIL`** or a suppressed address. One
+  exception: a person may ask to answer a suppressed customer; the command
+  creates the draft and warns, and that person decides whether to send it.
 - **NEVER re-contact within `DEDUP_DAYS`** — `cs contacted` is the check for
   {{ email_address }}'s own mailbox and window; `cs history <email>` is the check for
   "has anyone HERE ever written to them", unbounded across the configured mailbox scope. A mailbox is never

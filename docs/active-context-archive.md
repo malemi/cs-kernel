@@ -1,3 +1,136 @@
+## 2026-12-24 — Before the integration of v0.77.0 in main
+
+````markdown
+**Latest release tag: `v0.76.1` (published); Current HEAD status: untagged.**
+The public tag is immutable at `6b5fa007`. Both maintained normal clones
+install that tag with exact 164-file inventories and approved FULL acceptance.
+Seven hosted engines run immutable dev16 from Desktop product source `626d303d`.
+Main integration adds the nine independent embedded Desktop helpers to the
+released source without a new tag, repin, installed pairing or runtime rollout.
+The [main integration plan](execution-plans/2026-11-25-mailbox-main-integration.md)
+owns combined-source verification.
+
+## Unresolved
+
+- `cs draft-reply` refuses a person's request when the customer's mail is an
+  Outlook reply. Both clones are affected at `v0.76.1`; no release repairs it. The
+  Café 124 production engine also refuses every generated reply. The approved
+  [brief](briefs/2026-12-23-person-reply-never-refused.md) defines the repair.
+
+- The unchanged release baseline has a timing-sensitive executor timeout fixture failure: a preliminary CLI read fails before the intended effect. An isolated exact-case run passes and records the intended unknown-effect terminal result. The full baseline failure remains retained separately from integration checks.
+````
+
+## 2026-12-24 — Before the publication of v0.77.0
+
+````markdown
+- **Latest release tag: `v0.77.0`; Current HEAD status: untagged.** The tag is frozen and local at `1dfeca58`; it is not published. The release branch `release/v0.77.0` starts at `v0.76.1` and carries nothing of `main`; it claims no integration with `main`. The brief and the delivery plan are on `main`.
+- **A person's reply is not compared with Gmail any more.** `cs draft-reply` sends one request to the engine and needs `person_reply: 1`, so the engine of a clone is upgraded before the clone. It gains `--body-file`, `--cc`, `--replace` and `--check`; scheduled replies must name `--source-id` and keep every check. [Contract](draft-lifecycle.md), [incident](known-issues-and-solutions.md). Open: FULL on both clones, publication, adoption by both clones, and a person's reply proven from each. The incident stays open until then.
+- Both maintained clones pin and install the public `v0.76.1` at `6b5fa007`. Hosted engines are released and restarted independently of the clone version.
+
+## Next
+
+1. Run FULL for `v0.77.0` on both clones with the frozen tag, each against an
+   engine that reports `person_reply: 1`. Then publish the release branch and the
+   tag, upgrade both clones and verify public-tag provenance. The recurring
+   schedules stay paused.
+````
+
+## 2026-12-24 — Before v0.77.0 release metadata
+
+````markdown
+---
+doc_baseline_commit: 57b3929f46bf5c0d20012badcafd9c8ebad42ec3
+doc_baseline_date: 2026-11-22
+---
+
+# Active Context — cs-kernel
+
+<!-- doc-scope:start -->
+Scope: current source capabilities, untagged development and unresolved work.
+Durable rules live in the [kernel charter](kernel-charter.md), release history in
+[`CHANGELOG.md`](../CHANGELOG.md), and dated operational observations in
+[`active-context-archive.md`](active-context-archive.md).
+<!-- doc-scope:end -->
+
+## State now
+
+- **Latest release tag: `v0.76.1`; Current HEAD status: untagged.** This branch, `release/v0.77.0`, starts at `v0.76.1` and prepares `v0.77.0`; it carries nothing of `main`.
+- **A person's reply is not compared with Gmail any more.** `cs draft-reply` sends one request to the engine and needs `person_reply: 1`, which no deployed engine reports yet. It gains `--body-file`, `--cc`, `--replace` and `--check`; scheduled replies must name `--source-id` and keep every check. [Contract](draft-lifecycle.md), [incident](known-issues-and-solutions.md). Open: the engine release, adoption by both clones, and a person's reply proven from each.
+- Both normal maintained clones still install exact local `v0.76.0` at `06568d5e`. The independently reviewed v0.76.1 candidate preserves provider-verified protected roots through sender rollup and prioritizes eligible roots within the existing two-root workset. Current enrollment proof, ordinary holds and cursor replay remain enforced. Its complete pre-tag suite passes on unchanged 164-file product bytes; the mandatory at-tag suite, forward artifact adoption, BOTH normal-clone FULL and public provenance remain required. The [delivery plan](execution-plans/2026-11-23-mailbox-drafts.md) follows the governing HB plan. Hosted engines run dev12 independently of the clone version.
+- The private release supports scheduled assignment reads by position. [Design and verification](execution-plans/2026-11-22-scheduled-selected-reads.md).
+- Both recurring clone schedules are paused. The operators use pinned Claude Code 2.1.296 and an 8 USD cap. Signup onboarding uses no model.
+- Earlier paid evaluation cohorts remain stopped. The previously recorded aggregate ceiling and uncertain charges remain binding for their owner. The production scheduled-read repair uses offline checks.
+
+Durable platform contracts remain in the [kernel charter](kernel-charter.md),
+[operator runtime](operator-runtime.md), [log diagnosis](log-diagnosis-workflow.md),
+[assignments](task-assignment.md) and [draft lifecycle](draft-lifecycle.md).
+Historical deployment observations remain in the archive. The mailbox delivery
+retains the ordinary launchers’ send boundaries and does not certify the earlier
+protected executor acceptance.
+
+## Unresolved
+
+- A fixed-template campaign can keep returning a previously classified reply. Deep reads outside the current selection can cause an execution failure. The source candidate instructs scheduled operators to defer pending items that lack an exact selected match. Campaign state and read authority are unchanged.
+
+- `campaigns/*/flagged` is one of the sixteen list paths of the discovery
+  material schema without an element shape, and `cs/review.py` fills it when a
+  campaign contact's dossier is escalated: that tick's discovery publication
+  fails.
+- The Pydantic executor's OpenRouter route refuses a cached run with
+  `wire_usage_bucket_binding_differs` when the package is installed in a fresh
+  environment. No test covers that route's cache accounting. No maintained clone
+  selects the Pydantic executor.
+- The pinned native validator can reject a whole result when a required task failed. The retained stream is needed to distinguish a literal identifier from an unrelated lifecycle failure. A completed incomplete read exits 0 when it is the only defect. A second failure remains visible in the tick log.
+- The inventory delivery hook has 64 slots and a 60-second timeout. Remaining coverage gaps include fallback with incomplete reads, conflicting launcher budget flags and invalid budget configuration at tick startup.
+- Earlier releases and the protected-surface ledger retain the review limitations in their release records.
+
+- The pinned external R7 checker accepts only disabled/5m and hardcodes60USD.
+  It cannot accept the reviewed1h/95USD correction through a new artifact index.
+  Free private release/adoption may proceed; the new paid cohort is held until
+  a supported reviewed acceptance path resolves this contract and interface.
+  No checker/service/index mutation or legacy goal completion is performed.
+- Protected goal-client inspect exceeds its4MiB response bound; the service has
+  no compact inspect request. A stale generation prevents reporting with the old
+  token. Final protected acceptance remains unverified; client/service guards
+  are unchanged. The earlier cohort retains historical
+  legacy-or-foreign CLAUDE evidence. Current mailbox adoption preserves both v9
+  native entries and retires Café’s exact generated bootstrap; that separate
+  repair does not establish the earlier cohort’s protected acceptance. No baseline advancement is claimed.
+- The existing completion record accepts current lead startup attestation. Its
+  remaining obligations include refreshed documentation/focused evidence, M5 and
+  final review. Historical workflow-hash refusals remain retained; no reset or
+  migration is performed. Baseline advancement and runtime acceptance stay open.
+- The earlier private executor workstream retains its own strict BOTH-clone FULL,
+  signup and publication obligations. Mailbox delivery has current operator
+  authorization and its own reviews and installed acceptance requirements. Failed runs
+  and uncertain charges/effects remain retained; a component read certifies no FULL.
+- Recurring peer ingestion history and mutable scheduling remain unknown.
+  E13 repairs one exact source counterpart; it grants no automatic business
+  authority or recurring scheduling change.
+- Historical SELECT, empty-fixture and discarded helper exceptions remain
+  UNKNOWN. Later success and controlled reproductions cannot recover missing
+  production observations. Time ceilings and economic quotas are separate.
+- [Assignment recovery](execution-plans/2026-10-15-ordinary-assignment-recovery.md)
+  retains failed V27 and separate permission/ordinary acceptance. Earlier V14,
+  scoped Café draft and R9 proofs certify only their respective cases.
+- OpenCode diagnosis selection and conditional-instruction reading have qualified
+  native coverage. Native Gmail edits, wide dossier latency and live unanswered
+  parity retain their owners; incomplete authority continues to hold named roots.
+- The [contextual-email guard](execution-plans/2026-10-08-contextual-email-assignment-guard.md)
+  remains undeployed; newer explicit bindings require stronger policy, while
+  compatible released workflows retain current guards and separate launch limits.
+- Engine/classifier failover, SIP/customer trunks, PBX, secondary-account onboarding
+  and factory update/help debt remain separate work.
+
+## Next
+
+1. Complete IMAP engine compatibility and run FULL on both normal
+   clones with the frozen local release artifact before public publication.
+   Verify public-tag provenance after publication and preserve paused schedules.
+2. Public publication and the earlier protected acceptance remain open under their existing owners.
+
+````
+
 ## 2026-11-25 — Pre-closure integration snapshot
 
 ---
