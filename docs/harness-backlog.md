@@ -26,6 +26,12 @@ would prevent. Delete an entry as the enforcement lands.
   `cs/operator_discovery_receipt.py`, `cs/operator_context_delivery.py`), and test
   that no file a run can write is unknown to the cleanup. The first pass after the
   repair deletes all runs older than seven days.
+  While the unknown files alone exceed the limit, every pass also deletes the known
+  files of every finished run, its `native-stream.jsonl` included. A run neither stops
+  nor fails over this; it loses its record when the wrapper's closing call runs the
+  pass. On the MrCall clone the run folders older than seven days are set aside in
+  `<state>/operator-runs-past-retention-2026-12-24`; delete that folder with the repair.
+  The limit is exceeded again when the new runs add 96 MiB of unknown files.
 
 - [ ] **One assignment check writes about a hundred progress events.**
   Owner: the engine, `tasks.assignment.project`. Discovered: 2026-12-24, in the logs
