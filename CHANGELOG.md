@@ -1,5 +1,74 @@
 # Changelog — cs-kernel
 
+## v0.77.1 — 2026-12-24 (PATCH)
+
+Two repairs of what a person sees after a failure: the next step that a command
+prints, and the inbox that `cs-diagnose` reads. No option, exit code or setting
+changes.
+
+**A printed next step runs as it is printed.** `cs draft-reply` began its next steps
+with the display name of the clone (`mrcall-cs draft-reply …`), which no shell
+knows. Every such line now begins with the program that is running, as the current
+folder reaches it, for example `.venv/bin/cs draft-reply …`. A bare `cs` would not
+do: outside the clone's environment it can be another program. The next steps of
+`contacted`, `unanswered`, `escalated`, `dossier` and of a refused `--account` use
+the same helper, `cs/invocation.py`.
+
+**The ten-minute collector starts again by itself.** It had stopped for good on both
+clones, so a refused reply never reached `cs-diagnose`: `problems.json` was last
+written on 2026-12-19 on the MrCall clone and on 2026-11-24 on Café 124. Three
+limits refused instead of making room, and each one hid the next:
+
+- the saved state of a component, 256 KiB, which 164 failures filled on one clone
+  and 285 on the other;
+- the size of an engine page, which was measured after the kernel had added a field
+  to each event, so full pages were refused;
+- the size of the store, 64 MiB, which the catch-up reached after 79 and 87 runs.
+
+Each limit now removes what matters least and goes on. When something leaves the
+state of a component, the inbox says so with the coverage gap `observer-capacity`.
+
+**What the inbox shows.** The newest problem of every kind comes first, so a fault
+that repeats thousands of times no longer hides the others. A failure is closed
+only by recorded evidence, not because it left the state. A problem that no scan has
+seen for 30 days is deleted.
+
+**An old inbox is reported.** `cs monitor status`, `cs monitor events` and `cs logs`
+return `inbox`, with the time of the last collection and `stale`, which is true
+after one hour. `cs review` and `cs-diagnose` say it too. When a collection fails,
+its log names the exception class and the kernel source line.
+
+**After the upgrade.** The first run writes the inbox with the clone's own problems,
+refused replies among them. The engine's events since the stop, about 450,000 per
+clone, are read at most 4,000 per run. For about 21 hours the inbox therefore
+reports `collector-lag`, and problems of the engine arrive late. The engine can also
+write more events in an hour than the collector reads, so the same gap can come back
+for some hours. Nine in ten open problems are one fault, the log cleanup in
+`docs/harness-backlog.md`.
+
+**Proof before publication.** Both real stores were read into memory and went
+through this collector against the engines' real logs, until nothing was left to
+read. That took 123 and 125 runs, and none ended in an error. The first run wrote
+the inbox, and so did the last and the 14 checked between them. The MrCall clone
+then has 7,603 open problems and Café 124 has 5,739; the inbox shows 172 of each and
+says how many it leaves out. All 65 and 63 kinds are shown, and all 9 and 5 problems
+of `cs draft-reply`. On both clones one printed next step was run exactly as printed.
+
+**Contents.** This release starts from `main`, which now contains `v0.77.0`. It
+therefore also carries nine embedded Desktop modules (`cs/bootstrap.py`,
+`cs/codex_bootstrap.py`, `cs/desktop_*.py`, `cs/operator_import.py`,
+`cs/operator_read.py`), which no `cs` command imports, and corrected sentences in the
+templates of `cs-stripe` and `docs/ARCHITECTURE.md`.
+
+**Migration.** Run `cs update`: it changes `cs-diagnose`, `cs-stripe` and
+`docs/ARCHITECTURE.md`. The store needs no step, and the engine stays as it is.
+
+**Re-collaudo tier: live read-only on BOTH maintained clones.** The release touches
+no send path, campaign, mailbox reader, auth boundary or permission rule. On each
+clone run `cs draft-reply --check` on a real conversation and one next step that it
+prints, let the collector run once, and confirm that `cs monitor status` reports
+`stale: false`.
+
 ## v0.77.0 — 2026-12-24 (MINOR)
 
 `cs draft-reply` no longer refuses a reply that a person asks for because Gmail

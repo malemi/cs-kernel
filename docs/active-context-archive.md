@@ -1,3 +1,18 @@
+## 2026-12-24 — Before v0.77.1 release metadata
+
+````markdown
+- **Latest release tag: `v0.77.0` (published); Current HEAD status: untagged.** The public tag is immutable at `1dfeca58` on `release/v0.77.0`. Main holds that release plus the nine independent embedded Desktop helpers, without a new tag, repin or runtime rollout. The [main integration plan](execution-plans/2026-11-25-mailbox-main-integration.md) owns the helpers' source verification; the [delivery plan](execution-plans/2026-12-23-person-reply-never-refused.md) owns this release.
+- **A person's reply is not compared with Gmail any more.** `cs draft-reply` sends one request to the engine and needs `person_reply: 1`, so the engine of a clone is upgraded before the clone and rolled back after it. It has `--body-file`, `--cc`, `--replace` and `--check`; scheduled replies must name `--source-id` and keep every check. [Contract](draft-lifecycle.md), [incident](known-issues-and-solutions.md). A person's reply is proven from both clones. The incident stays open until the final review of the delivery plan.
+
+## Next
+
+Preserve recurring pauses, exact cron, spending controls and uncertain receipts.
+Continue unrelated kernel work only under its existing owner and acceptance.
+
+Print next steps of `cs draft-reply` that a person can run as they are, and repair
+the ten-minute collector: the first two items of the [harness backlog](harness-backlog.md).
+````
+
 ## 2026-12-24 — Before the integration of v0.77.0 in main
 
 ````markdown

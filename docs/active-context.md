@@ -14,8 +14,9 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## State now
 
-- **Latest release tag: `v0.77.0` (published); Current HEAD status: untagged.** The public tag is immutable at `1dfeca58` on `release/v0.77.0`. Main holds that release plus the nine independent embedded Desktop helpers, without a new tag, repin or runtime rollout. The [main integration plan](execution-plans/2026-11-25-mailbox-main-integration.md) owns the helpers' source verification; the [delivery plan](execution-plans/2026-12-23-person-reply-never-refused.md) owns this release.
-- **A person's reply is not compared with Gmail any more.** `cs draft-reply` sends one request to the engine and needs `person_reply: 1`, so the engine of a clone is upgraded before the clone and rolled back after it. It has `--body-file`, `--cc`, `--replace` and `--check`; scheduled replies must name `--source-id` and keep every check. [Contract](draft-lifecycle.md), [incident](known-issues-and-solutions.md). A person's reply is proven from both clones. The incident stays open until the final review of the delivery plan.
+- **Latest release tag: `v0.77.1`; Current HEAD status: tagged as `v0.77.1`.** The tag is local and not published. The newest public tag is `v0.77.0`, immutable at `1dfeca58`. This branch, `fix/v0.77.1`, is `main` with `v0.77.0` merged, so its release commit is also the next `main`. It holds the nine embedded Desktop modules, which no `cs` command imports; the [main integration plan](execution-plans/2026-11-25-mailbox-main-integration.md) owns their verification.
+- **A person's reply is not compared with Gmail any more.** `cs draft-reply` sends one request to the engine and needs `person_reply: 1`, so the engine of a clone is upgraded before the clone and rolled back after it. It has `--body-file`, `--cc`, `--replace` and `--check`; scheduled replies must name `--source-id` and keep every check. From `v0.77.1` each next step it prints runs as printed. [Contract](draft-lifecycle.md), [incident](known-issues-and-solutions.md), [delivery plan](execution-plans/2026-12-23-person-reply-never-refused.md). A person's reply is proven from both clones. The incident stays open until the final review of the delivery plan.
+- **The ten-minute collector starts again by itself from `v0.77.1`.** Three limits had stopped it for good. [Contract](operator-observability.md), [incident](known-issues-and-solutions.md). Until a clone installs that version, `cs-diagnose` shows no problem after 2026-12-19 on the MrCall clone and after 2026-11-24 on Café 124; the newer ones are in `cs logs recent`. After the installation the first run shows the clone's own problems, refused replies among them. The engine's problems follow over about 125 runs, which is 21 hours.
 - Both maintained clones pin and install the public `v0.77.0` at `1dfeca58`. Hosted engines are released and restarted independently of the clone version; the two engines the clones compose with report `person_reply: 1`.
 
 The mailbox delivery is complete with explicit qualifications. Gmail acceptance
@@ -107,5 +108,8 @@ Historical deployment observations and verification sequences remain archived.
 Preserve recurring pauses, exact cron, spending controls and uncertain receipts.
 Continue unrelated kernel work only under its existing owner and acceptance.
 
-Print next steps of `cs draft-reply` that a person can run as they are, and repair
-the ten-minute collector: the first two items of the [harness backlog](harness-backlog.md).
+1. Review `v0.77.1`, publish it together with `main` and install it on both clones.
+   Then confirm on each clone that `cs monitor status` reports `stale: false`, and
+   run one next step of `cs draft-reply` as it is printed.
+2. Repair the log cleanup, the first item of the [harness backlog](harness-backlog.md).
+   It causes nine in ten of the open problems on both clones.
