@@ -139,6 +139,13 @@ would prevent. Delete an entry as the enforcement lands.
   limits from the start of the work as `test_operator_executor.py` does, and add
   the file to `tests/run.sh`. Discovered: 2026-12-24.
 
+- [ ] **Judge a scheduled run by the clone's own records, not by Claude Code's events.**
+  Discovered: 2026-12-24. The kernel accepts one reviewed build because it reads that
+  build's undocumented events as proof of finished work. A record written by the
+  kernel's own `cs` commands (what was read, with which exit) would hold for any
+  build. It is the design that lasts longest. The day the service refuses 2.1.296,
+  the daily alert says so.
+
 ## Oversized docs — reviewed
 
 Verdicts recorded for every document the gate's size advisory names. `split` is
