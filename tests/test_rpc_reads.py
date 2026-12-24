@@ -325,7 +325,7 @@ class Transport(unittest.IsolatedAsyncioTestCase):
         self.assertLess(elapsed, 3)
         return result, stats, code, fresh, old, older, noise
 
-    async def scheduled_fixture(self, *, count=26, alias=False, stalled=False, asymmetric=False, budget=4, alias_after_first=False, admission=None, contended=False, actors=2, response=None, read_batch=None):
+    async def scheduled_fixture(self, *, count=26, alias=False, stalled=False, asymmetric=False, budget=4, alias_after_first=False, admission=None, contended=False, actors=2, response=None, read_batch=None, silent_from=None):
         from test_task_assignment import OTHER
         keys = [f"<batch-{index:02}@example.test>" for index in range(count)]
         stats = {"active": 0, "maximum": 0, "per_actor": {}, "actor_maximum": {}, "dispatch": [], "complete": [], "events": []}
@@ -355,6 +355,8 @@ class Transport(unittest.IsolatedAsyncioTestCase):
                         except TimeoutError:
                             unavailable = True
                             stats["backend_deadline_failures"].append((uid, key))
+                    elif silent_from is not None and keys.index(key) >= silent_from:
+                        await asyncio.sleep(60)
                     else:
                         await asyncio.sleep((0.01 if uid == "operator" else 0.25) if asymmetric else 0.7 if stalled and uid == "peer" and key != keys[0] else 0.02 if stalled else 0.2)
                     uses_alias = alias and (not alias_after_first or key != keys[0])

@@ -51,7 +51,10 @@ class AssignmentBudget(unittest.IsolatedAsyncioTestCase):
         return result
 
     async def test_cumulative_healthy_serial_reads_exhaust_shared_allowance(self):
-        result, stats, keys = await self.scheduled_fixture(count=8, budget=0.9)
+        # Three healthy reads take 0.6 seconds and leave the fourth less than its own limit of
+        # 0.5. The fourth does not answer, so the shared deadline cuts it on a slow machine too
+        # and never falls on the end of a read.
+        result, stats, keys = await self.scheduled_fixture(count=8, budget=1.05, silent_from=3)
         self.assertEqual(list(result), keys)
         self.assertEqual(result[keys[0]]['state'], 'normal')
         self.assertTrue(any(result[key]['hold_auto_reply'] for key in keys))
@@ -63,7 +66,7 @@ class AssignmentBudget(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([facts[name] for name in ('expected_roots','scheduler_dispatched','returned_values','read_timeouts','scheduler_deferred')], [8,sent,received,1,8-sent])
             self.assertEqual(sent, received+1)
             self.assertEqual((facts['global_concurrency'], facts['account_concurrency']), (4,1))
-            self.assertEqual(facts['effective_entry_ms'], 900)
+            self.assertEqual(facts['effective_entry_ms'], 1050)
             self.assertGreater(facts['serial_read_ms'], 650)
             self.assertLess(facts['remaining_ms'], 15)
             self.assertTrue(facts['shared_deadline_selected'])
