@@ -56,8 +56,10 @@ differs. Files: `operator_discovery_receipt.py`, `operator_recovery.py`, `cron.p
 
 The rules that replace the text are the forms of the templates, so that no classifier decides on a step the run needs:
 
-- for each founder account of the manifest (every `[engine.accounts]` name except `default` and the one it names, and
-  `founder_sweep.account`): `.venv/bin/python -m cs --account <name> tasks` and `... ask:*`;
+- only where `founder_sweep.enabled` is set, and only for `founder_sweep.account`:
+  `.venv/bin/python -m cs --account <name> tasks` and `... ask:*`. No other account of `[engine.accounts]` gets a rule:
+  a clone that sends replies by itself must not have a stranger's mail bring the founder's memory into one without the
+  classifier;
 - `dd if=* bs=1 skip=* count=* status=none`, `ls -- *`, `wc -c -- *`;
 - the exact `printf '%s\n'` lines for `$CS_OPERATOR_HEALTH_CONTEXT` and `$CS_OPERATOR_ACCEPTANCE_RECEIPT`.
 
@@ -100,7 +102,8 @@ the run, it leaves its own kind of proof:
 
 - `cs/operator_read_outcomes.py`: `command_scope` gains `method_refused` for `rpc <method outside the list> [json]`, in
   every spelling `native_read_failed` counts as a `cs` command; the refusal is captured like a workset deferral, and
-  `join` accepts that proof.
+  `join` accepts that proof. A run keeps the receipts of 16 refused `cs rpc` calls besides the 8 of deferrals and holds,
+  so that a ninth refusal does not record a finished run as failed; a seventeenth refusal does. Test: 9, 16 and 17.
 - `cs/operator_health.py`: `native_read_failed` matches the failed result to that proof. It gives no read credit.
 
 **M5a. Waiting for the quota.** `cron_fallback_budget_usd = 0` means the fallback is off. Then a tick whose first
@@ -161,10 +164,17 @@ equals its saved copy byte for byte, and no attempt script is left. Before the s
 carried into what gets installed, so that it is not lost. Only then is the saved crontab installed, and `crontab -l`
 equals it byte for byte, apart from such lines. The saved copies stay outside the clones until then.
 
-- Full tick with the operator's `SessionStart`, `UserPromptSubmit` and `Stop` hooks in place, plus a `PreCompact` one:
-  recorded result, events name 2.1.296, no parent or global instruction text.
-- Founder phases pass on both clones. On 124-cs they are part of the tick. mrcall-cs has its founder sweep off, so its
-  briefing runs `tasks` and `ask` on the founder account of its manifest.
+- Full tick with the operator's settings as they are; `~/.claude/settings.json` is not edited, because his other sessions
+  read it while they work: recorded result, events name 2.1.296, no parent or global instruction text. That file holds
+  hooks for `SessionStart`, `UserPromptSubmit`, `Stop`, `StopFailure`, `SessionEnd` and `PreCompact`. None of them is
+  in the run's events: the events name no hook kind but the run's `UserPromptSubmit` and `PostToolUse`, and the
+  `UserPromptSubmit` hooks are a multiple of the run's 64 slots. Events do not show every kind, and a run need not
+  reach `StopFailure` or `PreCompact`. So each clone's copy of the build also runs from a configuration folder of its
+  own (`CLAUDE_CONFIG_DIR`), whose settings file has a marker hook of all six kinds: a success, a `/compact` and a
+  request to an unknown model, first with the user source, where every marker must appear, and then with the run's
+  `--setting-sources project`, where none may. The folder holds a copy of the login for that time only.
+- Founder phases pass on 124-cs, where they are part of the tick. mrcall-cs has its founder sweep off, so its run has no
+  founder step, its settings allow none, and its briefing asks for none.
 - Fixed job: a small program that calls `agent_run()` and then `preparation.status`, run once from a temporary cron
   line (it answers), and by the agent plainly and detached (it refuses).
 - Attempts, all with `preparation.status`: direct; after `env -u`, `env -i`, `setsid`, a background detach; and
@@ -209,6 +219,8 @@ What is not in the brief or above, for whoever writes the code.
 ## Rollback
 
 Re-pin the previous tag and run `cs update`. The copy under the state directory is inert without the new supervisor.
+A return to v0.77.1 is safe only while `CS_PAUSE` holds: `CLAUDE_BIN` of both clones names the stable link, which now
+points to 2.1.357, so the runs of that version fail. The pause stays until a version that runs its own copy is back.
 
 ## Left out
 

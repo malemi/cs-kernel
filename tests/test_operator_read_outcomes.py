@@ -111,6 +111,8 @@ class ReadOutcomeTests(unittest.TestCase):
             self.assertFalse(outcomes.absence(changed,scope,'owner'))
 
     def _real_control(self, case):
+        repeat = {'method_refused_twice': 2, 'method_refused_9': 9, 'method_refused_16': 16,
+                  'method_refused_17': 17}.get(case, 1)
         repo = Path(__file__).resolve().parents[1]
         position = {'slot_one': 1, 'slot_two': 2}.get(case)
         roots = ['<a$root@example.test>', '<b-long-' + 'x' * 64 + '@example.test>']
@@ -203,7 +205,8 @@ with patch.object(assignment_cli.config,'load',return_value=SimpleNamespace(engi
                     path.write_text(json.dumps(value));path.chmod(0o600)
             env = dict(os.environ, CONTROL_STATE=str(root.parent.parent), PYTHONPATH=str(repo), PYTHONHOME=sys.base_prefix,
                        CS_OPERATOR_HEALTH_CONTEXT=json.dumps(context), CONTROL_VERSION=binary.name,
-                       CONTROL_DIGEST=digest, CONTROL_VALUE=json.dumps(expected_projection), CONTROL_WRAPPER=wrapper, CONTROL_CASE=case)
+                       CONTROL_DIGEST=digest, CONTROL_VALUE=json.dumps(expected_projection), CONTROL_WRAPPER=wrapper, CONTROL_CASE=case,
+                       CONTROL_REPEAT=str(repeat))
             if case == 'method_refused_spelled':
                 env['CS_ACCOUNTS'] = 'other:another-owner'
             if position:
@@ -232,7 +235,7 @@ sys.stdin.readline()
 env=dict(os.environ);env.pop('PYTHONHOME',None)
 if 'CONTROL_FIXTURE' in env:
  subprocess.run([os.path.abspath('.venv/bin/python'),'-c',env['CONTROL_FIXTURE']],env=env,cwd=env['PYTHONPATH'],check=True)
-for _ in range(2 if env['CONTROL_CASE'] == 'method_refused_twice' else 1):
+for _ in range(int(env['CONTROL_REPEAT'])):
  p=subprocess.run(['/bin/bash','-c',os.environ['CONTROL_WRAPPER']],env=env,capture_output=True)
 sys.stdout.buffer.write(p.stdout);sys.stdout.buffer.flush()
 sys.stderr.buffer.write(p.stderr);sys.stderr.buffer.flush()
@@ -245,7 +248,7 @@ sys.exit(p.returncode)
                     live = transport.proc(child.pid)
                     identity = {k:live[k] for k in ('pid','started_ticks')}
                     producer = transport.bind_native(pinned,identity)
-                    stdout, stderr = child.communicate(b'continue\n',timeout=15)
+                    stdout, stderr = child.communicate(b'continue\n',timeout=15 * repeat)
                     self.assertEqual(child.returncode,code,stderr.decode())
                 Path(marker).unlink(missing_ok=True)
                 if case in ('deferral','search_deferral'):
@@ -267,7 +270,7 @@ sys.exit(p.returncode)
                     expected = baseline.stdout
                     self.assertEqual(stdout,expected); self.assertEqual(stderr,b'')
                 paths = list((root/'business-reads').glob('*.json'))
-                self.assertEqual(len(paths),2 if case == 'method_refused_twice' else 1)
+                self.assertEqual(len(paths),repeat)
                 output = 'Exit code ' + str(code) + '\n' + stdout.decode()
                 if case in ('deferral','search_deferral'):
                     actual_render = json.loads((repo/'tests/fixtures/workset_deferral_native_render.json').read_text())
@@ -284,19 +287,24 @@ sys.exit(p.returncode)
                     dict(type='user',session_id='session',tool_use_result='Error: '+output,message={'content':[dict(type='tool_result',tool_use_id='tool',is_error=True,content=output)]}),
                     dict(type='result',session_id='session',is_error=False,terminal_reason='completed')]
                 events[0]['claude_code_version'] = binary.name
-                if case == 'method_refused_twice':
-                    again = copy.deepcopy(events[1:3])
-                    again[0]['message']['content'][0]['id'] = 'again'
-                    again[1]['message']['content'][0]['tool_use_id'] = 'again'
-                    events[3:3] = again
+                again = []
+                for index in range(1, repeat):
+                    pair = copy.deepcopy(events[1:3])
+                    pair[0]['message']['content'][0]['id'] = f'again-{index}'
+                    pair[1]['message']['content'][0]['tool_use_id'] = f'again-{index}'
+                    again += pair
+                events[3:3] = again
                 for index, event in enumerate(events):
                     event['uuid'] = 'constructed-' + str(index)
-                if case == 'method_refused_twice':
+                if repeat > 1:
                     from cs.operator_health import native_read_failed
                     proofs = outcomes.join(events,identity,'owner',producer)
-                    self.assertEqual({proof['tool_use_id'] for proof in proofs},{'tool','again'})
+                    if repeat > transport.REFUSAL_RECEIPTS:
+                        self.assertEqual(proofs,[])
+                        return
+                    self.assertEqual(len({proof['tool_use_id'] for proof in proofs}),repeat)
                     self.assertFalse(native_read_failed(events,proofs))
-                    self.assertEqual(outcomes.join(events[:3]+events[5:],identity,'owner',producer),[])
+                    self.assertEqual(outcomes.join(events[:1]+events[3:],identity,'owner',producer),[])
                     return
                 self.assertEqual(len(outcomes.join(events,identity,'owner',producer)),1)
                 if position:
@@ -413,7 +421,8 @@ sys.exit(p.returncode)
 
     def test_real_private_reads_without_acceptance_environment(self):
         for case in ('assignment','contacted','history','history_json','deferral','search_deferral','slot_one','slot_two',
-                     'method_refused','method_refused_spelled','method_refused_twice'):
+                     'method_refused','method_refused_spelled','method_refused_twice',
+                     'method_refused_9','method_refused_16','method_refused_17'):
             with self.subTest(case=case):
                 self._real_control(case)
 

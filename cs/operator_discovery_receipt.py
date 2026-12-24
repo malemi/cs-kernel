@@ -28,6 +28,8 @@ COMMAND = '.venv/bin/python -m cs unanswered --days 14 --json --all-buckets'
 ARGV = ['unanswered', '--days', '14', '--json', '--all-buckets']
 LIMIT = 2 * 1024 * 1024
 CAPTURE_SECONDS = 5
+BUSINESS_RECEIPTS = 8    # deferrals and holds of one run
+REFUSAL_RECEIPTS = 16    # refused `cs rpc` calls, which must not take their room
 CLEANUP = r"{ \builtin unalias -- 'unsetenv'; \builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true"
 
 
@@ -194,7 +196,7 @@ def _capture(output, value, code, owner, cli_pid, deadline, status_fd, business=
         if time.monotonic() > deadline: raise ValueError('capture deadline')
         encoded = json.dumps(record, sort_keys=True).encode()
         if len(encoded) > LIMIT * 3: return
-        if len(os.listdir(fd)) >= 8: return
+        if len(os.listdir(fd)) >= BUSINESS_RECEIPTS + REFUSAL_RECEIPTS: return
         name = str(chain[0]['pid']) + '-' + str(chain[0]['started_ticks']) + '.json'
         temporary = name + '.partial'
         file = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
@@ -207,7 +209,7 @@ def _capture(output, value, code, owner, cli_pid, deadline, status_fd, business=
         if time.monotonic() > deadline: raise ValueError('capture deadline')
         os.link(temporary, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
     except Exception as error:
-        if fd is not None and len(os.listdir(fd)) < 8:
+        if fd is not None and len(os.listdir(fd)) < BUSINESS_RECEIPTS + REFUSAL_RECEIPTS:
             try:
                 name = 'failure-' + str(cli_pid) + '.json'
                 failure = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
