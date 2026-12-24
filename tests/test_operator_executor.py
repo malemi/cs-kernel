@@ -320,6 +320,11 @@ class ExecutorTests(unittest.TestCase):
             ("'human_work':[]", "'human_work':[{'thread_key':'<fixture@fixture.test>','assignment':{'actor_uid':'fixture-owner','source_owner_uid':'fixture-owner','complete':False,'state':'unknown','hold_auto_reply':True,'reason':'SOURCE_UNAVAILABLE'}}]"),
             ("'assignment_incomplete':False", "'assignment_incomplete':True"))
 
+    def test_no_known_owner_stops_controller_and_latched_boundaries(self):
+        self.discovery_stops_the_run('assignments_unreadable',
+            ("'human_work':[]", "'human_work':[{'thread_key':'<fixture@fixture.test>','assignment':{'actor_uid':'fixture-owner','source_owner_uid':'fixture-owner','complete':False,'state':'unknown','hold_auto_reply':True,'reason':'SOURCE_UNAVAILABLE'}}]"),
+            ("'assignment_incomplete':False", "'assignment_incomplete':True, 'assignments_unreadable':True"))
+
     def test_unreadable_records_stop_controller_and_latched_boundaries(self):
         self.discovery_stops_the_run('local_state_unreadable',
             ("'assignment_incomplete':False", "'assignment_incomplete':False, 'local_state_error':'the local record store (DatabaseError: file is not a database)'"))

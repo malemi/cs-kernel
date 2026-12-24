@@ -64,15 +64,6 @@ would prevent. Delete an entry as the enforcement lands.
   contract. Consider leaving out an unknown field and naming it in the report: today it
   stops every answer.
 
-- [ ] **A run that could tell the owner of no conversation ends as completed.**
-  Discovered: 2026-12-24, in the repair of `v0.77.1`; older than that release. When the
-  engine cannot tell who owns a conversation, the run holds it, records the notice
-  `assignment_read_incomplete` and ends with exit 0. That is right for one conversation:
-  on Café 124 one thread of a second account is always of this kind. When it happens to
-  every conversation, nobody is answered and the exit code still says that all is well.
-  Compare what was held for this reason with what could be selected, and end the run as
-  failed when nothing else is left. Test both cases, and a quiet day with that one thread.
-
 - [ ] **Five test files go red when the machine is busy.** Discovered: 2026-12-24, before
   the release of `v0.77.1`. `test_operator_diagnostics`, `test_review_budget` and
   `test_scheduled_discovery_budget` give a new Python process 0.1 to 0.8 seconds to start

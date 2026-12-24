@@ -385,12 +385,80 @@ raise SystemExit(unanswered._discovery_main())
              patch.object(engine_view,'settled',return_value=({},None)), \
              patch.object(task_assignment,'projections',side_effect=lambda s,roots,**kw:
                  {root:task_assignment._unknown(root,'unavailable') for root in roots}):
-            value=unanswered.sweep(settings,14,deadline=time.monotonic()+5,
-                checkpoint=lambda out,phase:saved.append(unanswered._discovery_decode(unanswered._discovery_encode(out))))
+            # The scheduled worker stops at the unread part; its last checkpoint
+            # keeps what was read, and says what was not.
+            with self.assertRaises(gmail_archive.ChunkFetchFailed):
+                unanswered.sweep(settings,14,deadline=time.monotonic()+5,
+                    checkpoint=lambda out,phase:saved.append(unanswered._discovery_decode(unanswered._discovery_encode(out))))
         self.assertEqual(saved[-1]['inbound'],inbound)
+        self.assertTrue(saved[-1]['inbound_complete'])
         self.assertFalse(saved[-1]['sent_complete'])
+        value=unanswered._discovery_incomplete({'observation':saved[-1]},'local failed chunk')
         self.assertIsNotNone(value['read_incomplete'])
+        self.assertEqual(value['open'],[])
         self.assertEqual(value['human_work'][0]['last_inbound_date'],inbound[0]['date'])
+
+    def test_a_part_of_the_mailbox_that_was_not_read_is_named_as_the_reason(self):
+        # The whole path of a scheduled run: the real worker with its production
+        # limits, the refused publication, and the verdict of the run. Only the
+        # mailbox and the engine are replaced. `stopped` is a fault that comes
+        # after a complete reading, so it must not blame the mailbox.
+        from cs import config,draft_state,operator_health,operator_workset
+        worker='''import os,sys
+from pathlib import Path
+from cs import unanswered,config,gmail_archive,engine_view,task_assignment
+settings=config.Settings(_env_file=(),slug='example',engine_owner_uid='owner',accounts='',email_address='owner@example.test',
+    db_path=str(Path(os.environ['HOME'])/'state.db'))
+config.load=lambda **kw:settings
+def short(*a):raise gmail_archive.ChunkFetchFailed('one block of headers was not read')
+def broken(*a,**kw):raise RuntimeError('after the mailbox')
+gmail_archive.inbound_recent=short if FAULT=='inbound' else lambda *a:[]
+gmail_archive.sent_recent=short if FAULT=='sent' else lambda *a:[]
+engine_view.classify=broken if FAULT=='stopped' else lambda *a,**kw:({},None)
+engine_view.settled=lambda *a,**kw:({},None)
+task_assignment.projections=lambda *a,**kw:{}
+sys.argv=['cs.unanswered','--worker',sys.argv[1]]
+raise SystemExit(unanswered._discovery_main())
+'''
+        inputs={'workset-tasks.json','workset-review.json'}
+        for fault,verdict in (('none',''),('inbound','mailbox_read_incomplete'),
+                              ('sent','mailbox_read_incomplete'),('stopped','discovery_evidence_invalid')):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as directory:
+                home=Path(directory).resolve()
+                run=home/'run'
+                run.mkdir(mode=0o700)
+                child,parent=identity(os.getpid())
+                context={'directory':str(run),'nonce':'b'*32,'workset_enabled':True,'owner_uid':'owner',
+                         'supervisor':identity(identity(parent)[1])[0]}
+                real=unanswered._scheduled_discovery
+                command=[sys.executable,'-B','-c',worker.replace('FAULT',repr(fault))]
+                with patch.dict(os.environ,{'HOME':directory,'CS_OPERATOR_HEALTH_CONTEXT':json.dumps(context),
+                                            'CS_OPERATOR_ACCEPTANCE_RECEIPT':''}):
+                    settings=config.Settings(_env_file=(),slug='example',engine_owner_uid='owner',accounts='',
+                        email_address='owner@example.test',db_path=str(home/'state.db'))
+                    operator_workset.observe(settings,'tasks',[])
+                    operator_workset.observe(settings,'review',{'mailbox_drafts':[],'drafts':[],
+                        'drafts_inventory':draft_state.inventory_proof([],[])})
+                    with patch.object(config,'load',return_value=settings), \
+                         patch.object(unanswered,'_scheduled_discovery',lambda:real(worker_command=lambda fd:command+[str(fd)])), \
+                         patch.object(sys,'argv',['cs',*operator_health.ARGV]), \
+                         contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()) as output:
+                        code=unanswered.scheduled_command()
+                    left={path.name for path in run.iterdir()}
+                    self.assertEqual(operator_health.assess(context,child,'owner'),verdict)
+                    self.assertIs(operator_health.read_gap_only(context,'owner'),fault=='none')
+                if fault=='none':
+                    self.assertEqual(code,0)
+                    self.assertIn('discovery.json',left)
+                    self.assertNotIn('discovery-failure.json',left)
+                    continue
+                self.assertEqual(code,3)
+                # No reservation is left, so no command of this run can answer.
+                self.assertEqual(left,inputs|({'discovery-failure.json'} if verdict=='mailbox_read_incomplete' else set()))
+                self.assertIsNotNone(json.loads(output.getvalue())['read_incomplete'])
+                if verdict=='mailbox_read_incomplete':
+                    self.assertEqual(json.loads((run/'discovery-failure.json').read_text()),
+                                     {'nonce':'b'*32,'owner_uid':'owner','cause':'mailbox_read_incomplete'})
 
     def test_real_directory_lock_contender_refuses_without_mutation(self):
         with tempfile.TemporaryDirectory() as directory:

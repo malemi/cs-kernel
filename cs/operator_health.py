@@ -15,6 +15,8 @@ VERSION = 1
 
 LIMIT = 2 * 1024 * 1024
 ARGV = ['unanswered', '--days', '14', '--json', '--all-buckets']
+# What a scheduled discovery that publishes nothing may name as its reason.
+FAILURES = frozenset({'mailbox_read_incomplete'})
 
 
 def discovery_exit(value):
@@ -108,6 +110,33 @@ def capture(output, value, code, owner):
     return target
 
 
+def record_failure(owner, cause):
+    """Leave the reason why this scheduled discovery published nothing.
+
+    The record names only the reason and never stands for a discovery: `assess`
+    reads it when there is no `discovery.json`."""
+    from .operator_workset import _write_new
+    context = json.loads(os.environ['CS_OPERATOR_HEALTH_CONTEXT'])
+    directory = Path(context['directory'])
+    if not directory.is_absolute() or directory.resolve() != directory or cause not in FAILURES:
+        raise ValueError('ordinary discovery failure record differs')
+    private(directory, True)
+    _write_new(directory / 'discovery-failure.json',
+               {'nonce': context['nonce'], 'owner_uid': owner, 'cause': cause})
+
+
+def _recorded_failure(context, owner, directory):
+    """The reason left by `record_failure` for this run, or ''."""
+    from .operator_workset import _read
+    try:
+        record = _read(directory / 'discovery-failure.json')
+        if record['nonce'] == context['nonce'] and record['owner_uid'] == owner and record['cause'] in FAILURES:
+            return record['cause']
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return ''
+
+
 def assess(context, child, owner):
     check, cause = 'discovery_artifact_access', 'artifact_unreadable'
     try:
@@ -116,7 +145,12 @@ def assess(context, child, owner):
             raise ValueError('foreign directory')
         private(directory, True)
         path = directory / 'discovery.json'
-        check, cause = ('discovery_artifact_access', 'artifact_unreadable') if path.exists() else ('discovery_artifact_presence', 'artifact_missing')
+        if not path.exists():
+            check, cause = 'discovery_artifact_presence', 'artifact_missing'
+            recorded = _recorded_failure(context, owner, directory)
+            if recorded:
+                decision('ordinary_health_result', recorded, phase='discovery', command='unanswered', method='operator.health.assess')
+                return recorded
         private(path)
         descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(descriptor, 'rb') as stream:
@@ -139,6 +173,7 @@ def assess(context, child, owner):
         check, cause = 'discovery_payload_shape', 'shape_invalid'
         if (not isinstance(value, dict) or 'read_incomplete' not in value
                 or type(value.get('assignment_incomplete')) is not bool
+                or type(value.get('assignments_unreadable', False)) is not bool
                 or any(not isinstance(value.get(key), list) for key in
                        ('open', 'human_work', 'assignment_audit', 'operational_fixture_discovery'))):
             raise ValueError('discovery shape differs')
@@ -153,6 +188,10 @@ def assess(context, child, owner):
         if value['read_incomplete'] is not None:
             decision('ordinary_health_result', 'mailbox_read_incomplete', phase='discovery', command='unanswered', method='operator.health.assess')
             return 'mailbox_read_incomplete'
+        if value.get('assignments_unreadable') is True:
+            # The run held every conversation because it knew no owner: a stop too.
+            decision('ordinary_health_result', 'assignments_unreadable', phase='discovery', command='unanswered', method='operator.health.assess')
+            return 'assignments_unreadable'
         incomplete_rows = 0
         for row in value['human_work']:
             assignment = row.get('assignment') if isinstance(row, dict) else None
@@ -212,11 +251,14 @@ def _workset_failure(context, value, owner, directory):
 
 
 def read_gap_only(context, owner):
-    """Whether an incomplete read is the only defect of the recorded discovery.
+    """Whether conversations with an unknown owner are the only defect of the
+    recorded discovery.
 
     `assess` returns at the first incomplete read, before its remaining row and
     workset checks. This applies them to the artifact `assess` has identified,
     and accepts as unread only a held row whose assignment state is `unknown`.
+    A discovery that left nothing to work on is a stop and never such a gap:
+    the clone's own records, a part of the mailbox or every owner is missing.
     """
     try:
         directory = Path(context['directory'])
@@ -225,7 +267,8 @@ def read_gap_only(context, owner):
         descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(descriptor, 'rb') as stream:
             value = json.loads(stream.read(LIMIT * 2 + 1))['discovery']
-        if value.get('local_state_error') is not None:
+        if (value.get('local_state_error') is not None or value['read_incomplete'] is not None
+                or value.get('assignments_unreadable') is True):
             return False
         incomplete = 0
         for row in value['human_work']:
@@ -244,8 +287,7 @@ def read_gap_only(context, owner):
                     return False
         if value['assignment_incomplete'] != bool(incomplete):
             return False
-        # An unread mailbox leaves no complete workset to check.
-        return value['read_incomplete'] is not None or _workset_failure(context, value, owner, directory) is None
+        return _workset_failure(context, value, owner, directory) is None
     except Exception:
         return False
 

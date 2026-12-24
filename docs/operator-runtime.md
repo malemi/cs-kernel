@@ -139,9 +139,10 @@ proof belongs to the private-adoption plan, not the older691delivery proof.
 The installed fail-fast control terminates after a validated discovery
 `assignment_read_incomplete` phase through the existing failed-job cleanup path.
 From `v0.77.1` a validated `local_state_unreadable` phase ends the job in the same
-way. It preserves the one-time discovery recovery and legitimate complete business
-holds. The held phase and first-cause references remain in the journal; no later
-model request, reservation or business tool starts in that attempt.
+way, and from `v0.78.0` a validated `assignments_unreadable` phase. It preserves the
+one-time discovery recovery and legitimate complete business holds. The held phase and
+first-cause references remain in the journal; no later model request, reservation or
+business tool starts in that attempt.
 
 Its request-history paging preserves the initial bootstrap and immutable original
 history. Only eligible tool-return page bodies can become explicit archive
@@ -385,17 +386,25 @@ person is already answering it.
 | Company assignments in the review (`assignments_error`), or a review that stopped early (`review_incomplete`) | Goes on when the draft list is complete. |
 | Taken-over contacts or contacts answered elsewhere, in the review (`escalated_error`, `handled_out_of_band_error`) | Goes on. The discovery reads the same records itself, for the contacts who wrote in the last 14 days. |
 | The clone's own records in the discovery (`local_state_error`): taken-over contacts, contacts answered elsewhere, contacts that asked for no mail | Selects no conversation: each one is held as `local_state_unreadable`. Nobody is answered, so the run ends as failed (exit 1) with that notice, at every tick until the records can be read. |
+| A part of the mailbox in the discovery (`read_incomplete`) | Publishes no worklist, because a conversation in the missing part could change it. Nobody is answered, so the run ends as failed (exit 1) with the notice `mailbox_read_incomplete`. |
 | Taken-over contacts, in a campaign | Withholds every delivery (`delivery_blocked`), and the senders refuse. Replies stay in the worklist. |
 | An open company assignment, of this mailbox or of a colleague | Holds that conversation. |
 | A closed company assignment of a contact that a person took over | Holds that conversation. |
 | A contact that a person took over and who has not written in the last 14 days | Is not held by the code. When it has an open engine task, or a draft whose verdict is not `ready`, the run can select that conversation. `cs dossier` then answers `STOP`, and only the instructions of the skill make the run obey it. |
-| Who owns a conversation (state `unknown`) | Holds that conversation and records the notice `assignment_read_incomplete`. The Pydantic executor stops there. |
+| Who owns one conversation (state `unknown`) | Holds that conversation and records the notice `assignment_read_incomplete`. The Pydantic executor stops there. |
+| Who owns any conversation (`assignments_unreadable`): the engine, the shared memory or one account of `[engine.accounts]` cannot be asked | Holds every conversation. Nobody is answered, so the run ends as failed (exit 1) with that notice, at every tick until the engine can tell the owner of at least one. |
 | The drafts in the mailbox (`drafts_error`, `drafts_reconcile_error`) | Stops before the discovery with `review_inventory_incomplete`: without that list the run could write a second answer. |
 
 A run that could not tell the owner of one conversation, and is healthy otherwise, did
 its work on the rest: it leaves its notice and ends with exit 0. A run without the
-clone's own records answered nobody: its problem stays open in the inbox, and the first
-later run that completes closes it.
+clone's own records, without a part of the mailbox or without the owner of any
+conversation answered nobody: its problem stays open in the inbox, and the first later
+run that completes closes it.
+
+A program that watches the scheduled runs needs two facts: the exit code of a run, and
+the reason of its stop. `<state>/operator-route-notices.json` holds the reason: `current`
+begins with `stopped||<reason>||` when the last notice was a stop. The exit code decides
+whether somebody must be told, because a run with one unknown owner writes a reason too.
 
 `cs/operator_inventory_material.py` declares every field that `cs review --json` can
 write, and an undeclared one stops the run. `tests/test_operator_inventory_material.py`

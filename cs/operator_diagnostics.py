@@ -146,6 +146,7 @@ def context(settings: Any, executable: str, *, mode_error: str = '') -> dict[str
         'log_command': shlex.join(['tail', '-n', '80', str(settings.log_path)]),
         'records_path': str(settings.db_path),
         'records_command': prefix + '.venv/bin/python -m cs escalated',
+        'owners_command': prefix + '.venv/bin/python -m cs unanswered --days 14',
         'fallback_model': (settings.cron_fallback_model if re.fullmatch(
             r'~?anthropic/claude-[A-Za-z0-9._-]+', settings.cron_fallback_model)
             else '(missing)' if not settings.cron_fallback_model else '(invalid value hidden)'),

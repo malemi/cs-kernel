@@ -273,6 +273,8 @@ class ProducerTests(unittest.TestCase):
                 return {'version': 1, 'actor_uid': 'owner', 'space_id': 'fixture-space', 'complete': True, 'items': items}
             raise AssertionError(method)
         def many(account, method, requests, **kwargs):
+            if fault == 'every owner' and account.engine_owner_uid == 'colleague':
+                return {key: task_assignment.rpc_reads.ReadOutcome(error=ConnectionError('the engine of this account is down')) for key in requests}
             return {key: task_assignment.rpc_reads.ReadOutcome(value=company_projection(account, params['thread_key']))
                     for key, params in requests.items()}
         sweep = unanswered.sweep
@@ -335,9 +337,12 @@ class ProducerTests(unittest.TestCase):
                         'publication_deadline': time.monotonic()+60, 'final_deadline': time.monotonic()+61})
                     self.assertEqual(operator_health.assess(context, child, 'owner'),
                                      {'colleague': 'assignment_read_incomplete',
+                                      'every owner': 'assignments_unreadable',
                                       'local records': 'local_state_unreadable'}.get(fault, ''), spoken.getvalue())
-                    # Unreadable records answer nobody: the run may not end as a completed one.
-                    self.assertEqual(operator_health.read_gap_only(context, 'owner'), fault != 'local records')
+                    # Without its records, or without any owner, the run answers nobody: it
+                    # may not end as a completed one.
+                    self.assertEqual(operator_health.read_gap_only(context, 'owner'),
+                                     fault not in ('local records', 'every owner'))
                 payload = json.loads((directory/'workset-review.json').read_text())['payload']
                 discovery = json.loads((directory/'discovery.json').read_text())['discovery']
                 return payload, (directory/'inventory-view.jsonl').read_text(), discovery
@@ -405,9 +410,22 @@ class ProducerTests(unittest.TestCase):
         # Who owns the closed conversations is unknown. The gap is reported, and it
         # is the run's only defect, so a native run counts as completed.
         _, _, discovery = self.scheduled('colleague')
+        self.assertIs(discovery['assignments_unreadable'], False)
         for root in (CLOSED, TAKEN_CLOSED):
             self.assertEqual(self.held(discovery, root), ['human_work'])
         self.assertEqual([row['thread_key'] for row in discovery['triage_workset']['selected']], [WAITING])
+
+    def test_an_engine_that_cannot_tell_any_owner_leaves_nothing_to_work_on(self):
+        # One account of the company cannot be asked, so nobody knows whether a person
+        # has taken a conversation over. Every one of them is held, and the run says it.
+        _, _, discovery = self.scheduled('every owner')
+        self.assertIs(discovery['assignments_unreadable'], True)
+        self.assertTrue(discovery['triage_workset']['complete'])
+        self.assertEqual(discovery['triage_workset']['selected'], [])
+        for root in (TAKEN, WAITING, OWN, COLLEAGUE, CLOSED, TAKEN_CLOSED):
+            with self.subTest(root=root):
+                self.assertIn('human_work', self.held(discovery, root))
+        self.assertEqual({row['assignment']['state'] for row in discovery['human_work']}, {'unknown'})
 
     def test_the_material_declares_exactly_the_fields_of_the_review(self):
         declared = material.SCHEMA['workset-review.json:/payload'][1]

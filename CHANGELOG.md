@@ -1,5 +1,18 @@
 # Changelog — cs-kernel
 
+## Unreleased
+
+**A scheduled run that could work on nothing ends as failed and names the reason.** The
+engine can be unable to tell who owns any conversation of the last 14 days: it cannot be
+asked itself, or the shared memory or one account of `[engine.accounts]` cannot. Such a
+run held every conversation, answered nobody and ended with 0, like a run that missed one
+conversation. It now ends with 1 and the notice `assignments_unreadable`, at every tick
+until the engine can tell the owner of at least one. A run that could not read a part of
+the mailbox ended with 1 already, but its notice named damaged evidence; it now names
+`mailbox_read_incomplete`. Neither run closes an earlier problem. One conversation with an
+unknown owner, while the rest was worked, still ends with 0. `cs unanswered --json` has
+the new field `assignments_unreadable`, true or false.
+
 ## v0.77.1 — 2026-12-24 (PATCH)
 
 Three repairs of what happens after a failure: the next step that a command prints,

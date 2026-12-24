@@ -23,8 +23,13 @@ import argparse,hashlib,json,os,sys
 from unittest.mock import patch
 from cs import cli,operator_health
 from cs.config import Settings
-value={'open':[], 'resumed':[], 'handled':[], 'escalated':[], 'human_work':[], 'assignment_audit':[], 'operational_fixture_discovery':[], 'read_incomplete':None, 'assignment_incomplete':False}
+value={'open':[], 'resumed':[], 'handled':[], 'escalated':[], 'human_work':[], 'assignment_audit':[], 'operational_fixture_discovery':[], 'read_incomplete':None, 'assignment_incomplete':False, 'assignments_unreadable':False}
 case=os.environ.get('HEALTH_CASE')
+if case=='unread_mailbox':
+    # The end of a scheduled discovery whose sent mail could not be read.
+    from cs import unanswered
+    unanswered._record_unread_mailbox({'normal':False,'configuration':{'owner_uid':'owner'},'observation':{'inbound_complete':True,'sent_complete':False}})
+    raise SystemExit(3)
 if case in ('large','large_unread','partial','early_draft','early_chat','early_send','late_chat'): value['open']=[{'subject':'x'*1000,'thread_key':str(i)} for i in range(70)]
 if case=='human': value['human_work']=[{'assignment':{'complete':True,'hold_auto_reply':True,'state':'assigned'}}]
 if case=='candidate':
@@ -34,9 +39,10 @@ if case in ('ancestry','ancestry_bad'):
     value['assignment_incomplete']=True
     value['human_work']=[{'thread_key':'<root@example.test>','assignment':{'version':1,'actor_uid':'owner','space_id':'space','thread_key':'<root@example.test>','complete':False,'state':'conflict','hold_auto_reply':True,'reason':'RFC_ANCESTRY_CONFLICT','task':None,'authoritative_thread_key':'<root@example.test>','component_thread_keys':['<root@example.test>'],'component_scope_present':False,'source_owner_uid':'owner','events':[],'covered_inbound':[],'current_inbound':[],'current_message_ids':[],'covered_message_ids':[],'reply_evidence':[]}}]
     if case=='ancestry_bad': value['human_work'][0]['assignment']['source_owner_uid']='foreign'
-if case in ('technical','mixed','mixed_send','technical_unread','technical_workset','records_gap'):
+if case in ('technical','mixed','mixed_send','technical_unread','technical_workset','records_gap','unowned'):
     value['assignment_incomplete']=True
     value['human_work']=[{'assignment':{'complete':False,'hold_auto_reply':True,'state':'unknown'}}]
+if case=='unowned': value['assignments_unreadable']=True
 if case=='mixed': value['human_work'].append({'assignment':{'complete':False,'hold_auto_reply':True,'state':'needs-assignment'}})
 if case in ('mailbox','records_mailbox'): value['read_incomplete']={'source':'unavailable'}
 if case in ('records','records_mailbox','records_gap'):
@@ -145,17 +151,29 @@ with tempfile.TemporaryDirectory() as temporary:
                             ('chat_failed', 'execution_operation_failed'),
                             ('send_failed', 'execution_operation_failed'),
                             ('send_pending', 'execution_operation_failed'),
+                            ('unowned', 'assignments_unreadable'),
+                            ('unread_mailbox', 'mailbox_read_incomplete'),
                             ('mailbox', 'mailbox_read_incomplete')):
             os.environ['HEALTH_CASE'] = case
             before = len(calls.read_text().splitlines())
-            # An incomplete read that is the run's only defect keeps its notice
-            # and exits 0; a malformed row, a failed operation, an uninspected
-            # discovery or a foreign workset reservation beside it does not.
-            assert recovery.run(str(binary), ['Write']) == (0 if case in ('technical', 'mixed', 'mailbox') else 1), case
+            # A conversation with an unknown owner that is the run's only defect keeps
+            # its notice and exits 0: the run worked on the rest. A malformed row, a
+            # failed operation, an uninspected discovery or a foreign workset
+            # reservation beside it does not. Neither does a run that could work on
+            # nothing, because it could not read the mailbox or knew no owner at all.
+            assert recovery.run(str(binary), ['Write']) == (0 if case in ('technical', 'mixed') else 1), case
             assert len(calls.read_text().splitlines()) == before + 1
             assert f'Notice code: stopped/{cause}' in recorded[-1]
+            # The program that writes the alert mail takes the reason from this file.
+            assert recovery._read_state(settings)['current'].split('||')[:2] == ['stopped', cause], case
+            if case in ('unowned', 'unread_mailbox', 'mailbox'):
+                assert 'nobody was answered' in recorded[-1], case
+            if case == 'unowned':
+                assert '.venv/bin/python -m cs unanswered --days 14\n' in recorded[-1]
+                assert '[engine.accounts]' in recorded[-1]
+        # The same end once more records nothing new.
         before = len(recorded)
-        assert recovery.run(str(binary), ['Write']) == 0
+        assert recovery.run(str(binary), ['Write']) == 1
         assert len(recorded) == before
         os.environ['HEALTH_CASE'] = 'missing'
         assert recovery.run(str(binary), ['Write']) == 1
@@ -190,12 +208,25 @@ with tempfile.TemporaryDirectory() as temporary:
             records.unlink()
             # The records can be read. A run that then misses a conversation or the
             # mailbox has its own notice, and no longer the one about the records.
-            assert recovery.run(str(binary), ['Write']) == 0, repaired_by
+            assert recovery.run(str(binary), ['Write']) == (1 if repaired_by == 'records_mailbox' else 0), repaired_by
             assert [problem['evidence']['causal']['cause'] for problem in open_notices()] == ([cause] if cause else [])
             os.environ['HEALTH_CASE'] = 'empty'
             assert recovery.run(str(binary), ['Write']) == 0
             assert 'Resolved.' in recorded[-1]
         assert not open_notices()
+        # Two more ends at which a run could work on nothing. Each is one open
+        # problem, however many runs it lasts, and a completed run closes it.
+        for case, cause in (('unread_mailbox', 'mailbox_read_incomplete'), ('unowned', 'assignments_unreadable')):
+            os.environ['HEALTH_CASE'] = case
+            before = len(recorded)
+            for _ in range(2):
+                assert recovery.run(str(binary), ['Write']) == 1, case
+            assert len(recorded) == before + 1, case
+            stop, = open_notices()
+            assert stop['evidence']['causal']['cause'] == cause, case
+            os.environ['HEALTH_CASE'] = 'empty'
+            assert recovery.run(str(binary), ['Write']) == 0, case
+            assert 'Resolved.' in recorded[-1] and not open_notices(), case
         os.environ['HEALTH_CASE'] = 'technical'
         with patch('cs.operational_inbox.record_notice', side_effect=OSError('filesystem unavailable')):
             assert recovery.run(str(binary), ['Write']) == 1
@@ -305,6 +336,32 @@ for response in [partial] + invalid:
         evidence = path/'discovery.json'
         evidence.write_text(json.dumps(record));evidence.chmod(0o600)
         assert bool(health.assess(context,child,'owner')) is expected
+# A discovery that published nothing leaves its reason, and only its own run may use it.
+with tempfile.TemporaryDirectory() as directory:
+    path = Path(directory).resolve()
+    context = {'directory':str(path),'nonce':'n','supervisor':{'pid':1,'started_ticks':1}}
+    child = {'pid':2,'started_ticks':2}
+    assert health.assess(context,child,'owner') == 'discovery_evidence_invalid'
+    with patch.dict(os.environ,{'CS_OPERATOR_HEALTH_CONTEXT':json.dumps(context)}):
+        try:
+            health.record_failure('owner','assignment_read_incomplete')
+        except ValueError:
+            assert not list(path.iterdir())
+        else:
+            raise AssertionError('a reason that is no failed discovery was recorded')
+        health.record_failure('owner','mailbox_read_incomplete')
+    reason = path/'discovery-failure.json'
+    assert reason.stat().st_mode & 0o777 == 0o600
+    assert health.assess(context,child,'owner') == 'mailbox_read_incomplete'
+    assert not health.read_gap_only(context,'owner')
+    assert health.assess({**context,'nonce':'stale'},child,'owner') == 'discovery_evidence_invalid'
+    assert health.assess(context,child,'foreign') == 'discovery_evidence_invalid'
+    reason.chmod(0o644)
+    assert health.assess(context,child,'owner') == 'discovery_evidence_invalid'
+    reason.chmod(0o600)
+    # A discovery that exists is judged by itself, whatever an earlier one has left.
+    (path/'discovery.json').write_text('{}'); (path/'discovery.json').chmod(0o600)
+    assert health.assess(context,child,'owner') == 'discovery_evidence_invalid'
 assert not assignment._ancestry_conflict(partial | {'thread_key':'<root>','authoritative_thread_key':'<root>','component_thread_keys':['<root>']}, '<root>')
 
 print('ordinary health: real CLI subprocess, large artifact, empty/human/technical distinction, failure dedup/recovery, queued zero-model filesystem recording and zero SMTP, supervisor exceptions and foreign/stale/private guards PASS')

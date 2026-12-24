@@ -243,8 +243,8 @@ def matching_evidence(previous: dict, event: dict, *, verified: bool) -> bool:
         old, new = previous['causal'], event.get('causal')
         if not new or new['check'] != 'supervisor_completion' or new['outcome'] != 'accepted':
             return False
-        # A run that could not read one part completed the rest: it is evidence
-        # against every earlier fault except an incomplete read.
+        # A run that could not tell who owns one conversation completed the rest:
+        # it is evidence against every earlier fault except such a read.
         if new['cause'] != 'run_verified' and (new['cause'] != 'run_completed_with_read_gap'
                                                or old['cause'] in INCOMPLETE_READS):
             return False

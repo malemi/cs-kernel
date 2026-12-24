@@ -44,7 +44,7 @@ REFUSAL_REASONS = frozenset((
     'discovery_context_missing', 'discovery_context_binding_differs',
     'discovery_executor_binding_differs', 'complete_recurring_material_v2_required',
     'discovery_cli_result_binding_differs', 'recurring_cli_stdout_binding_differs',
-    'uncertain_effect_stops_run', 'assignment_read_incomplete', 'local_state_unreadable',
+    'uncertain_effect_stops_run', 'assignment_read_incomplete', 'assignments_unreadable', 'local_state_unreadable',
 ))
 
 def decimal_string(value):
