@@ -3,6 +3,23 @@
 Enforcement / tooling gaps: what check is missing and what class of error it
 would prevent. Delete an entry as the enforcement lands.
 
+- [ ] **One refused or failed command can still fail a whole scheduled run.**
+  Discovered: 2026-12-24, at the review of `v0.78.1`. The first regular runs are watched
+  for exactly this; if it happens once there, it is repaired before anything else in the
+  kernel.
+  (a) Any `cs` command that ends with an error and has no receipt fails the run. Only a
+  direct `cs rpc` refusal gets a receipt. Without one: commands blocked by the permission
+  rules, `cs analysis` refused with exit 3, and a refused call written with `2>&1` or `&&`.
+  (b) A single bad receipt throws away every proof of the run, also when it belongs to a
+  command that needs no proof.
+  (c) The notes of failed captures count toward the limit of 24 files, so many refused
+  calls from scripts can crowd out needed receipts.
+  (d) Output of more than 30000 characters cannot be proven; the largest held
+  conversation in the first trial had 20990.
+  (e) Anything on standard error during a read breaks its proof.
+  (f) The capture budget of 4.5 seconds includes the checksum of the 256 MB Claude
+  binary, which takes longer under load.
+
 - [ ] **IMPORTANT: `cs update` silently drops refusals that a clone added by hand.**
   Discovered: 2026-12-24, at the upgrade of Café 124 to `v0.78.0`. `.claude/settings.json`
   and `bin/cs_operator_cron.sh` are rewritten from the templates whenever a template

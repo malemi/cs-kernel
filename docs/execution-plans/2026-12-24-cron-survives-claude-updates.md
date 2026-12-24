@@ -230,6 +230,14 @@ What is not in the brief or above, for whoever writes the code.
   uses `ANTHROPIC_API_KEY` with a per-run cap. Cron: 124-cs at `0 6-18/2`, mrcall-cs at `50 6,10,14,18`, and the
   mrcall signup loop at `20 * * * *`, which shares the mrcall pause file.
 
+## First trial and its repair
+
+The trial of v0.78.0 on 124-cs (2026-12-24, 18:47 to 19:15 UTC) passed every check but one: the finished run was
+recorded as failed with `execution_read_failed`. Build 2.1.296 trims the end of a failed command's output, and the
+proof of a routine non-zero read expected the last newline. A second defect would have failed it too: the note that a
+failed capture leaves beside the receipts discarded all of them. v0.78.1 repairs both; replaying the recorded stream of
+that run with the repaired check gives both proofs and no read failure. The trial is repeated on v0.78.1.
+
 ## Rollback
 
 Re-pin the previous tag and run `cs update`. The copy under the state directory is inert without the new supervisor.

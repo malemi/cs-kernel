@@ -1,5 +1,35 @@
 # Changelog — cs-kernel
 
+## v0.78.1 — 2026-12-24 (PATCH)
+
+Two repairs without which a finished scheduled run of `v0.78.0` is recorded as failed, and
+one of `cs draft-reply` for a person. No option, setting or exit code changes.
+
+**A read that answers "no" no longer fails the run.** Claude Code 2.1.296 trims the end of
+a failed command's output before it records it. The check expected the output with its
+last newline, so `cs contacted` answering that nothing was sent, or `cs history` ending
+with a code other than 0, stayed unproved and the run ended with `execution_read_failed`.
+
+**One call that could not be recorded no longer voids the others.** A refused `cs rpc`
+started from a script or a compound command leaves a note of its failed record beside the
+records of the other commands. That note discarded all of them. The refused call itself
+still counts as unproved.
+
+**`cs draft-reply` sends the thread ID to the engine as typed.** The engine finds a mail
+under the ID it stored. The kernel normalised that ID first, and for three rare forms (an
+escaped ID inside brackets, two IDs separated by a line break, a MIME-encoded ID) a person
+was told that the thread holds no mail to answer. That refusal now names
+`cs thread ADDRESS`, which prints the stored IDs. The request key, the diagnostic records
+and scheduled replies are unchanged.
+
+**Migration.** Run `cs update`.
+
+**Re-collaudo tier: static on both maintained clones, plus one trial of the scheduled
+run.** Two repairs change only how a finished run is judged, and the trial of the
+[delivery plan](docs/execution-plans/2026-12-24-cron-survives-claude-updates.md) exercises
+them. The third changes one string that a person's `cs draft-reply` passes to the engine; it
+sends nothing and leaves every check of a scheduled reply as it was.
+
 ## v0.78.0 — 2026-12-24 (MINOR)
 
 The scheduled run keeps working when Claude Code updates itself on the machine, a run
