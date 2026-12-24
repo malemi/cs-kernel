@@ -36,10 +36,11 @@ that repeats thousands of times no longer hides the others. A failure is closed
 only by recorded evidence, not because it left the state. A problem that no scan has
 seen for 30 days is deleted. A notice about the scheduled run closes the earlier ones,
 and a run that the main service completed leaves none open; until now every notice
-stayed open for ever. A run that completed, but could not read one mailbox or one
-conversation completely, now also closes the earlier problems of the scheduled run,
-except such an incomplete read. On Café 124 about every second run is of that kind, and
-a repaired fault could stay open there.
+stayed open for ever. A run that completed, but could not tell who owns one
+conversation, now also closes the earlier problems of the scheduled run, except such an
+incomplete read. On Café 124 about every second run is of that kind, and a repaired
+fault could stay open there. A run that could not read the mailbox completely ends as
+failed, as before, and closes nothing.
 
 **An old inbox is reported.** `cs monitor status`, `cs monitor events` and `cs logs`
 return `inbox`, with the time of the last collection and `stale`, which is true
