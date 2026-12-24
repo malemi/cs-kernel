@@ -89,6 +89,26 @@ class InstallTests(unittest.TestCase):
                 self.assertEqual(cron.cmd_cron_install(Namespace(copy_only=True)), 0)
             self.assertTrue(receipt.reviewed_copy(settings.state_dir).is_file())
 
+    def test_only_a_missing_crontab_reads_as_empty(self):
+        for error, writes in (('no crontab for owner\n', 1), ('crontab: no crontab for owner\n', 1),
+                              ('crontabs/owner/: fopen: Permission denied\n', 0)):
+            with self.subTest(error=error), clone() as (home, settings, _requested):
+                written = []
+                failed = cron.subprocess.CompletedProcess(['crontab', '-l'], 1, '', error)
+                with patch.object(cron, '_clone_root', return_value=home), \
+                        patch.object(cron, '_read_raw_cron', return_value=('0 6 * * *', '')), \
+                        patch.object(cron.subprocess, 'run', return_value=failed), \
+                        patch.object(cron, '_write_crontab', written.append), \
+                        patch('cs.config.load', return_value=settings), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    for command in (cron.cmd_cron_install, cron.cmd_cron_uninstall):
+                        if writes:
+                            self.assertEqual(command(Namespace()), 0)
+                        else:
+                            with self.assertRaisesRegex(RuntimeError, 'nothing was changed'):
+                                command(Namespace())
+                self.assertEqual(len(written), writes)
+
     def test_another_entry_with_a_longer_tag_stays(self):
         other = '20 * * * * /x/signup.sh  # cs-cron:x-signup'
         with clone() as (home, settings, _requested):

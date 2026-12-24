@@ -55,14 +55,19 @@ def _tagged(line: str, slug: str) -> bool:
 
 
 def _read_crontab() -> list[str]:
-    """Read the current crontab entries."""
-    try:
-        result = subprocess.run(["crontab", "-l"], capture_output=True, text=True, check=False)
-        if result.returncode == 0:
-            return result.stdout.splitlines()
+    """The user's crontab lines; only a user without a crontab has none.
+
+    Every other failure raises: a caller that took a failed read for an empty
+    crontab would then write every line of the user away."""
+    result = subprocess.run(["crontab", "-l"], capture_output=True, text=True, check=False,
+                            env={**os.environ, "LC_ALL": "C"})
+    if result.returncode == 0:
+        return result.stdout.splitlines()
+    error = result.stderr.strip()
+    if error.removeprefix("crontab: ").startswith("no crontab for "):
         return []
-    except Exception:
-        return []
+    raise RuntimeError(f"cannot read the crontab, nothing was changed "
+                       f"(exit {result.returncode}): {error}")
 
 
 def _write_crontab(lines: list[str]) -> None:
