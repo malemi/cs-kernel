@@ -374,7 +374,10 @@ the review and for an open company assignment, so one of them stopped a whole ru
 Files: `cs/monitor.py`, `cs/monitor_evaluate.py`, `cs/monitor_store.py`, `cs/monitor_cli.py`,
 `cs/operational_inbox.py`, `cs/review.py`, new `cs/invocation.py` and the messages that use it. For the scheduled run:
 `cs/operator_inventory_material.py`, `cs/operator_inventory_view.py`, `cs/operator_workset.py`,
-`cs/operator_health.py`, `cs/unanswered.py`, `cs/campaign.py`, `cs/cli.py` and four templates.
+`cs/operator_health.py`, `cs/unanswered.py`, `cs/campaign.py`, `cs/cli.py` and four templates. For the report of a
+run that stops: `cs/operator_recovery.py`, `cs/operator_executor.py`, `cs/operator_executor_tools.py`,
+`cs/operator_discovery_receipt.py`, `cs/operator_notices.py`, `cs/operator_diagnostics.py` and
+`cs/observability_causal.py`.
 
 - **What it deletes.** Problems not seen again for 30 days leave the inbox. When the store passes three quarters of
   64 MiB, the oldest rows go, first of `seen`, then of `incidents`, then of `events`. When a component's state passes
@@ -389,16 +392,28 @@ Files: `cs/monitor.py`, `cs/monitor_evaluate.py`, `cs/monitor_store.py`, `cs/mon
   failed one. It holds a conversation when the missing part could hide that a person answers it. The table is in
   [operator runtime](../operator-runtime.md#when-a-part-cannot-be-read). The run still stops without the list of
   drafts.
+- **What a stop leaves.** Without the clone's own records any conversation could belong to a person, so the run
+  answers nobody. It then ends with exit 1 and the notice `local_state_unreadable`, at every tick. The open problem
+  closes by itself with the first run that completes, also when that run could not read one mailbox or one
+  conversation completely. A program that watches the schedule sees the exit code, and can tell the operator.
 
 Verification: the first scans on the stored state of both clones, loaded into memory from a read-only store, until the
 inbox has caught up; a next step run exactly as printed in each clone's folder; the real review payload of both clones
 accepted by the scheduled material check; a test that publishes the output of the real `cs tasks --json` and
-`cs review --json` with each part of the review failing, and takes the field names from the review code; the full gate.
+`cs review --json` with each part of the review failing, and takes the names of the top-level fields from the review
+code; the real supervisor with a damaged records file, which fails at every tick, is mailed once a day by the program
+that watches the schedule, and is reported as working again after the repair; the full gate.
 The live checks before and after the installation are in the `v0.77.1` section of `CHANGELOG.md`.
 
 **Gate R**: a fresh reviewer on the frozen release commit, before publication. The first review, on `c31d203`, returned
 REVISE: the scheduled material check refused `problem_collection`, which would have stopped every scheduled run. The
-repaired commit, which also holds the older gap of the same check, goes back to that reviewer.
+repaired commit, which also holds the older gap of the same check, went back to that reviewer. The second review, on
+`49c77a8`, returned REVISE with one blocking finding: a run that could not read the clone's own records held every
+conversation and ended as completed, so nobody would have known. The commit that repairs it goes back to that reviewer.
+It also renews two records that bind template texts to a review, because no gate had reached the steps 63 and 64 that
+compare them: `tests/fixtures/mailbox-guidance.json` for four templates of this release, and
+`tests/fixtures/reviewed-stripe-recovery-guidance.json` for the sentence of `cs-stripe` that `main` corrected on
+2026-11-30 (`66bd3f7`). The reviewer reads these texts too.
 
 ## 5. Release, deployment, verification, rollback
 

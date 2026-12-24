@@ -264,7 +264,7 @@ def _phase_receipts(events):
                                          for row in candidates[0]["human_work"])
                     status = re.match(r"(?:Error: )?Exit code (\d+)\n", output)
                     error_status = int(status[1]) if status else None
-                    discovery_complete = len(candidates) == 1 and candidates[0]["read_incomplete"] is None and all(
+                    discovery_complete = len(candidates) == 1 and candidates[0]["read_incomplete"] is None and candidates[0].get("local_state_error") is None and all(
                         isinstance(candidates[0][k], list) for k in ("open", "human_work", "assignment_audit", "operational_fixture_discovery")) and (
                         block.get("is_error", False) is False or (
                             candidates[0]["assignment_incomplete"] is True and held_count > 0 and error_status == 3 and
@@ -1326,12 +1326,19 @@ def _check_executor_resolution(job,resolution):
 # read completely, and that passed every other health check, did its work on
 # what it could read. Its verdict stays in the owner notice; its exit code is
 # the one of a completed run.
-INCOMPLETE_READS = frozenset({'mailbox_read_incomplete', 'assignment_read_incomplete'})
+INCOMPLETE_READS = causal.INCOMPLETE_READS
+
+
+def _health_notice(attempt: Attempt, ctx: dict[str, Any]) -> dict[str, Any]:
+    # The clone's own records are a file of the clone: neither engine nor mailbox takes part.
+    source = "Clone" if attempt.health_failure == "local_state_unreadable" else "Engine"
+    return diagnostics.stopped(attempt.health_failure, {"provider": source}, ctx)
 
 
 def _health_exit(attempt: Attempt, recorded: bool) -> int:
     if attempt.health_failure in INCOMPLETE_READS and attempt.read_gap_completed and recorded:
         print(f"operator: run completed with an incomplete read ({attempt.health_failure})", flush=True)
+        causal.decision('supervisor_completion', 'run_completed_with_read_gap', layer='supervisor', outcome='accepted', method='operator.tick', replace=True)
         return 0
     return 1
 
@@ -1503,7 +1510,7 @@ def _run_tick(claude_bin: str, denies: list[str], *, prompt: str = "/cs-operator
         causal.select(primary)
         if primary.health_failure:
             recorded = _notice(settings, state, "stopped", reason=primary.health_failure,
-                               diagnostic=diagnostics.stopped(primary.health_failure, {"provider": "Engine"}, ctx))
+                               diagnostic=_health_notice(primary, ctx))
             code = _health_exit(primary, recorded)
             if code == 0:
                 _clear_quota_wait(settings)
@@ -1591,7 +1598,7 @@ def _run_tick(claude_bin: str, denies: list[str], *, prompt: str = "/cs-operator
     if _successful(fallback):
         if fallback.health_failure:
             recorded = _notice(settings, state, "stopped", reason=fallback.health_failure,
-                               diagnostic=diagnostics.stopped(fallback.health_failure, {"provider": "Engine"}, ctx))
+                               diagnostic=_health_notice(fallback, ctx))
             code = _health_exit(fallback, recorded)
             if code == 0:
                 _clear_quota_wait(settings)

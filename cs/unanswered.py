@@ -847,6 +847,7 @@ def _discovery_configuration(settings):
 
 
 def _discovery_record(record):
+    from .operator_health import discovery_exit
     out = _discovery_decode(record["out"])
     if set(out) - {"configuration", "observation", "result", "code"}:
         raise ValueError("unknown discovery checkpoint field")
@@ -882,7 +883,7 @@ def _discovery_record(record):
                 or any(not isinstance(value.get(key), list) for key in
                     ("open", "handled", "escalated", "human_work", "assignment_audit",
                      "operational_fixture_discovery", "resumed", "automatic", "courtesy"))
-                or out["code"] != (3 if value.get("read_incomplete") or value["assignment_incomplete"] else 0)):
+                or out["code"] != discovery_exit(value)):
             raise ValueError("discovery terminal result malformed")
     return out
 
@@ -1336,7 +1337,7 @@ def _discovery_worker(payload):
     import os
     from pathlib import Path
     from . import config
-    from .operator_health import ARGV, identity, private
+    from .operator_health import ARGV, discovery_exit, identity, private
     from .review import _save_checkpoint
     binding = payload["binding"]
     path = Path(payload["path"])
@@ -1378,7 +1379,7 @@ def _discovery_worker(payload):
     if time.monotonic() >= completion_deadline:
         raise TimeoutError("discovery rendering deadline")
     value["crm_note"] = None
-    out.update(result=value, code=3 if value.get("read_incomplete") or value.get("assignment_incomplete") else 0)
+    out.update(result=value, code=discovery_exit(value))
     json.dumps(value, ensure_ascii=False, indent=2, default=str)
     if time.monotonic() >= completion_deadline:
         raise TimeoutError("discovery output deadline")

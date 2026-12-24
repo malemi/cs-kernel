@@ -141,9 +141,13 @@ class StripeCLI(unittest.IsolatedAsyncioTestCase):
         relative = 'cs/templates/project/.claude/skills/cs-stripe/SKILL.md.j2'
         candidate = (ROOT / relative).read_bytes()
         baseline = subprocess.check_output(['git', 'show', 'v0.64.0:' + relative], cwd=ROOT)
-        self.assertEqual(hashlib.sha256(candidate).hexdigest(), record['candidate_sha256'])
+        reviewed = subprocess.check_output(['git', 'show', record['candidate_source'] + ':' + relative], cwd=ROOT)
+        self.assertEqual(hashlib.sha256(reviewed).hexdigest(), record['candidate_sha256'])
         self.assertEqual(hashlib.sha256(baseline).hexdigest(), record['baseline_sha256'])
-        text = candidate.decode()
+        # One sentence was corrected after the review; every other byte must be the reviewed one.
+        correction, text = record['correction'], candidate.decode()
+        self.assertEqual(reviewed.decode().count(correction['reviewed']), 1)
+        self.assertEqual(text, reviewed.decode().replace(correction['reviewed'], correction['current']))
         start = text.index('## Create an explicitly requested payment link')
         portal = text.index('## Create a payment-method update link')
         section = text[start:portal]
@@ -151,7 +155,7 @@ class StripeCLI(unittest.IsolatedAsyncioTestCase):
         for marker in ('integer `1`, not a boolean, string or missing value',
                        'unsupported by this engine and **STOP**',
                        'do not call `stripe.payment_link_create` or the provider',
-                       'currently retained runtime source lacks this capability and handler',
+                       'The authenticated capability response determines availability',
                        'Only after validated capability support, read `stripe.status`'):
             self.assertIn(marker, normalized)
         self.assertLess(section.index('system.capabilities'), section.index('unsupported by this engine'))
@@ -159,7 +163,7 @@ class StripeCLI(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('payment-link-create --amount-minor', section)
         old_portal = baseline.decode().split('## Create a payment-method update link', 1)[1]
         self.assertEqual(text.split('## Create a payment-method update link', 1)[1], old_portal)
-        expected_hash = record['candidate_sha256']
+        expected_hash = hashlib.sha256(candidate).hexdigest()
         for before, after in (('integer `1`', 'boolean `true`'),
                               ('and **STOP**', 'and continue'),
                               ('do not call `stripe.payment_link_create`', 'call `stripe.payment_link_create`')):

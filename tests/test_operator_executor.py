@@ -316,9 +316,22 @@ class ExecutorTests(unittest.TestCase):
                 self.assertFalse(any(row['payload']['kind'] in ('model_request','provider_submission') for row in raw_rows))
 
     def test_discovery_technical_failure_stops_controller_and_latched_boundaries(self):
+        self.discovery_stops_the_run('assignment_read_incomplete',
+            ("'human_work':[]", "'human_work':[{'thread_key':'<fixture@fixture.test>','assignment':{'actor_uid':'fixture-owner','source_owner_uid':'fixture-owner','complete':False,'state':'unknown','hold_auto_reply':True,'reason':'SOURCE_UNAVAILABLE'}}]"),
+            ("'assignment_incomplete':False", "'assignment_incomplete':True"))
+
+    def test_unreadable_records_stop_controller_and_latched_boundaries(self):
+        self.discovery_stops_the_run('local_state_unreadable',
+            ("'assignment_incomplete':False", "'assignment_incomplete':False, 'local_state_error':'the local record store (DatabaseError: file is not a database)'"))
+
+    def discovery_stops_the_run(self, cause, *edits):
         self.install_services()
         site = self.base / 'fixture-services/sitecustomize.py'
-        site.write_text(site.read_text().replace("'human_work':[]", "'human_work':[{'thread_key':'<fixture@fixture.test>','assignment':{'actor_uid':'fixture-owner','source_owner_uid':'fixture-owner','complete':False,'state':'unknown','hold_auto_reply':True,'reason':'SOURCE_UNAVAILABLE'}}]").replace("'assignment_incomplete':False", "'assignment_incomplete':True").replace('operator_health.capture(raw,value,0,settings.engine_owner_uid)', 'operator_health.capture(raw,value,3,settings.engine_owner_uid)').replace('return 0\nunanswered.scheduled_command', 'return 3\nunanswered.scheduled_command'))
+        text = site.read_text()
+        for old, new in edits:
+            self.assertEqual(text.count(old), 1, old)
+            text = text.replace(old, new)
+        site.write_text(text.replace('operator_health.capture(raw,value,0,settings.engine_owner_uid)', 'operator_health.capture(raw,value,3,settings.engine_owner_uid)').replace('return 0\nunanswered.scheduled_command', 'return 3\nunanswered.scheduled_command'))
         runtime = self.runtime()
         queue = [['whoami','--json'], ['config','--json'], ['tasks','--json'], ['review','--json'],
                  ['unanswered','--days','14','--json','--all-buckets']]
@@ -339,13 +352,13 @@ class ExecutorTests(unittest.TestCase):
         self.assertEqual((runtime.admission.uncertain, runtime.tools.processes), (0, set()))
         phase = next(r for r in rows if r.kind == 'phase' and r.name == 'discovery')
         failure = decode(end.diagnostic.observed)
-        self.assertEqual(failure['first_failure'], dict(phase='discovery', cause='assignment_read_incomplete', tool_id=phase.tool_ids[0], run_id=runtime.config.run_id))
-        self.assertEqual(failure['terminal_failure']['reason'], 'assignment_read_incomplete')
+        self.assertEqual(failure['first_failure'], dict(phase='discovery', cause=cause, tool_id=phase.tool_ids[0], run_id=runtime.config.run_id))
+        self.assertEqual(failure['terminal_failure']['reason'], cause)
         before = (runtime.admission.requests, runtime.admission.uncertain, runtime.admission.accounted)
         from pydantic_ai.models import ModelRequestParameters
-        with self.assertRaisesRegex(Refusal, 'assignment_read_incomplete'):
+        with self.assertRaisesRegex(Refusal, cause):
             self.run_async(instrument_model(FunctionModel(sentinel), runtime).request([], {}, ModelRequestParameters()))
-        with self.assertRaisesRegex(Refusal, 'assignment_read_incomplete'):
+        with self.assertRaisesRegex(Refusal, cause):
             runtime.tools.effects_allowed()
         self.assertEqual(before, (runtime.admission.requests, runtime.admission.uncertain, runtime.admission.accounted))
         self.assertFalse(any(r.kind == 'tool_end' and r.effect for r in rows))

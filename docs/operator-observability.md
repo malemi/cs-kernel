@@ -129,7 +129,10 @@ The first decisive failure remains authoritative, including a pending notice
 write failure before a healthy child starts. A later generic wrapper observation
 cannot erase it. `supervisor_completion/run_verified` is emitted only after the
 actual applicable native, health and notice checks pass; it is not proof that
-every customer received a reply. Legitimate hold/empty controls stay distinct
+every customer received a reply. `supervisor_completion/run_completed_with_read_gap`
+marks a run whose only defect is a mailbox or an assignment that it could not read
+completely. It closes the earlier problems of the scheduled run as `run_verified` does,
+except such an incomplete read. Legitimate hold/empty controls stay distinct
 from technical faults. Upstream cause remains unknown when not evidenced.
 Legacy events retain their missing historical cause; they are not rewritten.
 
@@ -395,7 +398,13 @@ Supervisor technical notices and the former operational-notice SMTP helper now
 record filesystem evidence. A queued notice is removed only after durable
 recording succeeds; failure retains the queue, with no user-mail fallback.
 Restricted original notice data stays in owner-private `notice-evidence/` with
-safe references in the problem file. No routine technical mail is sent to users.
+safe references in the problem file. The supervisor writes a notice when the outcome of
+the scheduled run changes, and a new notice closes the earlier ones: the inbox shows the
+last outcome only, and none after a run that the main service completed. A notice from
+before `v0.77.1` closes in the same way when it holds a `causal` record or reports the
+backup service. Any other notice, one of the kind `incident` or `watchdog` for example,
+closes with the first notice of the scheduled run after 30 days. No routine technical
+mail is sent to users.
 Ordinary authorized business/test-mail paths retain their existing controls.
 A process already running older imported code retains that version until it
 finishes; installation alone does not hot-patch it. No pre-cutover supervisor

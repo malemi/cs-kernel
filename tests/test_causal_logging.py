@@ -25,10 +25,77 @@ from cs.monitor_details import safe_detail
 from cs.observability_store import _validate_event
 
 
+def native_program():
+    source = ast.parse(Path('tests/test_operator_health.py').read_text())
+    return next(ast.literal_eval(node.value) for node in source.body if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == 'FAKE' for target in node.targets))
+
+
 class CausalTests(unittest.TestCase):
+    def test_a_stop_stays_in_the_inbox_until_a_run_completes(self):
+        """Unreadable records stop every run. The collector and the notice recorder of
+        one clone write the same inbox, and a completed run closes what both opened."""
+        async def intake(settings):
+            return None
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            binary = root / 'native'
+            binary.write_text(native_program())
+            binary.chmod(0o700)
+            records = root / 'records.db'
+            env = {**os.environ, 'HOME': directory, 'HEALTH_PYTHON': sys.executable, 'RECORDS': str(records),
+                   'PYTHONPATH': str(Path.cwd()), 'CS_HEADLESS_SEND': '', 'CS_OPERATOR_HEADLESS': ''}
+            with patch.dict(os.environ, env), patch.object(recovery.config, 'load', side_effect=lambda: Settings(slug='causal', engine_owner_uid='owner')), patch.object(recovery, '_mail_intake', intake), patch('smtplib.SMTP', side_effect=AssertionError('no SMTP')):
+                settings = recovery.config.load()
+                config = MonitorConfig(mode='filesystem', clone_label='sample', scan_seconds=600, monitor_id='a'*32, owner_uid='owner', state_dir=str(root/'monitor'), expected_start_utc=int(time.time()), components=[Component(id='operator', kind='kernel', local_root=str(store_for(settings).root))])
+                installed = settings.state_dir/'observability'/'deployment'/'monitor.json'
+                for folder in (settings.state_dir, installed.parent.parent, installed.parent):
+                    folder.mkdir(mode=0o700, exist_ok=True)
+                installed.touch(0o600)
+                installed.write_text(config.model_dump_json())
+
+                def run(case, code):
+                    """One scheduled run, one collection, and what the inbox then holds."""
+                    os.environ['HEALTH_CASE'] = case
+                    self.assertEqual(recovery.run(str(binary), ['Write']), code, case)
+                    done = subprocess.run([sys.executable, '-m', 'cs', 'monitor', 'once', '--config', str(installed)], capture_output=True, text=True, env=env)
+                    rows = json.loads((root/'monitor'/'problems.json').read_text())['problems']
+                    self.assertEqual(done.returncode, int(bool(rows)), done.stdout + done.stderr)
+                    return sorted((row['stage'], row['evidence']['causal']['cause']) for row in rows)
+
+                def everywhere(cause):
+                    return [('alert', cause), ('context', cause), ('launch', cause)]
+
+                self.assertEqual(run('empty', 0), [])
+                records.write_bytes(b'this is no database' * 100)
+                self.assertEqual(run('records', 1), everywhere('local_state_unreadable'))
+                self.assertEqual(run('records', 1), everywhere('local_state_unreadable'))
+                # The next run stops for another reason: that notice replaces the first,
+                # and what the collector found stays until a run completes.
+                self.assertEqual(run('early_draft', 1), sorted([('alert', 'discovery_inspection_incomplete'),
+                    ('context', 'discovery_inspection_incomplete'), ('context', 'local_state_unreadable'),
+                    ('launch', 'local_state_unreadable')]))
+                self.assertEqual(run('records', 1), sorted(everywhere('local_state_unreadable')
+                    + [('context', 'discovery_inspection_incomplete')]))
+                records.unlink()
+                # A run that misses one conversation has completed the rest. Only its
+                # own incomplete read stays open, until a run without one.
+                gap = [('alert', 'assignment_read_incomplete'), ('context', 'assignment_read_incomplete')]
+                self.assertEqual(run('technical', 0), gap)
+                self.assertEqual(run('technical', 0), gap)
+                self.assertEqual(run('empty', 0), [])
+                # Straight from the stop to a run without a defect.
+                records.write_bytes(b'this is no database' * 100)
+                self.assertEqual(run('records', 1), everywhere('local_state_unreadable'))
+                records.unlink()
+                self.assertEqual(run('records', 0), [])
+                ends = [event['causal'] for event in store_for(settings).events(limit=200)['events']
+                        if event.get('method') == 'operator.tick' and event['status'] == 'result']
+                self.assertEqual({(end['check'], end['cause'], end['outcome']) for end in ends},
+                                 {('supervisor_completion', 'run_verified', 'accepted'),
+                                  ('supervisor_completion', 'run_completed_with_read_gap', 'accepted')})
+
     def test_real_supervisor_cli_collector(self):
-        source = ast.parse(Path('tests/test_operator_health.py').read_text())
-        fixture = next(ast.literal_eval(node.value) for node in source.body if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == 'FAKE' for target in node.targets))
+        fixture = native_program()
         fixture = fixture.replace("    if case=='send_success':", "    if case=='counts': use('.venv/bin/python -m cs unanswered --days 14 --json --all-buckets',output,'discovery2',child.returncode!=0)\n    if case=='send_success':")
         fixture = fixture.replace("'type':'result','is_error':False,", "'type':'result','is_error':False,'terminal_reason':'completed','total_cost_usd':3.158979,")
         async def intake(settings):

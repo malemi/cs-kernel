@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from .monitor_config import Component, Schedule
 from .monitor_store import MAX_VALUE_BYTES
+from .observability_causal import INCOMPLETE_READS
 
 # What one saved state may weigh. The rest of the stored value is room for the
 # coverage gaps that a scan adds after the last observation.
@@ -240,7 +241,12 @@ def matching_evidence(previous: dict, event: dict, *, verified: bool) -> bool:
                 and previous.get("method") == event.get("method") == "draft.prepare")
     elif previous.get("causal"):
         old, new = previous['causal'], event.get('causal')
-        if not new or new['check'] != 'supervisor_completion' or new['cause'] != 'run_verified' or new['outcome'] != 'accepted':
+        if not new or new['check'] != 'supervisor_completion' or new['outcome'] != 'accepted':
+            return False
+        # A run that could not read one part completed the rest: it is evidence
+        # against every earlier fault except an incomplete read.
+        if new['cause'] != 'run_verified' and (new['cause'] != 'run_completed_with_read_gap'
+                                               or old['cause'] in INCOMPLETE_READS):
             return False
         if event.get('method') != 'operator.tick' or any(not new['refs'][key] or new['refs'][key] != event.get(key) for key in ('run_id', 'attempt_id')):
             return False

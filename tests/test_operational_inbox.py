@@ -232,6 +232,46 @@ class InboxTests(unittest.TestCase):
         root, _, _ = location(settings)
         self.assertEqual(json.loads((root / "problems.json").read_text())["problem_count"], 1)
 
+    def test_a_newer_notice_of_the_scheduled_run_replaces_the_earlier_ones(self):
+        from cs.send_mail import send_operational_notice
+        settings = SimpleNamespace(state_dir=self.root, engine_owner_uid="owner", slug="example")
+        root, _, _ = location(settings)
+        def shown():
+            return {row["id"] for row in json.loads((root / "problems.json").read_text())["problems"]}
+        # An incident of the collector's own service is not a state of the scheduled run.
+        incident = send_operational_notice(settings, "a" * 32, "incident", 1)
+        first = record_notice(settings, {"status": "stopped", "reason": "auth"})
+        self.assertEqual(shown(), {incident, first})
+        second = record_notice(settings, {"status": "stopped", "reason": "timeout"})
+        self.assertEqual(shown(), {incident, second})
+        backup = record_notice(settings, {"status": "fallback", "reason": "model"})
+        self.assertEqual(shown(), {incident, backup})
+        # The first cause comes back: its notice opens again.
+        self.assertEqual(record_notice(settings, {"status": "stopped", "reason": "auth"}), first)
+        self.assertEqual(shown(), {incident, first})
+        # Notices of releases that recorded no method, in the forms that they stored.
+        store = MonitorStore(root, "owner")
+        now, day = time.time(), 86400
+        with store.connect() as db:
+            db.executemany(
+                "INSERT INTO incidents(id,component,cause,first,last,active,revision,detail) "
+                "VALUES (?, ?, 'operation-failure', ?, ?, 1, 1, ?)",
+                [(key * 64, component, last, last, json.dumps({"stage": "alert", "reason": "unknown", **detail}))
+                 for key, component, last, detail in (
+                     ("1", "operator-notices", now - day, {"level": "ERROR", "causal": {"cause": "terminal_error"}}),
+                     ("2", "operator-notices", now - day, {"level": "WARNING"}),
+                     ("3", "operator-notices", now - 29 * day, {"level": "ERROR"}),
+                     ("4", "operator-notices", now - 31 * day, {"level": "ERROR"}),
+                     ("5", "operator", now - 31 * day, {"level": "WARNING", "method": "operator.tick"}))])
+        record_notice(settings, {"status": "primary", "reason": ""})
+        # Neither the incident, nor a notice whose origin its row does not tell, nor a
+        # problem that the collector found is closed by a notice. After 30 days the
+        # second of these is, because no scan would ever do it.
+        self.assertEqual(shown(), {incident, "3" * 64, "5" * 64})
+        with store.connect() as db:
+            closed = db.execute("SELECT last FROM incidents WHERE id=?", ("1" * 64,)).fetchone()[0]
+        self.assertAlmostEqual(closed, time.time(), delta=60)
+
     def test_unwritable_or_symlink_projection_is_failure(self):
         self.source.emit("cli", "failed", reason="auth")
         root = Path(self.config.state_dir)

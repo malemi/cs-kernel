@@ -5,5 +5,12 @@
   "baseline_sha256": "25622bd8181f1352b0f2153fd334cfd8771492853a5d2932c6427e704758a06a",
   "candidate_sha256": "c1673e30c60e659f2c0b13037667488f9682685cfa6e4998d95b8582ecac1c0b",
   "historical_section_source": "b360b47f4921cf217bf4cf50062a9478ef484dc8:cs/templates/project/.claude/skills/cs-stripe/SKILL.md.j2",
-  "runtime_capability_supported": false
+  "runtime_capability_supported": false,
+  "candidate_source": "v0.77.0",
+  "correction": {
+    "commit": "66bd3f74439156192116156e39b20d86b309f0d6",
+    "reason": "The engine offers stripe.payment_link_create, so the answer of system.capabilities decides. Nothing else differs from the reviewed text.",
+    "reviewed": "   The currently retained runtime source lacks this capability and handler;\n   instructions alone do not install them. Only after validated capability\n   support, read `stripe.status` and continue with its existing account guards.\n",
+    "current": "   The authenticated capability response determines availability. Only after\n   validated capability support, read `stripe.status` and continue with its\n   existing account guards.\n"
+  }
 }

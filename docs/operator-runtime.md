@@ -149,7 +149,8 @@ proof belongs to the private-adoption plan, not the older691delivery proof.
 
 The installed fail-fast control terminates after a validated discovery
 `assignment_read_incomplete` phase through the existing failed-job cleanup path.
-It preserves the one-time discovery recovery and legitimate complete business
+From `v0.77.1` a validated `local_state_unreadable` phase ends the job in the same
+way. It preserves the one-time discovery recovery and legitimate complete business
 holds. The held phase and first-cause references remain in the journal; no later
 model request, reservation or business tool starts in that attempt.
 
@@ -393,18 +394,27 @@ person is already answering it.
 | Campaigns in the review (`campaigns_error`) | Goes on with the campaigns that were read. |
 | Tasks in the review (`tasks_error`) | Goes on. It takes its tasks from `cs tasks --json`, which must be complete. |
 | Company assignments in the review (`assignments_error`), or a review that stopped early (`review_incomplete`) | Goes on when the draft list is complete. |
-| Taken-over contacts or contacts answered elsewhere, in the review (`escalated_error`, `handled_out_of_band_error`) | Goes on. The discovery reads the same records itself. |
-| The same records, or the contacts that asked for no mail, in the discovery (`local_state_error`) | Selects no conversation: each one is held as `local_state_unreadable`. |
+| Taken-over contacts or contacts answered elsewhere, in the review (`escalated_error`, `handled_out_of_band_error`) | Goes on. The discovery reads the same records itself, for the contacts who wrote in the last 14 days. |
+| The clone's own records in the discovery (`local_state_error`): taken-over contacts, contacts answered elsewhere, contacts that asked for no mail | Selects no conversation: each one is held as `local_state_unreadable`. Nobody is answered, so the run ends as failed (exit 1) with that notice, at every tick until the records can be read. |
 | Taken-over contacts, in a campaign | Withholds every delivery (`delivery_blocked`), and the senders refuse. Replies stay in the worklist. |
 | An open company assignment, of this mailbox or of a colleague | Holds that conversation. |
 | A closed company assignment of a contact that a person took over | Holds that conversation. |
+| A contact that a person took over and who has not written in the last 14 days | Is not held by the code. When it has an open engine task, or a draft whose verdict is not `ready`, the run can select that conversation. `cs dossier` then answers `STOP`, and only the instructions of the skill make the run obey it. |
 | Who owns a conversation (state `unknown`) | Holds that conversation and records the notice `assignment_read_incomplete`. The Pydantic executor stops there. |
 | The drafts in the mailbox (`drafts_error`, `drafts_reconcile_error`) | Stops before the discovery with `review_inventory_incomplete`: without that list the run could write a second answer. |
 
+A run that could not tell the owner of one conversation, and is healthy otherwise, did
+its work on the rest: it leaves its notice and ends with exit 0. A run without the
+clone's own records answered nobody: its problem stays open in the inbox, and the first
+later run that completes closes it.
+
 `cs/operator_inventory_material.py` declares every field that `cs review --json` can
 write, and an undeclared one stops the run. `tests/test_operator_inventory_material.py`
-reads the field names from `cs/review.py` and publishes the output of the real
-commands with each part failing, so a new field without its declaration fails there.
+reads the names of the top-level fields from `cs/review.py` and publishes the output of
+the real commands with each part failing, so a new top-level field without its
+declaration fails there. A new field inside a draft, a task or an assignment fails there
+only when the test data produces it. That data holds one draft with the verdict `ready`
+and one task written by hand, not by the engine.
 
 The workset, foreground/inventory and typed read-outcome repairs are installed
 in both clones. Bounded selection
@@ -525,7 +535,8 @@ captures the complete output of the canonical
 explicit operational acceptance. `CS_OPERATOR_ACCEPTANCE_RECEIPT` and its
 existing nonce enable the private receipt path. With capture disabled, the CLI
 performs no optional receipt I/O. Capture preserves ordinary stdout, stderr,
-semantic exit and business decisions; exit 3 remains incomplete/held work.
+semantic exit and business decisions; exit 3 remains incomplete/held work, or records
+of the clone that could not be read.
 
 The [helper](../cs/operator_discovery_receipt.py) uses an isolated capture worker
 under a five-second parent deadline, retaining the actual CLI parent's process

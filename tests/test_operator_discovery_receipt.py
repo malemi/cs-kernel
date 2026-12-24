@@ -107,10 +107,10 @@ sys.stdout.buffer.write(p.stdout);sys.stdout.buffer.flush()
 sys.stderr.buffer.write(p.stderr);sys.stderr.buffer.flush()
 sys.exit(p.returncode)
 '''
- for held in (False, True):
-  case=root/('held' if held else 'clean');case.mkdir(mode=0o700)
+ for held, records in ((False, None), (True, None), (True, 'the local record store (DatabaseError: file is not a database)')):
+  case=root/('records' if records else 'held' if held else 'clean');case.mkdir(mode=0o700)
   destination=case/'receipt';nonce=uuid.uuid4().hex
-  value={'open':[], 'resumed':[], 'handled':[], 'escalated':[], 'human_work':[{'assignment':{'complete':False,'hold_auto_reply':True}}] if held else [], 'assignment_audit':[], 'operational_fixture_discovery':[], 'read_incomplete':None, 'assignment_incomplete':held}
+  value={'open':[], 'resumed':[], 'handled':[], 'escalated':[], 'human_work':[{'assignment':{'complete':False,'hold_auto_reply':True}}] if held else [], 'assignment_audit':[], 'operational_fixture_discovery':[], 'read_incomplete':None, 'assignment_incomplete':held, 'local_state_error':records}
   cwd_marker=Path('/tmp')/('claude-'+uuid.uuid4().hex+'-cwd')
   shell=receipt.CLEANUP+" && eval '"+receipt.COMMAND+"' < /dev/null && pwd -P >| "+str(cwd_marker)
   env=dict(os.environ,CS_OPERATOR_ACCEPTANCE_RECEIPT=str(destination),CS_OPERATOR_ACCEPTANCE_NONCE=nonce,
@@ -155,6 +155,18 @@ sys.exit(p.returncode)
    use={'phase':'discovery','tool_use_id':tool,'session_id':session,'command_digest':receipt.sha(receipt.COMMAND.encode())}
    phase={**use,'is_error':False,'error_status':None,'discovery_complete':False}
    phases=[copy.deepcopy(phase)];receipt.join([use],phases,events,child,'offline-owner',producer)
+   if records:
+    # Same capture and same exit, but the clone could not read its own records:
+    # no discovery of this run may count as complete.
+    from cs import operator_recovery as recovery
+    assert record['exit_code']==3 and phases[0]['discovery_complete'] is False,phases
+    printed={**raw_result,'is_error':True,'content':'Exit code 3\n'+stdout.decode()}
+    turns=[events[1],{**events[5],'message':{'content':[printed]}}]
+    with patch.object(recovery.config,'load',return_value=SimpleNamespace(engine_owner_uid='offline-owner',founder_sweep_account='')):
+     assert [row['discovery_complete'] for row in recovery._phase_receipts(turns)[1]]==[False]
+     printed['content']=printed['content'].replace(json.dumps(records),'null')
+     assert [row['discovery_complete'] for row in recovery._phase_receipts(turns)[1]]==[True]
+    continue
    assert phases[0]['discovery_complete'] is True,phases
    assert phases[0]['is_error'] is False and phases[0]['error_status'] is None
    assert phases[0]['automatic_completion']['exit_code']==code

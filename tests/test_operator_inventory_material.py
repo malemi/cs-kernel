@@ -331,11 +331,13 @@ class ProducerTests(unittest.TestCase):
                     value = sweep(settings, days=14) | {'crm_note': None}
                     unanswered._publish_discovery({'normal': True, 'cleanup_complete': True, 'value': value,
                         'configuration': unanswered._discovery_configuration(settings),
-                        'code': 3 if value['read_incomplete'] or value['assignment_incomplete'] else 0,
+                        'code': operator_health.discovery_exit(value),
                         'publication_deadline': time.monotonic()+60, 'final_deadline': time.monotonic()+61})
                     self.assertEqual(operator_health.assess(context, child, 'owner'),
-                                     'assignment_read_incomplete' if fault == 'colleague' else '', spoken.getvalue())
-                    self.assertTrue(operator_health.read_gap_only(context, 'owner'))
+                                     {'colleague': 'assignment_read_incomplete',
+                                      'local records': 'local_state_unreadable'}.get(fault, ''), spoken.getvalue())
+                    # Unreadable records answer nobody: the run may not end as a completed one.
+                    self.assertEqual(operator_health.read_gap_only(context, 'owner'), fault != 'local records')
                 payload = json.loads((directory/'workset-review.json').read_text())['payload']
                 discovery = json.loads((directory/'discovery.json').read_text())['discovery']
                 return payload, (directory/'inventory-view.jsonl').read_text(), discovery

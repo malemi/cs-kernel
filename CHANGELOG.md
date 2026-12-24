@@ -4,8 +4,10 @@
 
 Three repairs of what happens after a failure: the next step that a command prints,
 the inbox that `cs-diagnose` reads, and a scheduled run that stopped for everybody
-when one part of its review could not be read. No option, exit code or setting
-changes.
+when one part of its review could not be read. No option or setting changes. One exit
+code does: when the clone cannot read its own records, `cs unanswered --json` ends with
+3 and the scheduled run with 1. The version stays a PATCH, as for the exit code of
+`v0.73.1`: only what follows a failure changes.
 
 **A printed next step runs as it is printed.** `cs draft-reply` began its next steps
 with the display name of the clone (`mrcall-cs draft-reply …`), which no shell
@@ -32,7 +34,12 @@ state of a component, the inbox says so with the coverage gap `observer-capacity
 **What the inbox shows.** The newest problem of every kind comes first, so a fault
 that repeats thousands of times no longer hides the others. A failure is closed
 only by recorded evidence, not because it left the state. A problem that no scan has
-seen for 30 days is deleted.
+seen for 30 days is deleted. A notice about the scheduled run closes the earlier ones,
+and a run that the main service completed leaves none open; until now every notice
+stayed open for ever. A run that completed, but could not read one mailbox or one
+conversation completely, now also closes the earlier problems of the scheduled run,
+except such an incomplete read. On Café 124 about every second run is of that kind, and
+a repaired fault could stay open there.
 
 **An old inbox is reported.** `cs monitor status`, `cs monitor events` and `cs logs`
 return `inbox`, with the time of the last collection and `stale`, which is true
@@ -48,8 +55,9 @@ failure, nor the shape of an open company assignment and of an escalated campaig
 contact. Any one of these stopped the run, and no customer was answered.
 `cs/operator_inventory_material.py` now declares every field that the review can write,
 including the new `problem_collection`: the line about the inbox, or null. A test reads
-the field names from the review code, so a field added later without its declaration
-fails there. The run now does this:
+the names of the top-level fields from the review code, so one added later without its
+declaration fails there. A new field inside a draft, a task or an assignment fails there
+only when the test data produces it. The run now does this:
 
 - The campaigns, the tasks or the company assignments of the review cannot be read: it
   goes on with the rest, and its report names the part that failed.
@@ -59,7 +67,9 @@ fails there. The run now does this:
   elsewhere, contacts that asked for no mail): any conversation could be one of those, so
   each is held with the reason `local_state_unreadable`, and `local_state_error` says
   what is missing. `cs unanswered` prints it too. It used to read an unreadable record as
-  an empty one.
+  an empty one. Nobody is answered, so the run ends as failed, at every tick until the
+  records can be read. The notice names the file and the way to repair it, and the first
+  run that completes closes the problem.
 - A campaign whose taken-over contacts cannot be read delivers nothing. `cs campaign
   pending` says so in `delivery_blocked`, and the senders refuse. Replies stay in the
   worklist.
@@ -101,15 +111,18 @@ of a mail or a draft. The checks send nothing and create no draft. On each clone
 the candidate before publication and again after the installation, run the installed
 safety suites and the read-only commands, `cs campaign pending` among them, and then:
 
-1. One pass with scheduled origin in the clone's folder: the `CS_OPERATOR_HEALTH_CONTEXT` of a scheduled run with `workset_enabled`
-   true and a new private directory, then `cs tasks --json`, `cs review --json` and
+1. One pass with scheduled origin in the clone's folder: the
+   `CS_OPERATOR_HEALTH_CONTEXT` of a scheduled run with `workset_enabled` true and a
+   new private directory, then `cs tasks --json`, `cs review --json` and
    `cs unanswered --days 14 --json --all-buckets`. The last command needs exactly
    these arguments in this order; any other form does not validate the review. It
-   passes when `inventory-view-envelope.json` exists in that directory and
-   `triage_workset.complete` is true. Compare Sent and Drafts before and after: the
-   pass sends nothing and creates no draft. It syncs the mailbox, moves the turn of at
-   most two conversations in the scheduled queue, and the engine may ask its model
-   whether a new mail needs a reply.
+   passes when `inventory-view-envelope.json` exists in that directory,
+   `triage_workset.complete` is true, `local_state_error` is null and no row of
+   `triage_workset.held` has the reason `local_state_unreadable`. The last command
+   ends with 0, or with 3 when `assignment_incomplete` is true. Compare Sent and
+   Drafts before and after: the pass sends nothing and creates no draft. It syncs the
+   mailbox, moves the turn of at most two conversations in the scheduled queue, and
+   the engine may ask its model whether a new mail needs a reply.
 2. `cs draft-reply --check` on a real conversation, and one next step that it prints.
 3. One run of the collector. `cs monitor status` then reports `stale: false`.
 
