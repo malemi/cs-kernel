@@ -148,9 +148,42 @@ class WorksetTests(unittest.TestCase):
         self.assertEqual(self.selected(result), ['<b@example.test>'])
         self.new_run()
         self.observe()
-        discovery['human_work'][0]['assignment']['actor_uid'] = 'foreign'
+        assignment = discovery['human_work'][0]['assignment']
+        assignment['actor_uid'] = 'foreign'
         with self.assertRaises(WorksetError):
             reserve(self.settings, discovery)
+        # A colleague's identity is accepted only from the company task that names it.
+        for creator, accepted in (('another', False), (None, False), ('foreign', True)):
+            with self.subTest(creator=creator):
+                self.new_run()
+                self.observe()
+                assignment.update(source_owner_uid='foreign', task={'creator_uid': creator})
+                if accepted:
+                    self.assertEqual(self.selected(reserve(self.settings, discovery)), ['<b@example.test>'])
+                else:
+                    with self.assertRaises(WorksetError):
+                        reserve(self.settings, discovery)
+
+    def test_unreadable_local_records_hold_every_conversation(self):
+        self.observe([{'id': 't', 'thread_id': '<c@example.test>'}])
+        discovery = self.discovery('a', 'b')
+        discovery['human_work'] = [{'thread_key': '<h@example.test>'}]
+        discovery['local_state_error'] = 'contacts a person took over (OperationalError: database is locked)'
+        result = reserve(self.settings, discovery)
+        self.assertTrue(result['complete'])
+        self.assertEqual((result['selected'], result['deferred']), ([], []))
+        self.assertEqual([(row['thread_key'], row['reason']) for row in result['held']],
+                         [('<h@example.test>', 'human_work')]
+                         + [(f'<{name}@example.test>', 'local_state_unreadable') for name in 'abc'])
+        self.new_run()
+        self.observe()
+        discovery['local_state_error'] = True
+        with self.assertRaises(WorksetError):
+            reserve(self.settings, discovery)
+        self.new_run()
+        self.observe()
+        discovery['local_state_error'] = None
+        self.assertEqual(len(self.selected(reserve(self.settings, discovery))), 2)
 
     def test_guards_and_real_subprocess(self):
         with self.assertRaises(WorksetError):

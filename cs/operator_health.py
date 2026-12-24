@@ -35,6 +35,19 @@ def _ancestry_conflict(result, thread_key):
 
 
 
+def _held_state(assignment):
+    """Whether a held row carries a state that explains the hold. A closed task,
+    and a mail that arrived after it, hold a conversation only when a person took
+    the contact over (`cs escalated`): that hold belongs to the contact and
+    outlives the task."""
+    state = assignment.get('state')
+    if state in ('needs-assignment', 'assigned', 'conflict'):
+        return True
+    return (state in ('closed', 'later-inbound') and assignment.get('complete') is True
+            and any(isinstance(item, dict) and item.get('basis') == 'address_escalation'
+                    for item in assignment.get('provenance') or []))
+
+
 def identity(pid):
     fields = Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()
     return {'pid': pid, 'started_ticks': int(fields[19])}, int(fields[1])
@@ -134,7 +147,7 @@ def assess(context, child, owner):
             assignment = row.get('assignment') if isinstance(row, dict) else None
             if (not isinstance(assignment, dict) or type(assignment.get('complete')) is not bool
                     or assignment.get('hold_auto_reply') is not True
-                    or assignment.get('state') not in ('needs-assignment', 'assigned', 'conflict')
+                    or not _held_state(assignment)
                     or (assignment.get('reason') == 'RFC_ANCESTRY_CONFLICT'
                         and not _ancestry_conflict(assignment, row.get('thread_key')))):
                 decision('ordinary_health_result', 'assignment_read_incomplete', phase='discovery', command='unanswered', method='operator.health.assess')
@@ -207,7 +220,7 @@ def read_gap_only(context, owner):
             unread = assignment.get('state') == 'unknown'
             if (type(assignment['complete']) is not bool or assignment.get('hold_auto_reply') is not True
                     or (unread and assignment['complete'] is not False)
-                    or (not unread and assignment.get('state') not in ('needs-assignment', 'assigned', 'conflict'))
+                    or (not unread and not _held_state(assignment))
                     or (assignment.get('reason') == 'RFC_ANCESTRY_CONFLICT'
                         and not _ancestry_conflict(assignment, row.get('thread_key')))):
                 return False

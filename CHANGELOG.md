@@ -2,8 +2,9 @@
 
 ## v0.77.1 — 2026-12-24 (PATCH)
 
-Two repairs of what a person sees after a failure: the next step that a command
-prints, and the inbox that `cs-diagnose` reads. No option, exit code or setting
+Three repairs of what happens after a failure: the next step that a command prints,
+the inbox that `cs-diagnose` reads, and a scheduled run that stopped for everybody
+when one part of its review could not be read. No option, exit code or setting
 changes.
 
 **A printed next step runs as it is printed.** `cs draft-reply` began its next steps
@@ -40,10 +41,32 @@ seconds for a collection that is writing, instead of reporting the store as
 unreadable. When a collection fails, its log names the exception class and the kernel
 source line.
 
-**A scheduled run reads the new line too.** `cs review --json` has one new field,
-`problem_collection`: this line, or null. The scheduled run validates every field of
-that review before it selects mail, and refuses the whole run on a field it does not
-know. `cs/operator_inventory_material.py` declares the new one.
+**A scheduled run goes on without the part that could not be read.** The scheduled run
+validates every field of `cs review --json` before it selects mail, and refuses the
+whole run on a field it does not know. It did not know five of the fields that name a
+failure, nor the shape of an open company assignment and of an escalated campaign
+contact. Any one of these stopped the run, and no customer was answered.
+`cs/operator_inventory_material.py` now declares every field that the review can write,
+including the new `problem_collection`: the line about the inbox, or null. A test reads
+the field names from the review code, so a field added later without its declaration
+fails there. The run now does this:
+
+- The campaigns, the tasks or the company assignments of the review cannot be read: it
+  goes on with the rest, and its report names the part that failed.
+- A conversation has an open company assignment, of this mailbox or of a colleague, or
+  belongs to a contact that a person took over: only that conversation is held.
+- The clone's own records cannot be read (contacts a person took over, contacts answered
+  elsewhere, contacts that asked for no mail): any conversation could be one of those, so
+  each is held with the reason `local_state_unreadable`, and `local_state_error` says
+  what is missing. `cs unanswered` prints it too. It used to read an unreadable record as
+  an empty one.
+- A campaign whose taken-over contacts cannot be read delivers nothing. `cs campaign
+  pending` says so in `delivery_blocked`, and the senders refuse. Replies stay in the
+  worklist.
+- The list of drafts cannot be read: the run still stops, because it could write a second
+  answer to a customer.
+
+The full table is in `docs/operator-runtime.md`, under "When a part cannot be read".
 
 **After the upgrade.** The first run writes the inbox with the clone's own problems,
 refused replies among them. The engine's events since the stop, about 450,000 per
@@ -67,16 +90,18 @@ therefore also carries nine embedded Desktop modules (`cs/bootstrap.py`,
 `cs/operator_read.py`), which no `cs` command imports, and corrected sentences in the
 templates of `cs-stripe` and `docs/ARCHITECTURE.md`.
 
-**Migration.** Run `cs update`: it changes `cs-diagnose`, `cs-stripe` and
+**Migration.** Run `cs update`: it changes `cs-operator`, `cs-triage-mail`,
+`cs-campaign-tick`, `cs-diagnose`, `cs-stripe`, `campaigns/README.md` and
 `docs/ARCHITECTURE.md`. The store needs no step, and the engine stays as it is.
 
-**Re-collaudo tier: live read-only on BOTH maintained clones, with one scheduled
-pass.** Nothing is sent and no draft is created. The release changes no campaign,
-mailbox reader, auth boundary or permission rule. It does change what a scheduled run
-reads before it selects mail, and the MrCall clone sends from such a run. On each clone:
+**Re-collaudo tier: full on BOTH maintained clones.** The release changes `campaign`
+and what a scheduled run reads before it selects mail, and the MrCall clone sends from
+such a run. It changes no mailbox reader, auth boundary or permission rule, and no text
+of a mail or a draft. The checks send nothing and create no draft. On each clone, with
+the candidate before publication and again after the installation, run the installed
+safety suites and the read-only commands, `cs campaign pending` among them, and then:
 
-1. Before and after the installation, one pass with scheduled origin in the clone's
-   folder: the `CS_OPERATOR_HEALTH_CONTEXT` of a scheduled run with `workset_enabled`
+1. One pass with scheduled origin in the clone's folder: the `CS_OPERATOR_HEALTH_CONTEXT` of a scheduled run with `workset_enabled`
    true and a new private directory, then `cs tasks --json`, `cs review --json` and
    `cs unanswered --days 14 --json --all-buckets`. The last command needs exactly
    these arguments in this order; any other form does not validate the review. It

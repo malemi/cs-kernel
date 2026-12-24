@@ -573,6 +573,11 @@ def cmd_unanswered(args) -> int:
         # the work it may do, not the explanation of what was left out (and for
         # the taken-over rows the whole point is that it may NOT do them).
         _print_json(rows)
+        if d.get("local_state_error"):
+            print(f"LOCAL RECORDS UNREADABLE: {d['local_state_error']}\n"
+                  f"The list on stdout can hold contacts a person took over, "
+                  f"contacts answered elsewhere and contacts that asked for no "
+                  f"mail.", file=sys.stderr)
         if d.get("assignment_incomplete"):
             print("Assignment authority UNKNOWN; held threads are visible in --all-buckets human_work", file=sys.stderr)
             return 3
@@ -706,6 +711,13 @@ def cmd_unanswered(args) -> int:
         # the sections above exist to separate.
         print(f"\n  (engine unavailable: {d['note']} — no autoresponder was "
               f"recognised, so every message reads as needing a reply)")
+    if d.get("local_state_error"):
+        # Neither `note` nor `read_incomplete`: the mail is all here, and what
+        # is missing is this clone's own knowledge of the people in it.
+        print(f"\n  !! LOCAL RECORDS UNREADABLE: {d['local_state_error']}")
+        print("     Contacts a person took over, contacts answered elsewhere and "
+              "contacts that asked for no mail can stand in this list: check "
+              "before you answer.")
     if d.get("read_incomplete"):
         # The OPPOSITE degradation from `note`, so it gets its own sentence.
         # `note` means the list is too WIDE — the engine could not screen, so

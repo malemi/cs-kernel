@@ -41,16 +41,6 @@ would prevent. Delete an entry as the enforcement lands.
      seen, and nothing compares `observed_sequence` with the oldest event left. Report a
      gap when the sequence jumps.
 
-- [ ] **An error in one part of the review stops the whole scheduled run.**
-  Discovered: 2026-12-24; older than `v0.77.1`. `cs/review.py` writes
-  `campaigns_error`, `tasks_error`, `escalated_error` or `handled_out_of_band_error`
-  when it cannot read that part. `cs/operator_inventory_material.py` declares none of
-  them, so the discovery of that run fails with `material_unknown_field`. The same
-  happens with `material_type_invalid` for a review with an open company assignment
-  (`assignments`) and for the other lists without an element shape in
-  `tests/test_operator_inventory_material.py`. Declare the fields and shapes, and extend
-  the test there that takes its payload from the real `cs review --json`.
-
 - [ ] **About fifty messages tell a person to run a bare `cs …`.**
   Discovered: 2026-12-24. `cs/invocation.py` replaced the clone's display name in
   printed commands. Messages that write `cs` as a literal remain, for example in

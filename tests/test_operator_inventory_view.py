@@ -305,13 +305,20 @@ for wrong in (False, True, 0, 1.5, [], {}, [None]):
         pass
     else:
         raise AssertionError('invalid observation digest accepted')
-for bad in (nullable_control({'route_digest': None}), nullable_control(None)):
-    if bad['discovery']['human_work'][0]['assignment']['reply_evidence'][0]['source'] is None:
-        bad['discovery']['human_work'][0]['assignment']['route_digest'] = None
+# The engine answers a null route digest when it cannot read the delivery routes of
+# an assignment. The digest of an observed source is never null.
+unread_routes = nullable_control(None)
+unread_routes['discovery']['human_work'][0]['assignment']['route_digest'] = None
+view.check(unread_routes)
+wrong_digests = [nullable_control({'route_digest': None})]
+for wrong in (False, 1, [], {}):
+    wrong_digests.append(nullable_control(None))
+    wrong_digests[-1]['discovery']['human_work'][0]['assignment']['route_digest'] = wrong
+for bad in wrong_digests:
     try:
         view.check(bad)
     except ValueError:
         pass
     else:
-        raise AssertionError('unrelated null digest accepted')
+        raise AssertionError('invalid route digest accepted')
 print('Optional observation digest: null/string/absent preserve RAW REF policy; wrong types/paths refuse PASS')

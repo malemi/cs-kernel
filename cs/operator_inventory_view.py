@@ -7,20 +7,23 @@ O=['version','actor_uid','space_id','source_id','thread_key','complete','judgeme
 S=['actor_uid','mailbox_id','thread_key','observation_only']
 F=['message_id','provider_folder','provider_uid','provider_uidvalidity','owner_uid','body_sha256']
 AR=['route_digest','current_message_ids','covered_message_ids','reply_evidence']
-SR=['message_id','provider','route_digest','raw_header_digest','content_digest','in_reply_to','recipients']
-GROUPS=['open','handled','escalated','operational_fixture_discovery','human_work','assignment_audit','assignment_incomplete','resumed','automatic','courtesy','note','read_incomplete','crm_note','triage_workset']
+SR=['message_id','provider','route_digest','raw_header_digest','target_header_digest','content_digest','in_reply_to','recipients']
+# Company assignment detail: empty here, or present and shown as a RAW REF.
+TASK_DETAIL=['task','events','current_inbound','covered_inbound']
+SCALARS=['assignment_incomplete','note','read_incomplete','crm_note','local_state_error']
+GROUPS=['open','handled','escalated','operational_fixture_discovery','human_work','assignment_audit','assignment_incomplete','resumed','automatic','courtesy','note','read_incomplete','crm_note','local_state_error','triage_workset']
 def allowed(d,keys):
  if not isinstance(d,dict) or set(d)-set(keys):raise ValueError('REFUSE unknown object fields '+repr(d))
 def validate_types(value,path=()):
  if type(value)is not dict:raise ValueError('REFUSE object type at '+repr(path))
  for key,item in value.items():
   where=path+(key,)
-  if key in ('source','digest') and path[-2:]==('assignment','reply_evidence') and item is None:
+  if item is None and (key in ('source','source_id','digest') and path[-2:]==('assignment','reply_evidence') or key=='route_digest' and path[-1:]==('assignment',)):
    continue
   if key in ['discovery','assignment','provider','triage_workset'] or key=='source' and 'held' not in path:
    if type(item)is not dict:raise ValueError('REFUSE object type at '+repr(where))
    validate_types(item,where)
-  elif key in ['ancestry','provenance','reply_evidence','selected','deferred','held'] or path==('discovery',) and key not in ['assignment_incomplete','note','read_incomplete','crm_note']:
+  elif key in ['ancestry','provenance','reply_evidence','selected','deferred','held'] or path==('discovery',) and key not in SCALARS:
    if type(item)is not list:raise ValueError('REFUSE object-list type at '+repr(where))
    for element in item:validate_types(element,where)
   elif key in ['component_thread_keys','current_message_ids','covered_message_ids','sources','recipients']:
@@ -29,9 +32,11 @@ def validate_types(value,path=()):
    if type(item)is not int:raise ValueError('REFUSE integer type at '+repr(where))
   elif key in ['component_scope_present','complete','authority_complete','hold_auto_reply','observation_only','assignment_incomplete']:
    if type(item)is not bool:raise ValueError('REFUSE boolean type at '+repr(where))
-  elif key in ['task','events','current_inbound','covered_inbound']:
-   if item is not None and not (type(item)is list and not item):raise ValueError('REFUSE nonempty or invalid material type at '+repr(where))
-  elif key in ['note','read_incomplete','crm_note','identity'] or key=='thread_key' and 'held' in path:
+  elif key in TASK_DETAIL:
+   if item not in (None,[]):
+    from .operator_inventory_material import validate
+    validate(item,'discovery.json:/assignment/'+key)
+  elif key in ['note','read_incomplete','crm_note','local_state_error','identity'] or key=='thread_key' and 'held' in path:
    if item is not None and type(item)is not str:raise ValueError('REFUSE nullable-string type at '+repr(where))
   elif key in ['uid','uidvalidity']:
    if type(item)not in [str,int]:raise ValueError('REFUSE provider identifier type at '+repr(where))
@@ -67,20 +72,18 @@ def check(d):
     allowed(r,F if g=='operational_fixture_discovery' else I+['assignment'])
     if 'assignment' not in r:continue
     a=r['assignment'];allowed(a,A+AR)
-    for k in ['task','events','current_inbound','covered_inbound']:
-     if a.get(k) not in (None,[]):raise ValueError('REFUSE material '+k)
-    for p in a.get('provenance',[]):allowed(p,['basis','owner','reason'])
+    for p in a.get('provenance',[]):allowed(p,['basis','owner','reason','assignee_uid'])
     for o in a.get('reply_evidence',[]):
      allowed(o,O+['source','digest'])
      if 'source'not in o:raise ValueError('REFUSE missing observation source')
      if o['source'] is not None:
       allowed(o['source'],S+SR)
       if 'provider'in o['source']:allowed(o['source']['provider'],['folder','uid','uidvalidity'])
-  elif g not in ['assignment_incomplete','note','read_incomplete','crm_note']:raise ValueError('REFUSE group type')
+  elif g not in SCALARS:raise ValueError('REFUSE group type')
 def produce(d,binding):
  bounded(d);validate_binding_types(binding);check(d);legend=[];ids={};out=[]
  def enc(v,key=''):
-  kind={'thread_key':'root','authoritative_thread_key':'root','component_thread_keys':'root','actor_uid':'actor','source_owner_uid':'actor','owner_uid':'actor','space_id':'space','mailbox_id':'mailbox'}.get(key)
+  kind={'thread_key':'root','authoritative_thread_key':'root','component_thread_keys':'root','actor_uid':'actor','source_owner_uid':'actor','owner_uid':'actor','assignee_uid':'actor','space_id':'space','mailbox_id':'mailbox'}.get(key)
   if kind and isinstance(v,str):
    pair=(kind,v)
    if pair not in ids:
@@ -105,8 +108,9 @@ def produce(d,binding):
   table('inventory:'+g,['group','index']+cols,[[g,i]+cells(r,cols) for i,r in enumerate(v)])
   for i,r in enumerate(v):
    if 'assignment'not in r:continue
-   a=r['assignment'];assignments.append([g,i]+cells(a,A)+[len(a.get('current_message_ids',[])),len(a.get('covered_message_ids',[])),len(a.get('reply_evidence',[]))])
-   refs.append([g,i,[[k,len(a[k]) if isinstance(a[k],list) else None] for k in AR if k in a]])
+   a=r['assignment'];detail=[k for k in TASK_DETAIL if a.get(k) not in (None,[])]
+   assignments.append([g,i]+cells({**a,**{k:{'RAW REF':True} for k in detail}},A)+[len(a.get('current_message_ids',[])),len(a.get('covered_message_ids',[])),len(a.get('reply_evidence',[]))])
+   refs.append([g,i,[[k,len(a[k]) if isinstance(a[k],list) else None] for k in detail+[k for k in AR if k in a]]])
    for j,o in enumerate(a.get('reply_evidence',[])):observations.append([g,i,j]+cells(o,O)+([None]*len(S) if o['source'] is None else cells(o['source'],S)))
  table('assignments',['group','index']+A+['current_message_ids_count','covered_message_ids_count','reply_evidence_count'],assignments)
  table('observations',['group','index','observation_index']+O+['source.'+k for k in S],observations)
@@ -115,7 +119,7 @@ def produce(d,binding):
  for name,cols in [('selected',['thread_key','revision','sources']),('deferred',['thread_key','reason','sources']),('held',['thread_key','reason','source','identity'])]:table(name,['index']+cols,[[i]+cells(r,cols) for i,r in enumerate(w[name])])
  table('raw_details',['group','index','present_fields_and_counts'],refs)
  legend_record={'table':'identity_legend','columns':['id','kind','value']}
- notes={'legend':'JSON-lines tables; array rows follow explicit headers. ["absent"] means field absent, null/false/empty retain exact types; four null source.* cells mean source:null, while object sources retain field presence; null observation digest means no verification digest and grants no authority; ["id",ID] resolves typed identities here. All RAW REF detail is UNINSPECTED; selected-root fresh deep reads before effects mandatory. Engine decisions remain authoritative; no MIME authentication claim.','raw_reference_paths':{'root':['output_sha256'],'assignment':['route_digest','current_message_ids','covered_message_ids','reply_evidence'],'observation':['digest'],'source':['message_id','provider.folder','provider.uid','provider.uidvalidity','route_digest','raw_header_digest','content_digest','in_reply_to','recipients']},'lookup':'raw.discovery[group][index].assignment; observation index preserves order; presence of optional RAW REF leaves is inspected from retained raw; reply_evidence count is exact; raw hash binds all details.'}
+ notes={'legend':'JSON-lines tables; array rows follow explicit headers. ["absent"] means field absent, null/false/empty retain exact types; four null source.* cells mean source:null, while object sources retain field presence; {"RAW REF":true} in an assignment cell means that this company assignment detail is present and uninspected; null observation digest means no verification digest and grants no authority; ["id",ID] resolves typed identities here. All RAW REF detail is UNINSPECTED; selected-root fresh deep reads before effects mandatory. Engine decisions remain authoritative; no MIME authentication claim.','raw_reference_paths':{'root':['output_sha256'],'assignment':['task','events','current_inbound','covered_inbound','route_digest','current_message_ids','covered_message_ids','reply_evidence'],'observation':['digest'],'source':['message_id','provider.folder','provider.uid','provider.uidvalidity','route_digest','raw_header_digest','target_header_digest','content_digest','in_reply_to','recipients']},'lookup':'raw.discovery[group][index].assignment; observation index preserves order; presence of optional RAW REF leaves is inspected from retained raw; reply_evidence count is exact; raw hash binds all details.'}
  return '\n'.join(json.dumps(x,ensure_ascii=False,separators=(',',':')) for x in [notes,legend_record]+legend+out)
 
 MAX_BYTES = 4 * 1024 * 1024

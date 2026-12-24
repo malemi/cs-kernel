@@ -12,18 +12,21 @@ We stub `cs.rpc.call_sync` (engine transport) and the mailbox fan-out
 drive `campaign.send_draft()` directly in CS_TRIAGE_MODE=send, dry-run
 (commit=False), for a contact who has never been mailed. Before the removal
 this call went through `_rate_capped()`, which read
-`state.State(settings.db_path).sent_today()` — a real sqlite db this test
-deliberately does NOT provide on the fake settings object, so if the cap
-check were still wired in, this call would raise (missing `db_path`) rather
-than return cleanly; either way proves the mechanism is gone.
+`state.State(settings.db_path).sent_today()`. The record store here is real and
+empty, because the sender reads from it which contacts a person took over, and
+counting today's sends raises: if the cap check were still wired in, this call
+would not return cleanly.
 """
 from __future__ import annotations
 
+import tempfile
 import types
 from pathlib import Path
 
 from cs import campaign, rpc
 from cs import mailboxes as mailboxes_mod
+from cs.state import State
+
 
 def _fan(rows=()):
     """The cross-mailbox fan-out's shape: rows plus the scope they came from.
@@ -61,12 +64,17 @@ def main() -> int:
     # never mailed before, from any mailbox in scope
     mailboxes_mod.sent_to_across = lambda settings, email, days=None: _fan()
 
+    def counted(self):
+        raise AssertionError("a send counted the sends of today")
+
+    State.sent_today = counted
+
+    store = tempfile.TemporaryDirectory()
     settings = types.SimpleNamespace(
         dedup_days=30, email_address="ops@example.test",
         pause_path=Path("/nonexistent-cs-pause-test-dir/CS_PAUSE"),  # CS_PAUSE inactive
         cs_triage_mode="send",
-        # deliberately NO db_path: proves _rate_capped()'s State(db_path) read
-        # is no longer on this path at all.
+        db_path=Path(store.name) / "cs.db",
     )
 
     out = campaign.send_draft(settings, "contact-1", commit=False)

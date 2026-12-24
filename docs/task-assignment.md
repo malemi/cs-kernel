@@ -159,6 +159,11 @@ projection and retain closed audit.
 | `closed` | Exact acknowledged inbound coverage is settled; audit retained. |
 | `later-inbound` | New inbound identity returns operator work without reviving the former assignee. |
 
+An assignment that a colleague created names that colleague as its source owner. A
+scheduled run accepts it only when the company task names the same person as its
+creator. A contact that a person took over (`cs escalated`) stays held after its
+task is closed and after later mail.
+
 A nonautomatic Sent message is a candidate, not proof of human authorship. Peer
 engines must match configured UID and company space. An unreadable required peer
 keeps the overall result unknown even when another peer found a candidate.

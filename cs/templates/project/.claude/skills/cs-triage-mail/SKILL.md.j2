@@ -139,7 +139,8 @@ a middle range or treat tail summaries as inspection of unread rows. No gaps,
 pipelines, redirection, evaluation or custom Python; unreadable/clipped parts
 mean incomplete discovery. Inspect the entire `discovery` object and every
 held row, including `operational_fixture_discovery`, `human_work`,
-`assignment_audit`, `read_incomplete` and `assignment_incomplete`. The quoted
+`assignment_audit`, `read_incomplete`, `assignment_incomplete` and
+`local_state_error`. The quoted
 `output` field transports the same emitted JSON; do not interpret it a second
 time instead of completing `discovery`. All ordinary business guards remain.
 
@@ -300,6 +301,12 @@ sender remains separate; an address takeover still holds that address.
 `resumed`, `automatic`, `courtesy` and `handled` remain visible with their
 existing reasons. The 14-day window and self/ignore filters still apply; this
 is not a complete historical mailbox inventory.
+
+`local_state_error` names the records of this clone that could not be read:
+contacts a person took over, contacts answered elsewhere, contacts that asked
+for no mail. Any `open` row can then be one of them. Draft for nobody and report
+the text; a scheduled run already holds every conversation as
+`local_state_unreadable`.
 
 In a scheduled run, require typed `triage_workset.complete=true` and use only
 its `selected` exact roots for deep triage. The same at-most-two-root reservation

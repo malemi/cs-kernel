@@ -221,9 +221,22 @@ def _row_addresses(row):
     return addresses
 
 
+def _held_by_company(assignment, owner):
+    """A held assignment is this mailbox's own, or its company task names the
+    colleague who created it. The engine reports that colleague as the source
+    owner, and as the actor once the colleague has closed the task."""
+    if not isinstance(assignment, dict):
+        return False
+    task = assignment.get('task')
+    known = {owner, task.get('creator_uid')} if isinstance(task, dict) else {owner}
+    return all(isinstance(assignment.get(key), str) and assignment[key] in known
+               for key in ('actor_uid', 'source_owner_uid'))
+
+
 def _inventory(discovery, observations, owner):
     if (not isinstance(discovery, dict) or 'read_incomplete' not in discovery
             or discovery['read_incomplete'] is not None or type(discovery.get('assignment_incomplete')) is not bool
+            or not isinstance(discovery.get('local_state_error'), (str, type(None)))
             or any(not isinstance(discovery.get(key), list) for key in ('open', 'resumed', 'human_work', 'assignment_audit'))):
         raise ValueError('discovery incomplete')
     candidates, held, blocked, addresses = {}, [], set(), set()
@@ -235,8 +248,7 @@ def _inventory(discovery, observations, owner):
             if not isinstance(row, dict):
                 raise ValueError('invalid held row')
             assignment = row.get('assignment')
-            if assignment is not None and (not isinstance(assignment, dict)
-                    or assignment.get('actor_uid') != owner or assignment.get('source_owner_uid') != owner):
+            if assignment is not None and not _held_by_company(assignment, owner):
                 raise ValueError('foreign or malformed held assignment')
             root = _root(row)
             if root:
@@ -299,6 +311,13 @@ def _inventory(discovery, observations, owner):
             add(row, source, _hash(_stable(row, source)))
     if len(candidates) > 10000:
         raise ValueError('workset capacity exceeded')
+    if discovery.get('local_state_error') is not None:
+        # The clone's own records say which customers a person took over, which
+        # were answered elsewhere and which asked for no mail. Without them any
+        # conversation can be one of those: hold them all and say why.
+        held.extend({'thread_key': root, 'reason': 'local_state_unreadable', 'source': 'discovery'}
+                    for root in sorted(candidates))
+        candidates = {}
     for item in candidates.values():
         item['revision'] = _hash(sorted(set(item.pop('revisions'))))
         item['sources'].sort()

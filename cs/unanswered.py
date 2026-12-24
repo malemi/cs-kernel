@@ -525,14 +525,37 @@ def compute_courtesy(
                       views, settled)[5]
 
 
+def _local_records(settings) -> tuple[set, dict, dict, str | None]:
+    """The clone's own records about its contacts: who asked for no mail, who was
+    answered elsewhere, whom a person took over. Each is read on its own, so one
+    that cannot be read leaves the others in force; the last value names what is
+    missing, or is None."""
+    from .state import State
+
+    values, missing = [set(), {}, {}], []
+    try:
+        state = State(settings.db_path)
+    except Exception as e:  # noqa: BLE001 — the mailbox is still worth listing
+        return (*values, f"the local record store ({type(e).__name__}: {e})")
+    reads = (("contacts that asked for no mail", "do_not_contact_set"),
+             ("contacts answered elsewhere", "handled_out_of_band"),
+             ("contacts a person took over", "escalated_to_human"))
+    for index, (what, name) in enumerate(reads):
+        try:
+            values[index] = getattr(state, name)()
+        except Exception as e:  # noqa: BLE001 — the mailbox is still worth listing
+            missing.append(f"{what} ({type(e).__name__}: {e})")
+    return (*values, "; ".join(missing) or None)
+
+
 def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=None, progress=None, listed_roots=None, projection_observer=None, checkpoint=None, completion_deadline=None) -> dict:
     """IMAP-backed sweep: {"open", "handled", "escalated", "resumed",
-    "automatic", "courtesy", "note", "read_incomplete"}. `handled` rows carry
-    `handled_at` + `handled_reason`; `escalated` rows carry `escalated_at`,
-    `escalated_owner`, `escalated_reason` and `days_escalated`; `courtesy` rows
-    carry the engine's own `reason`.
+    "automatic", "courtesy", "note", "read_incomplete", "local_state_error"}.
+    `handled` rows carry `handled_at` + `handled_reason`; `escalated` rows carry
+    `escalated_at`, `escalated_owner`, `escalated_reason` and `days_escalated`;
+    `courtesy` rows carry the engine's own `reason`.
 
-    **The two degradation channels mean opposite things and must never be
+    **The three degradation channels mean different things and must never be
     merged.**
 
     `note` is non-None only when the ENGINE could not answer for some
@@ -547,7 +570,13 @@ def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=N
     the reassuring "every message reads as needing a reply" over a silently
     short list, which is the opposite of what happened and the dangerous
     direction — `cs/mailboxes.py:1-16`, and "an unreadable mailbox is not a
-    'no'"."""
+    'no'".
+
+    `local_state_error` is non-None when this clone's OWN records could not be
+    read (`_local_records`). The mail is all there, but a contact that a person
+    took over, that was answered elsewhere or that asked for no mail can stand
+    among the open rows. The scheduled run then holds every conversation
+    (`operator_workset._inventory`) and says why."""
     from . import engine_view, gmail_archive
 
     from .review import _stage
@@ -599,22 +628,12 @@ def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=N
     inbound, self_addrs = admit_originals(settings, inbound, self_addrs,
                                           discovery=operational_fixture_discovery)
 
-    ignore = set(settings.system_sender_set)
-    records: dict[str, dict] = {}
-    taken: dict[str, dict] = {}
-    try:
-        from .state import State
-
-        st = State(settings.db_path)
-        # Suppression joins the ignore list, and both halves read a typed entry
-        # the same way (`cs/addr_match.py`): a wildcard suppression that quietens
-        # this sweep also blocks the outreach runner, which is the only version
-        # of "do not contact" worth having.
-        ignore |= st.do_not_contact_set()
-        records = st.handled_out_of_band()
-        taken = st.escalated_to_human()
-    except Exception:
-        pass  # suppression is best-effort; a missing db must not break discovery
+    # Suppression joins the ignore list, and both halves read a typed entry the
+    # same way (`cs/addr_match.py`): a wildcard suppression that quietens this
+    # sweep also blocks the outreach runner, which is the only version of "do
+    # not contact" worth having.
+    suppressed, records, taken, local_state_error = _local_records(settings)
+    ignore = set(settings.system_sender_set) | suppressed
 
     # Ask the engine about the conversations this sweep is actually about, and
     # only those: one cheap archive read each, no LLM, and none at all for the
@@ -632,7 +651,7 @@ def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=N
         latest[key] = max(latest.get(key, date), date)
     ordered = sorted(latest, key=lambda key: (-latest[key].timestamp(), key))
     retained("eligible roots", inbound=inbound, self_addrs=sorted(self_addrs), ignore=sorted(ignore),
-             records=records, taken=taken, roots=ordered,
+             records=records, taken=taken, local_state_error=local_state_error, roots=ordered,
              operational_fixture_discovery=operational_fixture_discovery)
     check_time()
     with _stage("inbound classification"):
@@ -741,7 +760,8 @@ def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=N
             "assignment_incomplete": any(not row["complete"] for row in assignment.values()) or any(
                 not row["assignment"]["complete"] for row in human_work),
             "resumed": resumed, "automatic": automatic, "courtesy": courtesy,
-            "note": note, "read_incomplete": read_incomplete}
+            "note": note, "read_incomplete": read_incomplete,
+            "local_state_error": local_state_error}
 
 
 def open_threads(settings: Settings, days: int) -> list[dict]:
@@ -885,7 +905,8 @@ def _discovery_incomplete(out, reason):
     value["open"].extend(reopened)
     value.update(human_work=held, assignment_audit=audit,
         operational_fixture_discovery=observed.get("operational_fixture_discovery", []),
-        assignment_incomplete=True, note=reason, read_incomplete=reason, crm_note=None)
+        assignment_incomplete=True, note=reason, read_incomplete=reason, crm_note=None,
+        local_state_error=observed.get("local_state_error"))
     return value
 
 

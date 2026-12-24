@@ -271,3 +271,15 @@ for response in [partial] + invalid:
 assert not assignment._ancestry_conflict(partial | {'thread_key':'<root>','authoritative_thread_key':'<root>','component_thread_keys':['<root>']}, '<root>')
 
 print('ordinary health: real CLI subprocess, large artifact, empty/human/technical distinction, failure dedup/recovery, queued zero-model filesystem recording and zero SMTP, supervisor exceptions and foreign/stale/private guards PASS')
+
+# A taken-over contact holds the conversation after its company task is closed.
+from cs.operator_health import _held_state
+escalation = [{'basis': 'address_escalation', 'owner': 'human', 'reason': ''}]
+for state in ('closed', 'later-inbound'):
+    assert _held_state({'state': state, 'complete': True, 'provenance': escalation}), state
+    for unexplained in ({'provenance': []}, {}, {'provenance': [{'basis': 'explicit_manual'}]},
+                        {'provenance': escalation, 'complete': False}):
+        assert not _held_state({'state': state, 'complete': True, **unexplained}), (state, unexplained)
+for state in ('unknown', 'normal', None):
+    assert not _held_state({'state': state, 'complete': True, 'provenance': escalation}), state
+print('Held states: a closed task holds only a taken-over contact PASS')

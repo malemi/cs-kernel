@@ -363,15 +363,18 @@ K2 is section 3. K3 is section 6; its `before` part can start at M0, because it 
 **Gate K**: fresh reviewer, after `bash tests/run.sh` and a check of the engine's real example results (E2 writes one
 JSON per outcome to `$EV/contract/`; the kernel test reads a copy without real data).
 
-### R1. The problem collector starts again, and every printed next step can be run (kernel worker, `v0.77.1`)
+### R1. The collector starts again, printed next steps can be run, a scheduled run goes on (kernel worker, `v0.77.1`)
 
 Acceptance items on `cs-diagnose` need a collector that runs. On both clones it had stopped, because the state of one
 component had passed the limit of 256 KiB for one stored value. `v0.77.0` prints the next step of `cs draft-reply`
-under the display name of the clone, which is not a command.
+under the display name of the clone, which is not a command. The review gained a field in this milestone, and the
+scheduled run refuses a review with a field that it does not know. The same refusal was older for the error fields of
+the review and for an open company assignment, so one of them stopped a whole run and nobody was answered.
 
 Files: `cs/monitor.py`, `cs/monitor_evaluate.py`, `cs/monitor_store.py`, `cs/monitor_cli.py`,
-`cs/operational_inbox.py`, `cs/review.py`, `cs/operator_inventory_material.py`, new `cs/invocation.py` and the
-messages that use it.
+`cs/operational_inbox.py`, `cs/review.py`, new `cs/invocation.py` and the messages that use it. For the scheduled run:
+`cs/operator_inventory_material.py`, `cs/operator_inventory_view.py`, `cs/operator_workset.py`,
+`cs/operator_health.py`, `cs/unanswered.py`, `cs/campaign.py`, `cs/cli.py` and four templates.
 
 - **What it deletes.** Problems not seen again for 30 days leave the inbox. When the store passes three quarters of
   64 MiB, the oldest rows go, first of `seen`, then of `incidents`, then of `events`. When a component's state passes
@@ -381,18 +384,21 @@ messages that use it.
   seen. A scan that stops early continues from there, and a state without it starts from the oldest retained event.
   `inbox_written_at` in the record of the last scan is the time of the last written inbox.
 - **What a person sees.** `cs monitor status`, `cs review` and `cs-diagnose` report an inbox older than one hour.
-  `cs review --json` carries that line in `problem_collection`. The scheduled run validates every field of the review,
-  so `cs/operator_inventory_material.py` declares it.
+  `cs review --json` carries that line in `problem_collection`.
+- **What a scheduled run does when a part cannot be read.** It goes on with the parts that were read and names the
+  failed one. It holds a conversation when the missing part could hide that a person answers it. The table is in
+  [operator runtime](../operator-runtime.md#when-a-part-cannot-be-read). The run still stops without the list of
+  drafts.
 
 Verification: the first scans on the stored state of both clones, loaded into memory from a read-only store, until the
 inbox has caught up; a next step run exactly as printed in each clone's folder; the real review payload of both clones
-accepted by the scheduled material check; a test that passes the output of the real `cs tasks --json` and
-`cs review --json` to that check; the full gate. The live checks before and after the installation are in the `v0.77.1`
-section of `CHANGELOG.md`.
+accepted by the scheduled material check; a test that publishes the output of the real `cs tasks --json` and
+`cs review --json` with each part of the review failing, and takes the field names from the review code; the full gate.
+The live checks before and after the installation are in the `v0.77.1` section of `CHANGELOG.md`.
 
 **Gate R**: a fresh reviewer on the frozen release commit, before publication. The first review, on `c31d203`, returned
 REVISE: the scheduled material check refused `problem_collection`, which would have stopped every scheduled run. The
-repaired commit goes back to that reviewer.
+repaired commit, which also holds the older gap of the same check, goes back to that reviewer.
 
 ## 5. Release, deployment, verification, rollback
 

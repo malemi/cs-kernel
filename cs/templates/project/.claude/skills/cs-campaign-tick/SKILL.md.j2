@@ -61,9 +61,10 @@ converted to success with `|| true` or hidden behind a later command.
   `[campaigns].excluded_campaign`, `cs campaign pending` drops it automatically.
   None is excluded for {{ company_display_name }} today.
 {% endif %}
-- **A finished campaign is finished.** When an entry carries
+- **A blocked campaign is blocked.** When an entry carries
   `delivery_blocked`, its pack says the campaign is over (`status = "done"`,
-  or past its `ends_on`). The kernel has already withheld every send —
+  or past its `ends_on`), or this clone could not read which contacts a person
+  took over; the text says which. The kernel has already withheld every send —
   `held` counts what. Do NOT work around it, do NOT reach for the contact ids
   by hand: report the reason in your summary and move on. If you believe the
   campaign is genuinely still running, that is an escalation for the operator
@@ -118,8 +119,9 @@ Returns JSON: `campaigns[].items[]`, each item carrying an `action`
 (`reconcile` / `send_draft` / `handle_reply` / `evidence_incomplete`), a `contact_id`, the `email`,
 and, when available for a reply, a `thread_id` anchor. The verb sends nothing and mutates
 nothing — it is the worklist only. An entry may also carry
-`delivery_blocked` (the campaign is over: reason + date, with `held` counting
-the sends withheld), `escalated_hold` (deliveries withheld because a human has
+`delivery_blocked` (the reason why nothing is delivered: the campaign is over,
+with the date, or the records of the contacts a person took over cannot be read;
+`held` counts the sends withheld), `escalated_hold` (deliveries withheld because a human has
 personally taken those contacts over — `cs escalated`) or `pack_note` (an
 active campaign that never declared an `ends_on`) — carry all three into your
 report verbatim. An item tagged **`escalated_to`** is a contact somebody is

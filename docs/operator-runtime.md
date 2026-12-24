@@ -371,6 +371,30 @@ operator; separate custom prompts do not acquire these scheduling restrictions.
 Incomplete workset evidence is a technical health failure using existing symbolic
 notices. No model is needed for scheduling, checking or alerting.
 
+### When a part cannot be read
+
+A scheduled run goes on with the parts that were read, and its report names the
+part that failed. A conversation is held when the missing part could hide that a
+person is already answering it.
+
+| What is missing or open | What the run does |
+|---|---|
+| Campaigns in the review (`campaigns_error`) | Goes on with the campaigns that were read. |
+| Tasks in the review (`tasks_error`) | Goes on. It takes its tasks from `cs tasks --json`, which must be complete. |
+| Company assignments in the review (`assignments_error`), or a review that stopped early (`review_incomplete`) | Goes on when the draft list is complete. |
+| Taken-over contacts or contacts answered elsewhere, in the review (`escalated_error`, `handled_out_of_band_error`) | Goes on. The discovery reads the same records itself. |
+| The same records, or the contacts that asked for no mail, in the discovery (`local_state_error`) | Selects no conversation: each one is held as `local_state_unreadable`. |
+| Taken-over contacts, in a campaign | Withholds every delivery (`delivery_blocked`), and the senders refuse. Replies stay in the worklist. |
+| An open company assignment, of this mailbox or of a colleague | Holds that conversation. |
+| A closed company assignment of a contact that a person took over | Holds that conversation. |
+| Who owns a conversation (state `unknown`) | Holds that conversation and records the notice `assignment_read_incomplete`. The Pydantic executor stops there. |
+| The drafts in the mailbox (`drafts_error`, `drafts_reconcile_error`) | Stops before the discovery with `review_inventory_incomplete`: without that list the run could write a second answer. |
+
+`cs/operator_inventory_material.py` declares every field that `cs review --json` can
+write, and an undeclared one stops the run. `tests/test_operator_inventory_material.py`
+reads the field names from `cs/review.py` and publishes the output of the real
+commands with each part failing, so a new field without its declaration fails there.
+
 The workset, foreground/inventory and typed read-outcome repairs are installed
 in both clones. Bounded selection
 does not bound full discovery/review latency or prove a successful native terminal.

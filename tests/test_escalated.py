@@ -353,6 +353,35 @@ def _wiring(db_path: str) -> None:
         "--json is the tick's work list: an escalated contact must not be in it"
     print("OK: sweep() feeds the ledger; the human sees the row, the tick does not")
 
+    # one record that cannot be read leaves the others in force, and is named
+    readable = State.do_not_contact_set
+    State.do_not_contact_set = lambda self: 1 / 0
+    try:
+        d = unanswered.sweep(settings, days=14)
+    finally:
+        State.do_not_contact_set = readable
+    assert [r["email"] for r in d["escalated"]] == ["mine@example.test"], d["escalated"]
+    assert d["local_state_error"] == "contacts that asked for no mail (ZeroDivisionError: division by zero)", d
+
+    # nothing can be read: the mail is still listed, and both outputs say what
+    # is missing — a taken-over contact stands in this list
+    broken = _broken_db(db_path)
+    cfg.load = lambda: _settings(broken)
+    for as_json in (False, True):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.cmd_unanswered(types.SimpleNamespace(days=14, json=as_json))
+        said = err.getvalue() if as_json else out.getvalue()
+        assert code == 0 and "mine@example.test" in out.getvalue(), out.getvalue()
+        assert "LOCAL RECORDS UNREADABLE" in said and "not a database" in said, said
+    print("OK: an unreadable ledger is named, never read as 'nobody was taken over'")
+
+
+def _broken_db(db_path: str) -> str:
+    broken = Path(db_path).with_name("broken.db")
+    broken.write_bytes(b"this is no database" * 100)
+    return str(broken)
+
 
 def _review(db_path: str) -> None:
     """`cs review` is where the operator asks what there is to do: the answer
@@ -508,6 +537,20 @@ def _campaign(db_path: str) -> None:
         res = fn(settings, "c2", commit=False)
         assert res.get("dry_run") is True, f"{fn.__name__} must still work normally: {res}"
     print("OK: campaigns — no delivery, replies flagged, senders refuse independently")
+
+    # when nobody can tell who was taken over, no campaign mail leaves at all,
+    # and the replies are still shown
+    broken = _settings(_broken_db(db_path))
+    contacts[0]["state"], contacts[1]["state"] = "sent", "drafted"
+    mailboxes_mod.inbound_since_across = lambda s, e, after=None: _fan([{"date": NOW}])
+    entry = campaign.pending(broken, now=NOW)["campaigns"][0]
+    assert [i["action"] for i in entry["items"]] == ["handle_reply"], entry
+    assert entry["held"] == {"send_draft": 1}, entry
+    assert "could not be read" in entry["delivery_blocked"], entry
+    for fn in (campaign.send_draft, campaign.queue_draft):
+        res = fn(broken, "c2", commit=True)
+        assert res["ok"] is False and "could not be read" in res.get("blocked", ""), f"{fn.__name__}: {res}"
+    print("OK: campaigns — an unreadable ledger holds every delivery")
 
 
 def _aliases(db_path: str) -> None:

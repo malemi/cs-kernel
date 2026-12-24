@@ -356,6 +356,11 @@ material inspected during triage; do not run a second full review. State its
 observation time and report this tick's actually created drafts separately;
 do not invent refreshed verdicts.
 
+A review field whose name ends in `_error` names a part of the review that could
+not be read, and `review_incomplete` says where the review stopped. The run goes
+on with the parts that were read. Put each such field in the escalations with
+its text, and never report its part as empty.
+
 `drafts[]` contains one row per logical draft.
 
 Every row carries a `verdict` computed by the verb: `ready`, or one of
@@ -441,6 +446,11 @@ Rules for the report:
   escalations, every draft step 4c found to re-decide (with its handles and
   its verdict), and any out-of-scope item from step 5 you declined to do.
   If there are none, omit the `Escalations` section entirely.
+- When the discovery carries `local_state_error`, this clone could not read
+  which contacts a person took over, which were answered elsewhere or which
+  asked for no mail. No conversation is selected in that run and each one is
+  held with the reason `local_state_unreadable`. Make it the first escalation,
+  with its text: nobody gets an answer until the records can be read.
 - Report anomalies (an RPC error, an unexpected campaign state, a
   classification you were unsure about) as escalation lines — surface,
   don't resolve.

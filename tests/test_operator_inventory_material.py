@@ -4,37 +4,12 @@ import json
 import unittest
 from cs import operator_inventory_material as material
 
-# A non-empty value at any of these list paths fails discovery publication until
-# its element shape is declared.
-LIST_PATHS_WITHOUT_ELEMENT_SHAPE = frozenset({
-    'workset-review.json:/payload/assignment_audit',
-    'workset-review.json:/payload/assignment_coverage/roots/*/projection/covered_inbound',
-    'workset-review.json:/payload/assignment_coverage/roots/*/projection/covered_message_ids',
-    'workset-review.json:/payload/assignment_coverage/roots/*/projection/current_inbound',
-    'workset-review.json:/payload/assignment_coverage/roots/*/projection/events',
-    'workset-review.json:/payload/assignments',
-    'workset-review.json:/payload/campaigns/*/flagged',
-    'workset-review.json:/payload/human_work/*/assignment/covered_inbound',
-    'workset-review.json:/payload/human_work/*/assignment/covered_message_ids',
-    'workset-review.json:/payload/human_work/*/assignment/current_inbound',
-    'workset-review.json:/payload/human_work/*/assignment/events',
-    'workset-review.json:/payload/tasks/*/sources/calendar_events',
-    'workset-tasks.json:/payload/*/sources/calendar_events',
-    'workset-tasks.json:/payload/tasks/*/sources/calendar_events',
-})
-
 
 class MaterialTests(unittest.TestCase):
     def test_every_list_path_declares_its_element_shape(self):
         undeclared = {path for path, (types, _) in material.SCHEMA.items()
                       if 'list' in types and path + '/*' not in material.SCHEMA}
-        self.assertEqual(undeclared, LIST_PATHS_WITHOUT_ELEMENT_SHAPE)
-        for path in sorted(LIST_PATHS_WITHOUT_ELEMENT_SHAPE):
-            with self.subTest(path=path):
-                material.validate([], path)
-                with self.assertRaises(material.MaterialValidationError) as failure:
-                    material.validate(['element'], path)
-                self.assertEqual(failure.exception.cause, 'material_type_invalid')
+        self.assertEqual(undeclared, set())
 
     def test_unreadable_mailbox_gaps_on_ready_drafts_are_valid_review_material(self):
         # The real producer: one declared mailbox fails authentication, so
@@ -173,51 +148,156 @@ class MaterialTests(unittest.TestCase):
             else:material.load_sources(Path('.'),context,{'triage_workset':{}},lambda path:files[path.name])
 
 
+def review_fields():
+    """The public fields of `cs review --json`, taken from the code that fills them:
+    every key stored on `out` or `public` anywhere in `cs/review.py`, except in
+    `engine_freshness`, whose `out` is the answer of another command."""
+    import ast
+    from pathlib import Path
+    from cs import review
+    names = {'out', 'public'}
+    fields = set()
+    def constant(node):
+        return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+    module = ast.parse(Path(review.__file__).read_text())
+    module.body = [node for node in module.body if getattr(node, 'name', None) != 'engine_freshness']
+    for node in ast.walk(module):
+        if (isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store)
+                and isinstance(node.value, ast.Name) and node.value.id in names):
+            fields.add(constant(node.slice) or f'computed key at line {node.lineno}')
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name) and node.func.value.id in names):
+            if node.func.attr == 'setdefault':
+                fields.add(constant(node.args[0]) or f'computed key at line {node.lineno}')
+            elif node.func.attr == 'update':
+                fields.update(keyword.arg or f'computed key at line {node.lineno}' for keyword in node.keywords)
+                fields.update(f'computed key at line {node.lineno}' for _ in node.args)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, ast.Dict):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(target, ast.Name) and target.id in names for target in targets):
+                fields.update(constant(key) or f'computed key at line {node.lineno}' for key in node.value.keys)
+    return {field for field in fields if not field.startswith('_')}
+
+
+# A run with an incomplete draft list could write a second answer to a customer
+# who has a draft waiting, so the review with one of these is refused before the
+# discovery starts.
+REFUSED_WITH_THE_DRAFT_LIST = {'drafts_error', 'drafts_reconcile_error'}
+
+TAKEN, WAITING, OWN, COLLEAGUE, CLOSED, TAKEN_CLOSED = (
+    f'<{name}@example.test>' for name in ('taken', 'waiting', 'own', 'colleague', 'closed', 'taken-closed'))
+
+
+def company_projection(account, root):
+    """What the engine of `account` answers about one conversation: an open company
+    task of this mailbox, an open one of a colleague, a closed one of a colleague."""
+    from assignment_fixture import normal_projection
+    value = normal_projection(account, {'thread_key': root}) | {
+        'authoritative_thread_key': root, 'component_thread_keys': [root], 'component_scope_present': False,
+        'source_owner_uid': account.engine_owner_uid, 'current_inbound': ['d'*64+':'+root], 'current_message_ids': [root]}
+    if root not in (OWN, COLLEAGUE, CLOSED, TAKEN_CLOSED):
+        return value
+    creator = 'owner' if root == OWN else 'colleague'
+    closed = root in (CLOSED, TAKEN_CLOSED)
+    task = {'id': 'company-'+root.strip('<>'), 'space_id': 'fixture-space', 'thread_key': root,
+            'revision': 2 if closed else 1, 'state': 'closed' if closed else 'assigned',
+            'assignee_uid': creator, 'creator_uid': creator, 'covered_inbound': ['d'*64+':'+root],
+            'source_confirmation': None, 'closed_at': 1790000100 if closed else None,
+            'close_reason': 'answered by telephone' if closed else None,
+            'handled_ref': 'call-1' if closed else None, 'updated_at': 1790000100}
+    intent = {'version': 1, 'operation': 'create', 'operation_id': 'e'*32, 'actor_uid': creator,
+              'space_id': 'fixture-space', 'thread_key': root, 'task_id': task['id'], 'expected_revision': 0,
+              'assignee_uid': creator, 'reason': 'I answer this one', 'handled_ref': None,
+              'covered_inbound': task['covered_inbound'], 'source_confirmation': None,
+              'source_snapshot': {'digest': 'f'*64, 'observed_at': 1790000000},
+              'created_at': 1790000000, 'expires_at': 1790000600}
+    event = {'operation_id': 'e'*32, 'task_id': task['id'], 'space_id': 'fixture-space', 'revision': 1,
+             'actor_uid': creator, 'approval_issuer': 'fixture', 'approver_os_uid': 1000,
+             'operation': 'create', 'intent': intent, 'created_at': 1790000000}
+    value.update(task=task, events=[event], covered_inbound=task['covered_inbound'], source_owner_uid=creator,
+                 hold_auto_reply=True)
+    if not closed:
+        return value | {'state': 'assigned', 'reason': 'HUMAN_ASSIGNMENT_ACTIVE'}
+    if account.engine_owner_uid != creator:
+        return value | {'state': 'unknown', 'complete': False, 'reason': 'SOURCE_OWNER_REQUIRED'}
+    return value | {'state': 'closed', 'reason': 'HUMAN_ASSIGNMENT_CLOSED', 'covered_message_ids': [root]}
+
+
 class ProducerTests(unittest.TestCase):
     """The scheduled run stops when a real command writes a field that the material
-    does not declare, so these tests take every payload from the command itself."""
+    does not declare, so these tests take every payload from the command itself and
+    publish it with the discovery's own code."""
 
-    def scheduled(self, collector):
-        """`cs tasks --json`, `cs review --json`, then the discovery's own reader."""
-        import argparse, contextlib, io, os, tempfile, time
+    def scheduled(self, fault=None, collector=False):
+        """`cs tasks --json`, `cs review --json` and the published discovery, with one
+        part of the review failing. Returns the review, the published view and the
+        discovery that the run reads."""
+        import argparse, contextlib, io, os, sys, tempfile, time
         from datetime import datetime, timedelta, timezone
         from email.utils import format_datetime
         from pathlib import Path
         from unittest.mock import patch
-        from assignment_fixture import normal_projection
-        from cs import cli, draft_state, engine_view, gmail_archive, operator_inventory_view as view, review, task_assignment, unanswered
+        from cs import cli, draft_state, engine_view, gmail_archive, operator_health, operator_inventory_view as view, review, task_assignment, unanswered
         from cs.config import Settings
         from cs.monitor_config import Component, MonitorConfig
         from cs.operator_health import identity
-        from cs.operator_workset import reserve
         from cs.state import State
         now = datetime.now(timezone.utc)
-        taken, waiting = '<taken@example.test>', '<waiting@example.test>'
         draft = {'id': 'draft-a', 'mailbox_id': 'box', 'owner_id': 'owner@example.test', 'status': 'draft',
                  'to_addresses': ['waiting@example.test'], 'subject': 're: a request', 'body': 'Short reply',
-                 'created_at': format_datetime(now - timedelta(hours=1)), 'thread_id': waiting}
+                 'created_at': format_datetime(now - timedelta(hours=1)), 'thread_id': WAITING}
         task = {'id': 'task-a', 'contact_email': 'waiting@example.test',
-                'title': 'A request', 'sources': {'thread_id': waiting}}
+                'title': 'A request', 'sources': {'thread_id': WAITING}}
         inbound = [{'thread_key': root, 'email': root.strip('<>'), 'date': now - timedelta(hours=2),
-                    'subject': 'A request', 'message_id': root} for root in (taken, waiting)]
+                    'subject': 'A request', 'message_id': root}
+                   for root in (TAKEN, WAITING, OWN, COLLEAGUE, CLOSED, TAKEN_CLOSED)]
+        campaigns = [{'id': 'one', 'name': 'first', 'contacts_by_state': {'approved': 1, 'a new state': 2}},
+                     {'id': 'two', 'name': 'second', 'contacts_by_state': None}]
+        contacts = [{'email': 'flagged@example.test', 'state': 'sent',
+                     'dossier': {'escalated': True, 'escalate_reason': 'asks for a person'}},
+                    {'email': 'engaged@example.test', 'state': 'sent', 'dossier': {'outcome': 'a new outcome'}}]
+        reviewing = []
+        def fails(part):
+            if fault == part and reviewing:
+                raise RuntimeError(f'the engine did not answer: {part}')
         def call(settings, method, params=None, **kwargs):
+            fails(method)
             if method == 'drafts.list':return [draft]
             if method == 'tasks.list':return [task]
+            if method == 'campaign.list':return campaigns
+            if method == 'campaign.contacts':
+                if params['campaign_id'] == 'two':fails('second campaign')
+                return contacts
             if method == 'tasks.assignment.list':
-                return {'version': 1, 'actor_uid': 'owner', 'space_id': 'fixture-space', 'complete': True, 'items': []}
+                items = [company_projection(settings, root)['task'] for root in (OWN, COLLEAGUE)]
+                return {'version': 1, 'actor_uid': 'owner', 'space_id': 'fixture-space', 'complete': True, 'items': items}
             raise AssertionError(method)
         def many(account, method, requests, **kwargs):
-            return {key: task_assignment.rpc_reads.ReadOutcome(value=normal_projection(account, params))
+            return {key: task_assignment.rpc_reads.ReadOutcome(value=company_projection(account, params['thread_key']))
                     for key, params in requests.items()}
+        sweep = unanswered.sweep
+        def swept(*args, **kwargs):
+            fails('mail')
+            return sweep(*args, **kwargs)
+        reconcile = draft_state.reconcile
+        def reconciled(*args, **kwargs):
+            fails('draft check')
+            return reconcile(*args, **kwargs)
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp).resolve();directory = home/'run';directory.mkdir(mode=0o700)
-            context = {'directory': str(directory), 'nonce': 'a'*32, 'supervisor': identity(os.getpid())[0],
-                       'workset_enabled': True, 'owner_uid': 'owner'}
-            with patch.dict(os.environ, {'HOME': temp, 'CS_OPERATOR_HEALTH_CONTEXT': json.dumps(context)}):
-                settings = Settings(_env_file=(), slug='example', engine_owner_uid='owner', accounts='',
+            child, parent = identity(os.getpid())
+            context = {'directory': str(directory), 'nonce': 'a'*32, 'workset_enabled': True, 'owner_uid': 'owner',
+                       'supervisor': identity(identity(parent)[1])[0]}
+            with patch.dict(os.environ, {'HOME': temp, 'CS_OPERATOR_HEALTH_CONTEXT': json.dumps(context),
+                                         'CS_OPERATOR_ACCEPTANCE_RECEIPT': ''}):
+                settings = Settings(_env_file=(), slug='example', engine_owner_uid='owner',
+                                    accounts='' if fault == 'colleague' else 'second:colleague',
                                     email_address='owner@example.test', db_path=str(home/'state.db'))
-                State(settings.db_path).mark_escalated('taken@example.test', owner='human', reason='answers in person')
+                for email in ('taken@example.test', 'taken-closed@example.test'):
+                    State(settings.db_path).mark_escalated(email, owner='human', reason='answers in person')
                 State(settings.db_path).mark_handled('called@example.test', reason='solved by telephone')
+                if fault == 'local records':
+                    Path(settings.db_path).write_bytes(b'this is no database'*100)
                 if collector:
                     deployment = settings.state_dir/'observability'/'deployment'
                     deployment.mkdir(mode=0o700, parents=True)
@@ -229,33 +309,113 @@ class ProducerTests(unittest.TestCase):
                 def gather(selected):
                     return review._public(review._aggregate(selected), owner_uid=selected.engine_owner_uid)
                 with patch.object(cli.config, 'load', side_effect=lambda **kw: settings.model_copy(update=kw)), \
+                     patch.object(sys, 'argv', ['cs', *operator_health.ARGV]), \
                      patch.object(review, 'gather', gather), \
                      patch.object(review.rpc, 'call_sync', side_effect=call), \
-                     patch.object(review.campaign, 'list_campaigns', return_value=[]), \
+                     patch.object(unanswered, 'sweep', side_effect=swept), \
                      patch.object(gmail_archive, 'inbound_recent', return_value=inbound), \
                      patch.object(gmail_archive, 'sent_recent', return_value=[]), \
                      patch.object(gmail_archive, 'sent_body_match', return_value=(None, None)), \
                      patch.object(draft_state, '_bulk_across', lambda *args: lambda settings, addrs, since: ({}, {})), \
+                     patch.object(draft_state, 'reconcile', side_effect=reconciled), \
                      patch.object(engine_view, 'classify', return_value=({}, None)), \
                      patch.object(engine_view, 'settled', return_value=({}, None)), \
                      patch.object(task_assignment.rpc_reads, 'read_many', side_effect=many), \
                      contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as spoken:
                     self.assertEqual(cli.cmd_tasks(argparse.Namespace(json=True, all=False, limit=200)), 0, spoken.getvalue())
-                    self.assertEqual(cli.cmd_review(argparse.Namespace(json=True)), 0, spoken.getvalue())
-                    discovery = unanswered.sweep(settings, days=14)
-                    discovery['triage_workset'] = reserve(settings, discovery)
-                discovery = json.loads(json.dumps(discovery, default=str))
-                records, _ = material.load_sources(directory, context, discovery, view.read_private)
-                return records['workset-review.json']['payload'], material.project(records)
+                    reviewing.append(True)
+                    code = cli.cmd_review(argparse.Namespace(json=True))
+                    reviewing.clear()
+                    if code:
+                        return spoken.getvalue(), None, None
+                    value = sweep(settings, days=14) | {'crm_note': None}
+                    unanswered._publish_discovery({'normal': True, 'cleanup_complete': True, 'value': value,
+                        'configuration': unanswered._discovery_configuration(settings),
+                        'code': 3 if value['read_incomplete'] or value['assignment_incomplete'] else 0,
+                        'publication_deadline': time.monotonic()+60, 'final_deadline': time.monotonic()+61})
+                    self.assertEqual(operator_health.assess(context, child, 'owner'),
+                                     'assignment_read_incomplete' if fault == 'colleague' else '', spoken.getvalue())
+                    self.assertTrue(operator_health.read_gap_only(context, 'owner'))
+                payload = json.loads((directory/'workset-review.json').read_text())['payload']
+                discovery = json.loads((directory/'discovery.json').read_text())['discovery']
+                return payload, (directory/'inventory-view.jsonl').read_text(), discovery
 
-    def test_the_review_command_writes_material_that_discovery_accepts(self):
+    def held(self, discovery, root):
+        return sorted({row['reason'] for row in discovery['triage_workset']['held'] if row['thread_key'] == root})
+
+    def shown(self, text, field, payload):
+        """The published view names the field and carries its text."""
+        rows = [json.loads(line) for line in text.splitlines()]
+        def table(name):
+            return rows[next(i for i, row in enumerate(rows) if isinstance(row, dict) and row.get('table') == name)+1]
+        value = table(f'workset-review.json:{field}')[0]
+        if isinstance(value, dict):value = table('recurring_visible_definitions')[0][value['VALUE']][1]
+        self.assertEqual(value, payload[field])
+
+    def test_every_review_field_reaches_the_run_and_only_the_missing_part_is_left_out(self):
+        seen = set()
+        # The part of the review that fails, and the fields that then name it.
+        faults = {None: (), 'tasks.list': ('tasks_error',), 'campaign.list': ('campaigns_error',),
+                  'second campaign': ('campaigns_error',), 'tasks.assignment.list': ('assignments_error',),
+                  'mail': ('assignments_error', 'review_incomplete'),
+                  'local records': ('escalated_error', 'handled_out_of_band_error')}
+        for fault, fields in faults.items():
+            with self.subTest(fault=fault):
+                payload, text, discovery = self.scheduled(fault)
+                seen |= set(payload)
+                self.assertEqual({field for field in payload if payload[field] and (
+                    field.endswith('_error') or field == 'review_incomplete')}, set(fields))
+                for field in fields:
+                    self.shown(text, field, payload)
+                self.assertTrue(payload['drafts'])
+                workset = discovery['triage_workset']
+                self.assertTrue(workset['complete'])
+                self.assertEqual(self.held(discovery, OWN), ['human_work'])
+                self.assertEqual(self.held(discovery, COLLEAGUE), ['human_work'])
+                self.assertEqual(self.held(discovery, CLOSED), ['assignment_audit'])
+                if fault == 'local records':
+                    self.assertEqual(workset['selected'], [])
+                    self.assertEqual(self.held(discovery, WAITING), ['local_state_unreadable'])
+                    self.assertEqual(self.held(discovery, TAKEN), ['local_state_unreadable'])
+                    self.assertIn('file is not a database', discovery['local_state_error'])
+                    continue
+                self.assertIsNone(discovery['local_state_error'])
+                self.assertEqual([row['thread_key'] for row in workset['selected']], [WAITING])
+                self.assertIn('escalated', self.held(discovery, TAKEN))
+                self.assertEqual(self.held(discovery, TAKEN_CLOSED), ['human_work'])
+                for field in ('escalated', 'handled_out_of_band', 'mailbox_drafts'):
+                    self.assertTrue(payload[field], field)
+                if fault != 'tasks.list':self.assertTrue(payload['tasks'])
+                if fault != 'mail':self.assertTrue(payload['human_work'] and payload['assignment_audit'])
+                if fault not in ('tasks.assignment.list', 'mail'):self.assertTrue(payload['assignments'])
+                rows = {'campaign.list': 0, 'second campaign': 1}.get(fault, 2)
+                self.assertEqual(len(payload['campaigns']), rows)
+                for row in payload['campaigns']:self.assertTrue(row['flagged'] and row['outcomes'])
+        for fault in ('drafts.list', 'draft check'):
+            with self.subTest(fault=fault):
+                spoken, text, discovery = self.scheduled(fault)
+                self.assertIsNone(discovery)
+                self.assertIn('review_inventory_incomplete', spoken)
+        self.assertEqual(seen | REFUSED_WITH_THE_DRAFT_LIST, review_fields(),
+                         'a review field needs a failing part above that produces it')
+
+    def test_a_colleague_that_cannot_be_read_holds_only_that_conversation(self):
+        # Who owns the closed conversations is unknown. The gap is reported, and it
+        # is the run's only defect, so a native run counts as completed.
+        _, _, discovery = self.scheduled('colleague')
+        for root in (CLOSED, TAKEN_CLOSED):
+            self.assertEqual(self.held(discovery, root), ['human_work'])
+        self.assertEqual([row['thread_key'] for row in discovery['triage_workset']['selected']], [WAITING])
+
+    def test_the_material_declares_exactly_the_fields_of_the_review(self):
+        declared = material.SCHEMA['workset-review.json:/payload'][1]
+        self.assertEqual(set(declared), review_fields())
+
+    def test_the_collector_line_reaches_the_published_view(self):
         for collector in (False, True):
             with self.subTest(collector=collector):
-                payload, projected = self.scheduled(collector)
+                payload, text, _ = self.scheduled(collector=collector)
                 line = payload['problem_collection']
                 if collector:self.assertIn('No complete collection of the problem inbox is recorded.', line)
                 else:self.assertIsNone(line)
-                index = projected.index({'table': 'workset-review.json:problem_collection', 'columns': ['value']})
-                self.assertEqual(projected[index+1], [line])
-                for name in ('drafts', 'tasks', 'escalated', 'handled_out_of_band'):
-                    self.assertTrue(payload[name], name)
+                self.shown(text, 'problem_collection', payload)

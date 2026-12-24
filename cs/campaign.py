@@ -325,8 +325,9 @@ def _fixed_template_items(settings, contacts, now,
 
 
 def _hold_deliveries(entry: dict, items: list[dict], reason: str) -> list[dict]:
-    """Strip the delivery actions out of a finished campaign's worklist and say
-    so, with the reason and the date, on the entry itself.
+    """Strip the delivery actions out of a campaign's worklist and say so, with
+    the reason, on the entry itself: the campaign is finished, or nobody can tell
+    which contacts a person took over.
 
     Held items are reported as counts per action, never dropped in silence: a
     contact that simply vanishes from a worklist is the failure mode this whole
@@ -343,16 +344,18 @@ def _hold_deliveries(entry: dict, items: list[dict], reason: str) -> list[dict]:
     return kept
 
 
-def _escalated_map(settings) -> dict[str, dict]:
-    """Contacts a human has personally taken over (`cs escalated`). Best-effort
-    like every other read of the local ledger: a missing db must degrade to "no
-    records", never break a worklist."""
+def _escalated_map(settings) -> tuple[dict[str, dict], Optional[str]]:
+    """Contacts a human has personally taken over (`cs escalated`), and why they
+    could not be read, or None. A record store that cannot be read never breaks a
+    worklist, and it never reads as "nobody was taken over" either: every
+    delivery is held until it can be read."""
     try:
         from . import state as state_mod
 
-        return state_mod.State(settings.db_path).escalated_to_human()
-    except Exception:  # noqa: BLE001
-        return {}
+        return state_mod.State(settings.db_path).escalated_to_human(), None
+    except Exception as exc:  # noqa: BLE001
+        return {}, (f"the contacts a person took over could not be read "
+                    f"({type(exc).__name__}: {exc}); nothing is delivered until they can be")
 
 
 def _hold_escalated(entry: dict, items: list[dict], taken: dict[str, dict]) -> list[dict]:
@@ -396,10 +399,11 @@ def pending(settings, name: Optional[str] = None, *, dedup_days: Optional[int] =
 
     A contact a human has TAKEN OVER (`cs escalated`) yields no delivery item
     either — counted in `escalated_hold` — and its observation items carry
-    `escalated_to`, naming who owns the conversation."""
+    `escalated_to`, naming who owns the conversation. When those records cannot
+    be read, every campaign is `delivery_blocked` with that reason."""
     now = now or _time.now_utc()
     dd = settings.dedup_days if dedup_days is None else dedup_days
-    taken = _escalated_map(settings)
+    taken, unreadable = _escalated_map(settings)
     camps = list_campaigns(settings)
     if name:
         camps = [c for c in camps if c["name"] == name]
@@ -421,7 +425,7 @@ def pending(settings, name: Optional[str] = None, *, dedup_days: Optional[int] =
         else:
             entry["pack"] = pack.name if pack else None
             items = _fixed_template_items(settings, contacts, now, pack)
-        blocked = _finished_refusal(settings, pack, now)
+        blocked = _finished_refusal(settings, pack, now) or unreadable
         if blocked:
             items = _hold_deliveries(entry, items, blocked)
         elif pack is not None:
@@ -500,7 +504,10 @@ def _escalation_block(settings, email: str) -> Optional[dict]:
     sender with a contact_id it got anywhere — so the check lives on the send
     path too, where it cannot be routed around. Same shape as the CS_PAUSE
     refusal: a `blocked` string, so every existing caller already reports it."""
-    rec = _escalated_map(settings).get((email or "").strip().lower())
+    taken, unreadable = _escalated_map(settings)
+    if unreadable:
+        return {"ok": False, "email": email, "blocked": unreadable}
+    rec = taken.get((email or "").strip().lower())
     if rec is None:
         return None
     who = rec.get("owner") or "the operator"
