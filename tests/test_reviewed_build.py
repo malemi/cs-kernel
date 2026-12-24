@@ -2,6 +2,7 @@
 import contextlib
 import hashlib
 import io
+import json
 import os
 import sys
 import tempfile
@@ -10,7 +11,8 @@ from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
 
-from cs import cron, operator_discovery_receipt as receipt, operator_recovery as recovery
+from cs import cron, operator_context_delivery as delivery
+from cs import operator_discovery_receipt as receipt, operator_recovery as recovery
 from cs.config import Settings
 
 BUILD = f"#!{sys.executable}\nraise SystemExit(1)\n".encode()
@@ -118,6 +120,58 @@ class LaunchTests(unittest.TestCase):
             command, environment = launched[0]
             self.assertEqual(command[0], str(path))
             self.assertEqual(environment['DISABLE_AUTOUPDATER'], '1')
+
+    def test_the_run_owns_its_settings(self):
+        with clone() as (home, settings, _requested):
+            receipt.install_reviewed_copy(settings.state_dir)
+            workspace = home / 'parent' / 'clone'
+            workspace.mkdir(parents=True)
+            (workspace / 'manifest.toml').write_text(
+                '[company]\nslug="sample"\n[engine]\nowner_uid="owner"\n'
+                '[engine.accounts]\ndefault="support"\nsupport="owner"\nfounder="other"\n')
+            settings.founder_sweep_account = 'swept'
+            launched = []
+            real = recovery.subprocess.Popen
+
+            def child(cmd, **kwargs):
+                written = (json.loads(Path(cmd[cmd.index('--settings') + 1]).read_text())
+                           if '--settings' in cmd else None)
+                launched.append((cmd, written))
+                return real([sys.executable, '-c', 'raise SystemExit(1)'], **kwargs)
+
+            previous = os.getcwd()
+            os.chdir(workspace)
+            try:
+                with patch.object(recovery.config, 'load', return_value=settings), \
+                        patch.object(recovery.subprocess, 'Popen', child), \
+                        patch.dict(os.environ, {'CS_OPERATOR_EFFORT': '', 'CS_MANIFEST': ''}), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    recovery._run('claude', ['Write'])
+                    os.environ['CS_OPERATOR_EFFORT'] = 'high'
+                    recovery._run('claude', ['Write'])
+                    recovery._run('claude', ['Write'], prompt='/cs-signup')
+            finally:
+                os.chdir(previous)
+            command, written = launched[0]
+            for flag, value in (('--setting-sources', 'project'), ('--permission-mode', 'auto'),
+                                ('--effort', 'xhigh')):
+                self.assertEqual(command[command.index(flag) + 1], value)
+            self.assertIn('--strict-mcp-config', command)
+            self.assertEqual(launched[1][0][launched[1][0].index('--effort') + 1], 'high')
+            self.assertNotIn('--setting-sources', launched[2][0])
+            self.assertEqual(written['env'], delivery.RUN_ENV)
+            self.assertFalse(written['autoMemoryEnabled'])
+            self.assertEqual(written['autoCompactWindow'], 232000)
+            self.assertIn('hooks', written)
+            allow, deny = written['permissions']['allow'], written['permissions']['deny']
+            for name in ('founder', 'swept'):
+                self.assertIn(f'Bash(.venv/bin/python -m cs --account {name} tasks)', allow)
+                self.assertIn(f'Bash(.venv/bin/python -m cs --account {name} ask:*)', allow)
+            self.assertFalse([rule for rule in allow if '--account support' in rule])
+            self.assertIn('Bash(python3 -c:*)', deny)
+            self.assertIn('Bash(dd *of=*)', deny)
+            self.assertIn(str(workspace.parent.resolve() / 'AGENTS.md'), written['claudeMdExcludes'])
+            self.assertNotIn(str(workspace.resolve() / 'AGENTS.md'), written['claudeMdExcludes'])
 
 
 if __name__ == '__main__':

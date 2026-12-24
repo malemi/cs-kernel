@@ -114,14 +114,48 @@ def current_snapshot(context, session):
         raise
 
 
-def overlay(directory, python):
-    """Add only hooks; native settings layering preserves all other settings."""
+# A scheduled run loads the project's settings only, so what it took from the
+# operator's own settings, and the rules for its own steps, are stated here.
+RUN_ENV = {'CLAUDE_CODE_DISABLE_AUTO_MEMORY': '1', 'DISABLE_AUTOUPDATER': '1',
+           'MRCALL_KIT_SESSION_MEMORY': 'off'}
+RUN_KEYS = {'autoMemoryEnabled': False, 'autoCompactWindow': 232000,
+            'switchModelsOnFlag': True, 'idleCompaction': False,
+            'promptSuggestionEnabled': False}
+INLINE_CODE = ('python', 'python3', 'bash', 'sh', '.venv/bin/python', '.venv/bin/python3')
+RUN_ALLOW = ('Bash(echo:*)', 'Bash(true)',
+             'Bash(dd if=* bs=1 skip=* count=* status=none)',
+             'Bash(ls -- *)', 'Bash(wc -c -- *)',
+             r"""Bash(printf '%s\n' "$CS_OPERATOR_HEALTH_CONTEXT")""",
+             r"""Bash(printf '%s\n' "$CS_OPERATOR_ACCEPTANCE_RECEIPT")""")
+INSTRUCTION_FILES = ('CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', '.claude/CLAUDE.md',
+                     '.claude/rules/**')
+
+
+def run_settings(workspace, founders):
+    """The run's own settings for one clone directory and its founder accounts."""
+    allow = list(RUN_ALLOW)
+    for name in founders:
+        command = f'.venv/bin/python -m cs --account {name}'
+        allow += [f'Bash({command} tasks)', f'Bash({command} ask:*)']
+    return {
+        'env': dict(RUN_ENV), **RUN_KEYS,
+        'permissions': {'allow': allow, 'deny': [
+            *(f'Bash({program} -c:*)' for program in INLINE_CODE), 'Bash(dd *of=*)']},
+        # Instruction files above the clone belong to other work.
+        'claudeMdExcludes': [str(parent / name) for parent in Path(workspace).resolve().parents
+                             for name in INSTRUCTION_FILES],
+    }
+
+
+def overlay(directory, python, run=None):
+    """Write the run's settings file: its hooks and, for a scheduled run, `run`."""
     from .operator_inventory_view import exclusive
     hooks = [{'type': 'command', 'command': shlex.join([python, '-B', '-m',
         'cs.operator_context_delivery', str(index)]), 'timeout': HOOK_TIMEOUT}
         for index in range(SLOTS)]
     value = {'hooks': {'PostToolUse': [{'matcher': '.*', 'hooks': hooks}],
-                       'UserPromptSubmit': [{'hooks': hooks}]}}
+                       'UserPromptSubmit': [{'hooks': hooks}]},
+             **(run or {})}
     path = Path(directory) / 'inventory-context-settings.json'
     exclusive(path, json.dumps(value, separators=(',', ':')).encode())
     return path

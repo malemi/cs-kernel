@@ -635,6 +635,16 @@ def _primary_budget(env) -> float | None:
     return budget
 
 
+def _founder_accounts(settings) -> list[str]:
+    """Every declared account other than the default, plus the swept one."""
+    from .manifest import find_manifest_path, load_manifest
+    path = find_manifest_path()
+    accounts = load_manifest(path).engine.accounts if path else {}
+    default = accounts.get("default", "")
+    names = [name for name in accounts if name not in ("default", default)]
+    return list(dict.fromkeys(name for name in (*names, settings.founder_sweep_account) if name))
+
+
 def _reviewed_copy(prompt: str) -> str:
     """The build an ordinary run must launch; empty for any other launch."""
     from . import operator_discovery_receipt
@@ -696,9 +706,14 @@ def _run(claude_bin: str, denies: list[str], *, prompt: str = "/cs-operator",
                       "workset_enabled": prompt.split(maxsplit=1)[0:1] == ["/cs-operator"]}
     env["CS_OPERATOR_HEALTH_CONTEXT"] = json.dumps(health_context)
     if ordinary_native:
-        from .operator_context_delivery import overlay
-        cmd.extend(["--include-hook-events", "--settings",
-                    str(overlay(run_directory, sys.executable))])
+        from .operator_context_delivery import overlay, run_settings
+        run_file = overlay(run_directory, sys.executable,
+                           run_settings(Path.cwd(), _founder_accounts(settings)))
+        # The operator's own settings, hooks and MCP servers stay out of the run.
+        cmd.extend(["--include-hook-events", "--settings", str(run_file),
+                    "--setting-sources", "project", "--permission-mode", "auto",
+                    "--strict-mcp-config", "--effort",
+                    env.get("CS_OPERATOR_EFFORT") or "xhigh"])
     if os.environ.get("CS_OPERATOR_ACCEPTANCE_RECEIPT"):
         own_stat = Path("/proc/self/stat").read_text().rsplit(")", 1)[1].split()
         env["CS_OPERATOR_DISCOVERY_SUPERVISOR"] = json.dumps({"pid": os.getpid(), "started_ticks": int(own_stat[19])})
