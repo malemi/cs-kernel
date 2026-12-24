@@ -2,14 +2,14 @@
   "base_commit": "544c80f622c787778dcc1565cd1dff823e1f3e8f",
   "templates": {
     "cs/templates/partials/outbound-fact-sourcing.md.j2": "49c32037973f320fa376b471d1fc9c108201f6722ab45f34261f6a105ed2cab4",
-    "cs/templates/project/.claude/settings.json.j2": "4954af7106e9e2eb4e56be2c6ccd49adc0b8feba3bee1e0b4b236618b32ab66d",
+    "cs/templates/project/.claude/settings.json.j2": "c2b53d1aee1d63307b74f003d0a3db95db4c1562fbe450481c7e9e24911f3b89",
     "cs/templates/project/.claude/skills/cs-campaign-tick/SKILL.md.j2": "51c707d3047e0ec8c7bf787d49841397fdbcbb6c2fbc4be90f9ba5487ab88b87",
     "cs/templates/project/.claude/skills/cs-customer/SKILL.md.j2": "a5ac36fe7782bd6c4a2098bdc5388105f0916591aa82d79b531ed93ac98f335a",
     "cs/templates/project/.claude/skills/cs-operator/SKILL.md.j2": "6c838228e2d89577f077f4c9c0abbe1f2533c7e534dda429c54aa55622567116",
     "cs/templates/project/.claude/skills/cs-triage-mail/SKILL.md.j2": "d363025a86691388b8e099d34e96f95712d5077a4798173ea2238a4b71dfdc89",
     "cs/templates/project/AGENTS.md.j2": "5e27472eeaaafe7b59ccc816f739230e9b98b42aed5a2afd5ecbb8fa29ca8cab",
     "cs/templates/project/README.md.j2": "b4553403ec364084943621f85939e0879cc8b67f12c7497072bc69f6f010be03",
-    "cs/templates/project/bin/cs_operator_cron.sh.j2": "c2c9812d572149a9531e87ca70b74f1da384d61582c8b2a7a770ded2918b35b0",
+    "cs/templates/project/bin/cs_operator_cron.sh.j2": "f58168f02f8235277e0a5afd90935fe0b43bf7e646a17d4398563d41f10c2174",
     "cs/templates/project/docs/ARCHITECTURE.md.j2": "e69dc5271e3da42164f51c6e94640c5b9cc085d5788a3b3345ee1407b4e5bf93"
   }
 }

@@ -336,7 +336,9 @@ with patch.object(cli.config,'load',return_value=s), patch.object(cli.rpc,'call_
             'open(os.environ["WORKSET_ARGV"],"w").write(json.dumps(sys.argv[1:]))\n'
             'print(json.dumps({"type":"result","is_error":False}))\n')
         executable.chmod(0o700)
-        with patch.dict(os.environ, {'WORKSET_ARGV': str(arguments)}):
+        # The fake is not the reviewed build. An override keeps the clone copy out.
+        with patch.dict(os.environ, {'WORKSET_ARGV': str(arguments),
+                                     'CS_OPERATOR_NATIVE_BINARY': '/nonexistent/reviewed-build'}):
             operator_recovery._run(str(executable), ['Write'])
         actual = json.loads(arguments.read_text())
         denied = actual[actual.index('--disallowed-tools') + 1:]

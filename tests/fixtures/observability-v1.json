@@ -68,6 +68,7 @@
     "policy-hold",
     "provider-rejection",
     "quota",
+    "quota_wait",
     "timeout",
     "unknown",
     "unsupported"
