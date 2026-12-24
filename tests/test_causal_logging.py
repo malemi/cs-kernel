@@ -14,6 +14,9 @@ import unittest
 from unittest.mock import patch
 
 from cs import operator_recovery as recovery, operator_health as health
+
+# Fake emitters are not the reviewed build. An override keeps the clone copy out.
+os.environ['CS_OPERATOR_NATIVE_BINARY'] = '/nonexistent/reviewed-build'
 from cs import observability_causal as causal
 from cs.config import Settings
 from cs.monitor_config import Component, MonitorConfig

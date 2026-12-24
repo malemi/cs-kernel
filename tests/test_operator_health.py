@@ -8,6 +8,9 @@ import tempfile
 from unittest.mock import patch
 
 from cs import operator_health as health, operator_recovery as recovery
+
+# Fake emitters are not the reviewed build. An override keeps the clone copy out.
+os.environ['CS_OPERATOR_NATIVE_BINARY'] = '/nonexistent/reviewed-build'
 from cs.config import Settings
 from cs.operational_inbox import record_notice as persist_notice, location
 

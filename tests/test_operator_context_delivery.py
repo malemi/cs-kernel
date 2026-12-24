@@ -5,6 +5,10 @@ import json
 import tempfile
 from pathlib import Path
 from cs import operator_context_delivery as delivery
+import os
+
+# Fake emitters are not the reviewed build. An override keeps the clone copy out.
+os.environ['CS_OPERATOR_NATIVE_BINARY'] = '/nonexistent/reviewed-build'
 from cs.operator_native_hooks import hook_indices
 
 

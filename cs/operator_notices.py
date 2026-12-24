@@ -21,6 +21,7 @@ SUBJECT_CAUSES = {
     "execution_read_failed": "required operator read failed",
     "supervisor_failed": "supervisor execution failed",
     "mail_intake_failed": "email synchronization failed",
+    "reviewed_build_unavailable": "reviewed Claude Code build missing",
     "credit_refusal": "payment or credit refused", "key_limit": "key spending limit reached",
     "auth_failed": "account access rejected", "rate_limit": "request limit reached",
     "quota": "usage allowance exhausted", "provider_unavailable": "service unavailable",
@@ -58,6 +59,7 @@ CAUSES = {
     "discovery_evidence_invalid": "The run ended without valid complete discovery evidence for this invocation.",
     "execution_read_failed": "A required native operator read returned an error.",
     "supervisor_failed": "The scheduled supervisor encountered an unexpected execution failure.",
+    "reviewed_build_unavailable": "The clone's own copy of the reviewed Claude Code build is missing or differs from its checksum. No model was launched.",
     "mail_intake_failed": "Email synchronization did not return a valid successful email-only result. Neither assistant model was launched.",
     "credit_refusal": "The provider refused payment or credit for a request. This does not by itself prove that the account balance is zero.",
     "key_limit": "The OpenRouter API key has no spending allowance remaining.",
@@ -133,6 +135,10 @@ def _repair(diagnostic: dict[str, Any], context: dict[str, Any], *, backup: bool
                 "BASH_DEFAULT_TIMEOUT_MS and BASH_MAX_TIMEOUT_MS. The structured evidence identifies interruption, "
                 "not its upstream reason. Preserve incomplete required reads and existing permissions; "
                 "a process exit-zero cannot establish completion.\n" + check)
+    if cause == "reviewed_build_unavailable":
+        return (f"In {context.get('workspace', 'the clone directory')}, run `.venv/bin/python -m cs cron install`. "
+                "It downloads the reviewed build again and accepts it only with its checksum. "
+                "The next scheduled tick uses it.\n" + check)
     if cause == "mail_intake_failed":
         return ("Check this engine profile's connectivity, authentication and mailbox synchronization errors. "
                 "The engine must support sync.run with explicit scope=email and return that scope with "

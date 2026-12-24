@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import signal
 import shutil
@@ -12,11 +13,17 @@ import warnings
 import shlex
 import stat
 import sys
+import tempfile
 import time
 import threading
+import urllib.request
 
 CLAUDE_SHA256 = 'f1f6e96e0d8342b9dbf41d7e88255397a6a52ce3d8736ad6a4c6b59c9b62fefa'
 CLAUDE_VERSION = '2.1.296'
+# The published checksum of the reviewed build for each supported platform.
+CLAUDE_BUILDS = {'linux-arm64': CLAUDE_SHA256}
+CLAUDE_RELEASES = 'https://downloads.claude.ai/claude-code-releases'
+DOWNLOAD_SECONDS = 120
 COMMAND = '.venv/bin/python -m cs unanswered --days 14 --json --all-buckets'
 ARGV = ['unanswered', '--days', '14', '--json', '--all-buckets']
 LIMIT = 2 * 1024 * 1024
@@ -318,6 +325,45 @@ def capture(output, value, code, owner, *, business=None):
         for fd in (read_fd, write_fd):
             if fd is not None:
                 os.close(fd)
+
+
+def platform_key():
+    machine = platform.machine().lower()
+    machine = {'aarch64': 'arm64', 'x86_64': 'x64', 'amd64': 'x64'}.get(machine, machine)
+    return f'{sys.platform}-{machine}'
+
+
+def reviewed_copy(state_dir):
+    """The clone's own copy of the reviewed build, outside the updater's reach."""
+    return Path(state_dir) / 'claude' / 'versions' / CLAUDE_VERSION
+
+
+def install_reviewed_copy(state_dir):
+    """Download the reviewed build once; only verified bytes take its name."""
+    target = reviewed_copy(state_dir)
+    if pin_native(str(target)):
+        return target
+    key = platform_key()
+    expected = CLAUDE_BUILDS.get(key)
+    if expected is None:
+        raise ValueError(f'no reviewed Claude Code {CLAUDE_VERSION} build for {key}')
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    handle, name = tempfile.mkstemp(dir=target.parent, prefix='.download-')
+    try:
+        digest = hashlib.sha256()
+        url = f'{CLAUDE_RELEASES}/{CLAUDE_VERSION}/{key}/claude'
+        with os.fdopen(handle, 'wb') as output, \
+                urllib.request.urlopen(url, timeout=DOWNLOAD_SECONDS) as response:
+            for block in iter(lambda: response.read(1 << 20), b''):
+                digest.update(block)
+                output.write(block)
+        if digest.hexdigest() != expected:
+            raise ValueError(f'the download of Claude Code {CLAUDE_VERSION} has another checksum')
+        os.chmod(name, 0o700)
+        os.replace(name, target)
+    finally:
+        Path(name).unlink(missing_ok=True)
+    return target
 
 
 def pin_native(binary):

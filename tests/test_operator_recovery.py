@@ -8,6 +8,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from cs import operator_recovery
+
+# Fake emitters are not the reviewed build. An override keeps the clone copy out.
+os.environ['CS_OPERATOR_NATIVE_BINARY'] = '/nonexistent/reviewed-build'
 from cs.config import Settings
 
 IDENTITY = {"key": "sk-or-v1-ABCD…WXYZ", "workspace": "workspace-1",
@@ -700,6 +703,7 @@ with tempfile.TemporaryDirectory() as temporary:
              patch.object(native_receipt, 'CLAUDE_SHA256', digest), \
              patch.object(native_receipt, 'pin_native', wraps=native_receipt.pin_native) as pins, \
              patch.object(native_receipt, 'bind_native', side_effect=bind_and_ack), \
+             patch.object(native_receipt, 'reviewed_copy', lambda _state: binary), \
              patch.object(operator_recovery.subprocess, 'Popen', side_effect=local_child), \
              patch.object(operator_recovery.config, 'load', return_value=settings), \
              patch.object(operator_health, 'assess', return_value=''), \

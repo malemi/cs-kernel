@@ -11,8 +11,10 @@ The crontab line looks like:
 The tag `# cs-cron:<slug>` lets us find/replace/remove it safely.
 """
 
+import os
 import re
 import subprocess
+import sys
 import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
@@ -68,12 +70,21 @@ def _write_crontab(lines: list[str]) -> None:
 
 def cmd_cron_install(args) -> int:
     """Install or update the crontab entry."""
-    from . import config
+    from . import config, operator_discovery_receipt
     clone_root = _clone_root()
-    slug = config.load().slug
+    settings = config.load()
+    slug = settings.slug
     schedule, comment = _read_raw_cron(clone_root / "manifest.toml")
     line = _crontab_line(clone_root, slug, schedule, comment)
-    
+
+    # The scheduled run starts only this copy, so no entry goes in without it.
+    if not os.environ.get("CS_OPERATOR_NATIVE_BINARY"):
+        try:
+            copy = operator_discovery_receipt.install_reviewed_copy(settings.state_dir)
+        except (OSError, ValueError) as exc:
+            print(f"Cron entry not installed: {exc}", file=sys.stderr)
+            return 1
+        print(f"Reviewed Claude Code build: {copy}")
     existing = _read_crontab()
     # Remove any existing line with our tag
     filtered = [l for l in existing if f"# cs-cron:{slug}" not in l]

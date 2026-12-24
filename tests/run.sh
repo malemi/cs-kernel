@@ -1380,6 +1380,7 @@ if "$VENV/bin/python" "$ROOT/tests/test_operator_native_stream.py"; then echo "O
 if "$VENV/bin/python" "$ROOT/tests/test_operator_native_lifecycle.py"; then echo "OK"; else echo "FAIL: native background continuation lost strict lifecycle binding"; FAIL=1; fi
 if "$VENV/bin/python" "$ROOT/tests/test_operator_native_composition.py"; then echo "OK"; else echo "FAIL: native Bash composition lost actual task/result binding"; FAIL=1; fi
 if "$VENV/bin/python" "$ROOT/tests/test_operator_discovery_receipt.py"; then echo "OK"; else echo "FAIL: native discovery lost full physical capture binding"; FAIL=1; fi
+if "$VENV/bin/python" "$ROOT/tests/test_reviewed_build.py"; then echo "OK"; else echo "FAIL: the scheduled run can start a build other than its own verified copy"; FAIL=1; fi
 if "$VENV/bin/python" "$ROOT/tests/test_operator_read_outcomes.py"; then echo "OK"; else echo "FAIL: native business reads lost source-bound outcome evidence"; FAIL=1; fi
 if "$VENV/bin/python" "$ROOT/tests/test_operator_health.py"; then echo "OK"; else echo "FAIL: ordinary discovery or deterministic operator health"; FAIL=1; fi
 if "$VENV/bin/python" "$ROOT/tests/test_causal_logging.py"; then echo "OK"; else echo "FAIL: causal supervisor evidence lost across ordinary diagnostics"; FAIL=1; fi

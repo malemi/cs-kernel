@@ -50,6 +50,7 @@ PAIRS = {
         'execution_operation_failed', 'discovery_inspection_incomplete', 'discovery_transport_invalid',
         'execution_read_failed', 'legitimate_hold', 'complete_empty'},
     'notice_persistence': {'record_write_failed'}, 'mode_authority': {'mode_mismatch'},
+    'native_build': {'reviewed_build_unavailable'},
     'mail_intake': {'intake_failed'}, 'pause_state': {'paused'},
     'fallback_configuration': {'fallback_unconfigured'}, 'fallback_credential': {'credential_unavailable'},
     'fallback_model_report': {'model_unreported'}, 'supervisor_exception': {'supervisor_exception'},

@@ -635,6 +635,14 @@ def _primary_budget(env) -> float | None:
     return budget
 
 
+def _reviewed_copy(prompt: str) -> str:
+    """The build an ordinary run must launch; empty for any other launch."""
+    from . import operator_discovery_receipt
+    if prompt.split(maxsplit=1)[0:1] != ["/cs-operator"] or os.environ.get("CS_OPERATOR_NATIVE_BINARY"):
+        return ""
+    return str(operator_discovery_receipt.reviewed_copy(config.load().state_dir))
+
+
 @causal.attempt_scope
 def _run(claude_bin: str, denies: list[str], *, prompt: str = "/cs-operator",
          allows: list[str] | None = None, model: str = "",
@@ -646,6 +654,7 @@ def _run(claude_bin: str, denies: list[str], *, prompt: str = "/cs-operator",
         return _run_executor(denies, prompt=prompt, allows=allows, model=model, budget=budget, key=key, fallback_admission=fallback_admission, job=job, resolution=resolution)
     if executor != "claude":
         raise ValueError("unsupported executor")
+    claude_bin = _reviewed_copy(prompt) or claude_bin
     cmd = [claude_bin, "-p", prompt, "--verbose", "--output-format",
            "stream-json"]
     env = os.environ.copy()
@@ -653,12 +662,15 @@ def _run(claude_bin: str, denies: list[str], *, prompt: str = "/cs-operator",
     from . import operator_discovery_receipt
     ordinary_native = prompt.split(maxsplit=1)[0:1] == ["/cs-operator"]
     if ordinary_native:
-        env.update(BASH_DEFAULT_TIMEOUT_MS="2730000", BASH_MAX_TIMEOUT_MS="2730000")
+        env.update(BASH_DEFAULT_TIMEOUT_MS="2730000", BASH_MAX_TIMEOUT_MS="2730000",
+                   DISABLE_AUTOUPDATER="1")
     native_binary = env.get("CS_OPERATOR_NATIVE_BINARY", "")
     pinned = (operator_discovery_receipt.pin_native(native_binary or claude_bin)
               if ordinary_native or os.environ.get("CS_OPERATOR_ACCEPTANCE_RECEIPT") else None)
     if pinned is not None and not native_binary:
         cmd[0] = pinned['path']
+    elif _reviewed_copy(prompt):
+        raise ValueError("the reviewed Claude Code build is missing or differs")
     producer = None
     producer_checked = False
     from . import operator_health
@@ -1382,6 +1394,18 @@ def _run_tick(claude_bin: str, denies: list[str], *, prompt: str = "/cs-operator
         causal.decision('pause_state', 'paused', layer='configuration', outcome='held', method='operator.tick')
         print("operator: paused before mail intake", flush=True)
         return 1 if state.get("_delivery_failed") else 0
+    copy = _reviewed_copy(prompt) if executor == "claude" else ""
+    if copy:
+        from .operator_discovery_receipt import CLAUDE_VERSION, pin_native
+        if pin_native(copy) is None:
+            causal.decision('native_build', 'reviewed_build_unavailable', layer='configuration', method='operator.tick')
+            print(f"operator: reviewed_build_unavailable: Claude Code {CLAUDE_VERSION} is missing or "
+                  f"differs at {copy}; run cs cron install", flush=True)
+            _notice(settings, state, "stopped", reason="reviewed_build_unavailable",
+                    diagnostic=diagnostics.stopped('reviewed_build_unavailable', {}, ctx, no_work_proven=True))
+            return 1
+        claude_bin = copy
+        ctx = diagnostics.context(settings, claude_bin)
     job,resolution=None,None
     preflight_run_id=None
     if executor=='pydantic':
