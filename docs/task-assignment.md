@@ -2,7 +2,7 @@
 
 ## Scheduled reads on the source candidate
 
-In a scheduled native run, `cs assignment status --selected 1 --json` reads the first reserved conversation. Position 2 is available when the run selected a second conversation. Positions follow discovery order and start at 1. Each read checks the current run and reservation before asking the engine. Missing or changed evidence holds the read. The exact-key interface remains available for interactive use. Both maintained clones install v0.74.1 and expose this selected-position interface.
+In a scheduled native run, `cs assignment status --selected 1 --json` reads the first reserved conversation. Position 2 is available when the run selected a second conversation. Positions follow discovery order and start at 1. Each read checks the current run and reservation before asking the engine. Missing or changed evidence holds the read. The exact-key interface remains available for interactive use. Both maintained clones expose this selected-position interface.
 
 ## Availability
 

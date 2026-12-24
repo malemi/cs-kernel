@@ -14,9 +14,9 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## State now
 
-- **Latest release tag: `v0.76.1`; Current HEAD status: untagged.** This branch, `release/v0.77.0`, starts at `v0.76.1` and prepares `v0.77.0`; it carries nothing of `main`.
-- **A person's reply is not compared with Gmail any more.** `cs draft-reply` sends one request to the engine and needs `person_reply: 1`, which no deployed engine reports yet. It gains `--body-file`, `--cc`, `--replace` and `--check`; scheduled replies must name `--source-id` and keep every check. [Contract](draft-lifecycle.md), [incident](known-issues-and-solutions.md). Open: the engine release, adoption by both clones, and a person's reply proven from each.
-- Both normal maintained clones still install exact local `v0.76.0` at `06568d5e`. The independently reviewed v0.76.1 candidate preserves provider-verified protected roots through sender rollup and prioritizes eligible roots within the existing two-root workset. Current enrollment proof, ordinary holds and cursor replay remain enforced. Its complete pre-tag suite passes on unchanged 164-file product bytes; the mandatory at-tag suite, forward artifact adoption, BOTH normal-clone FULL and public provenance remain required. The [delivery plan](execution-plans/2026-11-23-mailbox-drafts.md) follows the governing HB plan. Hosted engines run dev12 independently of the clone version.
+- **Latest release tag: `v0.77.0`; Current HEAD status: tagged as `v0.77.0`.** The release branch `release/v0.77.0` starts at `v0.76.1` and carries nothing of `main`; it claims no integration with `main`. The brief and the delivery plan are on `main`.
+- **A person's reply is not compared with Gmail any more.** `cs draft-reply` sends one request to the engine and needs `person_reply: 1`, so the engine of a clone is upgraded before the clone. It gains `--body-file`, `--cc`, `--replace` and `--check`; scheduled replies must name `--source-id` and keep every check. [Contract](draft-lifecycle.md), [incident](known-issues-and-solutions.md). Open: FULL on both clones, publication, adoption by both clones, and a person's reply proven from each. The incident stays open until then.
+- Both maintained clones pin and install the public `v0.76.1` at `6b5fa007`. Hosted engines are released and restarted independently of the clone version.
 - The private release supports scheduled assignment reads by position. [Design and verification](execution-plans/2026-11-22-scheduled-selected-reads.md).
 - Both recurring clone schedules are paused. The operators use pinned Claude Code 2.1.296 and an 8 USD cap. Signup onboarding uses no model.
 - Earlier paid evaluation cohorts remain stopped. The previously recorded aggregate ceiling and uncertain charges remain binding for their owner. The production scheduled-read repair uses offline checks.
@@ -84,7 +84,9 @@ protected executor acceptance.
 
 ## Next
 
-1. Complete IMAP engine compatibility and run FULL on both normal
-   clones with the frozen local release artifact before public publication.
-   Verify public-tag provenance after publication and preserve paused schedules.
-2. Public publication and the earlier protected acceptance remain open under their existing owners.
+1. Run FULL for `v0.77.0` on both clones with the frozen tag, each against an
+   engine that reports `person_reply: 1`. Then publish the release branch and the
+   tag, upgrade both clones and verify public-tag provenance. The recurring
+   schedules stay paused.
+2. Integrate the release in `main` as separate reviewed work.
+3. The earlier protected acceptance remains open under its existing owner.
