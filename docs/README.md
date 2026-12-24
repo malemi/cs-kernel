@@ -125,3 +125,5 @@ Index of transversal docs; the repo inventory / roles / ownership live only in t
 
 - [Canonical release alignment](execution-plans/2026-10-25-canonical-release-alignment.md) — recovered installed deltas, immutable release-only adoption and actual-byte verification in the [release procedure](release-procedure.md).
 - [Native66 follow-on recovery](execution-plans/2026-10-27-native66-authority-recovery.md) — held-read rendering and engine instruction-authority repair.
+
+- [Scheduled operators across Claude Code updates](briefs/2026-12-24-cron-survives-claude-updates.md) — reviewed-build copy per clone and a list of allowed `cs rpc` methods for agent runs (brief under review).
