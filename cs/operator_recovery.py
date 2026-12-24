@@ -23,6 +23,7 @@ import shlex
 import secrets
 import stat
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -1107,6 +1108,41 @@ def _write_state(settings: config.Settings, state: dict[str, Any]) -> None:
             os.unlink(name)
 
 
+# The exit status of a tick that waits for the subscription's quota (EX_TEMPFAIL).
+QUOTA_WAIT_EXIT = 75
+
+
+def _quota_wait_path(settings: config.Settings) -> Path:
+    return settings.state_dir / "operator-quota-wait.json"
+
+
+def _write_quota_wait(settings: config.Settings, diagnostic: dict[str, Any]) -> None:
+    """Keep the refused window and its reset where the daily alert reads them.
+
+    The notice state keeps only its latest line, so it cannot carry this.
+    """
+    path = _quota_wait_path(settings)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix=".operator-quota-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w") as out:
+            json.dump({"limit_window": diagnostic.get("limit_window"),
+                       "reset_at": diagnostic.get("reset_at"),
+                       "written_at": datetime.now(timezone.utc).isoformat(timespec="seconds")},
+                      out, sort_keys=True)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(name, path)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
+def _clear_quota_wait(settings: config.Settings) -> None:
+    """A tick that succeeded ends the wait."""
+    _quota_wait_path(settings).unlink(missing_ok=True)
+
+
 def _notice(settings: config.Settings, state: dict[str, Any], status: str,
             model: str = "", reason: str = "",
             identity: dict[str, Any] | None = None,
@@ -1429,7 +1465,11 @@ def _run_tick(claude_bin: str, denies: list[str], *, prompt: str = "/cs-operator
         if primary.health_failure:
             recorded = _notice(settings, state, "stopped", reason=primary.health_failure,
                                diagnostic=diagnostics.stopped(primary.health_failure, {"provider": "Engine"}, ctx))
-            return _health_exit(primary, recorded)
+            code = _health_exit(primary, recorded)
+            if code == 0:
+                _clear_quota_wait(settings)
+            return code
+        _clear_quota_wait(settings)
         delivered = _notice(settings, state, "primary", _effective_models(primary),
                             diagnostic={**primary_identity, 'context': ctx})
         if delivered:
@@ -1445,6 +1485,8 @@ def _run_tick(claude_bin: str, denies: list[str], *, prompt: str = "/cs-operator
             primary_identity.update(_backup_identity(_openrouter_identity(primary_key)))
     primary_diagnostic = diagnostics.describe(primary, primary_identity, ctx, no_work_proven=prework,
                                               budget=primary_budget)
+    if primary_diagnostic['cause'] == 'quota':
+        _write_quota_wait(settings, primary_diagnostic)
     if not prework:
         causal.select(primary)
         _notice(settings, state, "stopped", reason=primary_diagnostic['cause'],
@@ -1452,6 +1494,20 @@ def _run_tick(claude_bin: str, denies: list[str], *, prompt: str = "/cs-operator
         return primary.code or 1
     refusal = ("payment_required" if primary.result and
                primary.result.get("api_error_status") == 402 else "usage_limit")
+    if settings.cron_fallback_budget_usd == 0:
+        # The fallback is off: wait for the subscription, and never move the
+        # run to a paid service.
+        causal.select(primary)
+        if refusal == "payment_required":
+            _notice(settings, state, "stopped", reason=primary_diagnostic['cause'],
+                    diagnostic=primary_diagnostic)
+            return primary.code or 1
+        causal.decision('fallback_configuration', 'quota_wait', layer='configuration', outcome='held',
+                        method='operator.tick')
+        print(f"operator: waiting for quota ({primary_diagnostic.get('limit_window')}, "
+              f"resets {primary_diagnostic.get('reset_at', 'not reported')})", flush=True)
+        _notice(settings, state, "waiting", reason="quota_wait", diagnostic=primary_diagnostic)
+        return QUOTA_WAIT_EXIT
     if settings.pause_path.exists():
         causal.decision('pause_state', 'paused', layer='configuration', outcome='held', method='operator.tick')
         print("operator: paused before fallback", flush=True)
@@ -1497,7 +1553,10 @@ def _run_tick(claude_bin: str, denies: list[str], *, prompt: str = "/cs-operator
         if fallback.health_failure:
             recorded = _notice(settings, state, "stopped", reason=fallback.health_failure,
                                diagnostic=diagnostics.stopped(fallback.health_failure, {"provider": "Engine"}, ctx))
-            return _health_exit(fallback, recorded)
+            code = _health_exit(fallback, recorded)
+            if code == 0:
+                _clear_quota_wait(settings)
+            return code
         used_model = _effective_models(fallback)
         if not used_model:
             causal.decision('fallback_model_report', 'model_unreported', layer='configuration', method='operator.tick')
@@ -1507,6 +1566,7 @@ def _run_tick(claude_bin: str, denies: list[str], *, prompt: str = "/cs-operator
                     diagnostic=diagnostics.stopped('model_unknown', _backup_identity(identity), ctx,
                                                    primary=primary_diagnostic, no_work_proven=False))
             return 1
+        _clear_quota_wait(settings)
         delivered = _notice(settings, state, "fallback", used_model, refusal,
                             identity=identity,
                             diagnostic={**_backup_identity(identity), 'context': ctx,

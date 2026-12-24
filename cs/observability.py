@@ -24,7 +24,7 @@ _CONTEXT: contextvars.ContextVar[dict] = contextvars.ContextVar('diagnostics', d
 _SEQUENCE = itertools.count(1)
 STAGES = frozenset('launch cli rpc acquisition discovery selection authority context generation persistence provider verification cleanup job monitor alert'.split())
 STATUSES = frozenset('start result not-attempted deferred held running failed accepted verified unknown unknown-effect delivered-cleanup-incomplete paused disabled lock-skipped cancelled completed'.split())
-REASONS = frozenset('auth quota permission timeout cancelled incomplete-input policy-hold provider-rejection persistence logging unknown none unsupported'.split())
+REASONS = frozenset('auth quota permission timeout cancelled incomplete-input policy-hold provider-rejection persistence logging unknown none unsupported quota_wait'.split())
 CERTAINTY = frozenset(('none', 'unknown', 'accepted', 'verified', 'recipient-received'))
 LEVELS = {'DEBUG': 10, 'INFO': 20, 'WARNING': 30, 'ERROR': 40, 'CRITICAL': 50}
 

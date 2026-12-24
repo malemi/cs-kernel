@@ -226,7 +226,7 @@ def record_notice(settings, notice: dict) -> str:
     reason = notice.get("reason")
     reason = reason if isinstance(reason, str) and reason in REASONS else "unknown"
     status = notice.get("status")
-    level = "INFO" if status == "primary" else "WARNING" if status == "fallback" else "ERROR"
+    level = "INFO" if status == "primary" else "WARNING" if status in ("fallback", "waiting") else "ERROR"
     active = int(status != "primary")
     detail = {"stage": "alert", "reason": reason, "level": level}
     causal = notice.get('causal')
