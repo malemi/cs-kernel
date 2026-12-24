@@ -447,7 +447,7 @@ def join(events, child, owner, producer=None, lifecycle=None, context_value=None
         records = []
         try:
             names = os.listdir(fd)
-            if not names or len(names) > 8:
+            if not names or len(names) > transport.BUSINESS_RECEIPTS + transport.REFUSAL_RECEIPTS:
                 return []
             for name in names:
                 if re.fullmatch(r'\d+-\d+\.json', name) is None:
@@ -467,6 +467,10 @@ def join(events, child, owner, producer=None, lifecycle=None, context_value=None
                 records.append((name, raw, _json(raw)))
         finally:
             os.close(fd)
+        refusals = sum(isinstance(r.get('business'), dict) and r['business'].get('kind') == 'method_refused'
+                       for _, _, r in records)
+        if refusals > transport.REFUSAL_RECEIPTS or len(records) - refusals > transport.BUSINESS_RECEIPTS:
+            return []
         used = set()
         for name, raw, record in records:
             scope = record.get('business')

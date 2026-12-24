@@ -637,13 +637,12 @@ def _primary_budget(env) -> float | None:
 
 
 def _founder_accounts(settings) -> list[str]:
-    """Every declared account other than the default, plus the swept one."""
-    from .manifest import find_manifest_path, load_manifest
-    path = find_manifest_path()
-    accounts = load_manifest(path).engine.accounts if path else {}
-    default = accounts.get("default", "")
-    names = [name for name in accounts if name not in ("default", default)]
-    return list(dict.fromkeys(name for name in (*names, settings.founder_sweep_account) if name))
+    """The swept founder account, only where the sweep is on.
+
+    No other account: a mail from a stranger must not bring a founder's memory
+    into a reply that the run sends by itself."""
+    name = settings.founder_sweep_account if settings.founder_sweep_enabled else ""
+    return [name] if name else []
 
 
 def _reviewed_copy(prompt: str) -> str:

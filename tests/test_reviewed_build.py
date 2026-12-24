@@ -156,6 +156,7 @@ class LaunchTests(unittest.TestCase):
                 '[company]\nslug="sample"\n[engine]\nowner_uid="owner"\n'
                 '[engine.accounts]\ndefault="support"\nsupport="owner"\nfounder="other"\n')
             settings.founder_sweep_account = 'swept'
+            settings.founder_sweep_enabled = True
             launched = []
             real = recovery.subprocess.Popen
 
@@ -176,6 +177,8 @@ class LaunchTests(unittest.TestCase):
                     os.environ['CS_OPERATOR_EFFORT'] = 'high'
                     recovery._run('claude', ['Write'])
                     recovery._run('claude', ['Write'], prompt='/cs-signup')
+                    settings.founder_sweep_enabled = False
+                    recovery._run('claude', ['Write'])
             finally:
                 os.chdir(previous)
             command, written = launched[0]
@@ -190,10 +193,11 @@ class LaunchTests(unittest.TestCase):
             self.assertEqual(written['autoCompactWindow'], 232000)
             self.assertIn('hooks', written)
             allow, deny = written['permissions']['allow'], written['permissions']['deny']
-            for name in ('founder', 'swept'):
-                self.assertIn(f'Bash(.venv/bin/python -m cs --account {name} tasks)', allow)
-                self.assertIn(f'Bash(.venv/bin/python -m cs --account {name} ask:*)', allow)
-            self.assertFalse([rule for rule in allow if '--account support' in rule])
+            self.assertIn('Bash(.venv/bin/python -m cs --account swept tasks)', allow)
+            self.assertIn('Bash(.venv/bin/python -m cs --account swept ask:*)', allow)
+            # A second account that is not swept gets no rule, and with the sweep off none does.
+            self.assertFalse([rule for rule in allow if '--account founder' in rule or '--account support' in rule])
+            self.assertFalse([rule for rule in launched[3][1]['permissions']['allow'] if '--account' in rule])
             self.assertIn('Bash(python3 -c:*)', deny)
             self.assertIn('Bash(dd *of=*)', deny)
             self.assertIn(str(workspace.parent.resolve() / 'AGENTS.md'), written['claudeMdExcludes'])
