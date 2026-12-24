@@ -146,6 +146,37 @@ would prevent. Delete an entry as the enforcement lands.
   build. It is the design that lasts longest. The day the service refuses 2.1.296,
   the daily alert says so.
 
+- [ ] **Refuse every command of a scheduled run that no rule names.** Discovered:
+  2026-12-24. The run keeps permission mode `auto`, so a script written during it
+  can call the engine past the `cs rpc` list. `--permission-mode dontAsk` closes
+  that, but review found that it lets a run stop by itself: a `$` inside free text,
+  an `echo`, or a forgotten command form records a finished run as stopped. It
+  needs a list built from every command form in the templates and both clones, with
+  a test that walks them. Seen on 2.1.296: a `printf:*` rule does not cover
+  `printf '%s\n' "$VAR"`, and `Bash(dd if=:*)` does not match `dd if='...'`.
+
+- [ ] **Replace `dd` in the skills with a `cs` command.** Discovered: 2026-12-24.
+  The rule that lets a run read a page with `dd` also lets it write any file
+  (`of=`). A verb that reads a byte range inside the run directory or the discovery
+  receipt replaces it in the skills, the page plan and the read audit.
+
+- [ ] **Deny `git` to a scheduled run.** Discovered: 2026-12-24. The clone's rule
+  `Bash(git log:*)` lets a run write any file with `--output=`.
+
+- [ ] **Refuse, in a scheduled run, `cs` commands that write to a chosen path.**
+  Discovered: 2026-12-24. `project show --output`, `project checkout` and
+  `memory --output` write where their caller says.
+
+- [ ] **End the processes a scheduled run leaves behind.** Discovered: 2026-12-24.
+  A detached process without the scheduled markers is no longer recognised once
+  its parents exit. A child-subreaper supervisor that ends its descendants closes
+  it.
+
+- [ ] **Tell the operator that a tick ran on the OpenRouter fallback.** Discovered:
+  2026-12-24. A successful fallback spends money on the OpenRouter key, leaves a
+  warning in the private problem inbox and exits 0; the daily alert reports only
+  stops.
+
 ## Oversized docs — reviewed
 
 Verdicts recorded for every document the gate's size advisory names. `split` is
