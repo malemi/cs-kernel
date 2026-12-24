@@ -160,7 +160,9 @@ with `CS_TRIAGE_MODE=draft`, never `cs_operator_send_cron.sh`. The run contains 
 excludes every campaign (`EXCLUDED_CAMPAIGN`) and proves before the run that `cs campaign pending` shows none. The
 trial's settings are sourced after the clone's environment file, which would otherwise override them. support@ pays its
 run through its API key, so its trial is capped at 3 USD. A run passes only when the agent itself read a conversation
-with `emails.list_by_thread`; a run that finds no work is not proven, neither passed nor failed. **The trial is expected to create at most one draft in each clone,
+with `emails.list_by_thread`; a run that finds no work is not proven, neither passed nor failed. Where the
+runs of a clone find work but their two selected conversations need no read, the briefing names one waiting
+conversation for the agent to read and to leave as it is; the criterion stays the same. **The trial is expected to create at most one draft in each clone,
 two in all**; the Drafts folder is counted before and after. The pause file is removed only for the run and restored
 by an exit trap, which also deletes the attempt scripts and restores `.claude/settings.json` from its saved copy.
 A trap does not run after `SIGKILL`, an out-of-memory kill or a restart of the machine, so the cron lines return only
