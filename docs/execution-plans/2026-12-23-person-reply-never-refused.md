@@ -1,0 +1,483 @@
+---
+status: active
+created: 2026-12-23
+brief: ../briefs/2026-12-23-person-reply-never-refused.md
+---
+# A person's reply is never refused by a source comparison: execution plan
+
+The [brief](../briefs/2026-12-23-person-reply-never-refused.md) is approved. Its table, requirements and acceptance
+items bind this plan. The lead owns the delivery. The operator authorized the code, the releases, both production
+deployments, the restart of the Café 124 production engine and the move of the other five engines on 2026-12-23. No
+mail is sent to anyone. Model use for this plan's own work stays under USD 5 in total. The total also names the
+automatic memory pass that the upgrade adds inside the automatic loop `YZNI` and `ZwpL` already run, each bounded by
+its own existing USD 5 daily cap; the upgrade raises neither cap and enables no loop that is off today.
+
+"Person" means a request without the scheduled origin. "Source" is the mail being answered. Engine paths are relative
+to `mrcall-desktop/engine/zylch`.
+
+## 0. Facts measured on 2026-12-23 that shape the work
+
+- **Size refusals are real.** In the latest 50 threads, 1 on Support and 4 on Café 124 exceed the 196,608-byte limit,
+  because the limit also counts HTML that the model never sees. No thread in either store has more than 100 rows.
+- 1 stored mail on Support and 6 on Café 124 have HTML and no plain text. The model would receive an empty source for
+  them.
+- **Certified mail.** Neither store has a row with `pec_markers`. The Café 124 mailbox holds two certified envelopes
+  stored in September, before the engine could unwrap them (`a89e2619`, 5 October). Their stored sender is the
+  provider's `posta-certificata@` address, so a reply would go to the provider. The brief assumes that the row is
+  already unwrapped; for these two it is not. E1 covers the cause; repairing the two rows is separate work (engine backlog).
+- **The Café 124 telephone listener is parked.** Its command has no `--voice-config` and nothing listens on
+  `127.0.0.1:8787`. The restart interrupts no call. The brief assumes a running listener.
+- **No generated reply was attempted on Café 124 production in the last 21 days**, and its last model call is from 16
+  December. Its automatic preparation is paused, which does not block replies, and its USD 20 daily budget is free. It
+  uses OpenRouter, whose table says that the reply model does not publish structured output. D3 must prove this route.
+- `mrcall-desktop` main is `64ea534d`. Its engine code equals the `dev83` release.
+
+## 1. Every refusal, re-derived from source
+
+**Removed in the kernel** (`cs/interactive_draft.py::source`, `prepare`): every comparison with Gmail; empty authored
+text; named source not the latest; two mails in one second; another row without date, sender or direction; the 100-row
+limit; the recovery call that replaces the first cause; the refusal for the do-not-contact list, now a warning.
+
+**Removed in the engine for a person**: `bounded_thread_correspondence_required`,
+`exact_ordinary_thread_correspondence_required`, `generation_context_too_large`, `authorized_context_changed` and
+`correspondence_changed_before_mailbox_effect` when only other mail changed, `needs_review` without a text,
+`exact_source_required` for certified mail that has its original.
+
+**Accepted for a person.** The first column is the closed list of causes of the contract. "New" marks a cause that the
+brief's table misses, with the disposition decided here.
+
+| Contract cause | Internal causes today | Next step printed |
+|---|---|---|
+| `source_unknown` | `exact_source_required`, `exact_source_headers_required` | Choose one of the listed mails |
+| `source_changed` | `source_changed_before_mailbox_effect`, `Person request source changed…` | Run the command again |
+| `source_own_address` | kernel self check, `one_external_source_sender_required` | Choose one of the listed mails |
+| `source_sender_unusable` | `one_external_source_sender_required` (none or several From) | Choose one of the listed mails |
+| `no_answerable_mail` (new) | kernel "no complete inbound metadata" | The thread holds no mail from outside; write a new mail |
+| `certified_receipt` | `exact_source_required` | Answer the mail in `refers_to`, when present |
+| `certified_original_unavailable` | same; also an envelope stored before unwrapping existed | Name the original mail, if the thread holds it; otherwise write to the customer's address directly, as a new mail |
+| `draft_exists` | `create` returning `created: false` | The exact `--replace HANDLE` command |
+| `named_draft_gone` | `named_draft_not_found` | The current draft, or a plain request |
+| `named_draft_answers_another_mail` | none today | The current draft of this mail, if any |
+| `named_draft_has_attachments` | `draft_attachments_not_supported` | Edit it in Gmail, or trash it and ask again |
+| `drafts_unreadable` | a real failure to read the Drafts folder | Retry |
+| `text_empty`, `text_too_large` | `bounded_plain_draft_body_required` | The 64 KiB limit |
+| `request_too_large` (new) | `bounded_request_required` (16 KiB) | Shorten it, or use `--body-file` |
+| `cc_invalid` (new) | `invalid_recipients` | Correct `--cc` |
+| `instructions_missing` | `published_identity_and_procedures_required`, `bounded_published_instruction_bundle_required` | Publish them, or `--body-file` |
+| `instructions_changed` | `current_instruction_versions_required`, `instructions_changed_before_*` | Run it again, or `--body-file` |
+| `budget_reached` | `reply_generation_budget_or_provider_refusal` | `--body-file` |
+| `provider_error` | `reply_generation_provider_error` | Retry, or `--body-file` |
+| `generation_cut_off` (new) | `incomplete_or_tool_generation_refused` with stop reason `max_tokens` | `--body-file` |
+| `generation_unusable` | the other `structured_*`, `review_*`, `incomplete_*`, `generation_response_too_large` | Retry, or `--body-file` |
+| `draft_not_saved` (new) | `imap_append_refused`, `imap_message_id_already_exists`, other failures marked not dispatched | Retry; the text is returned |
+| `effect_unconfirmed` | `draft_creation_unconfirmed`, `draft_update_unconfirmed`, `legacy_send_unconfirmed`, `reply_operation_without_mailbox_receipt`, `reply_operation_in_progress` | Repeat with `--operation-id KEY` |
+| `request_key_conflict` | `request_key_payload_conflict`, `stable_request_key_required`; `reply_operation_not_found`, which only a `recover_only` call from an old kernel can cause | Use a new key |
+| `profile_mismatch` | `exact_owner_mailbox_required`, `profile_binding_changed`, `current_profile_mismatch`, `*_provenance_changed`, tool policy | Check the account |
+| `engine_unreachable`, `engine_too_old` | kernel | Check or upgrade the engine |
+
+The existing-draft lookup matches a draft on the reply target's `In-Reply-To`/`References` headers before
+presenting it. A draft that names the reply target but cannot be presented is reported as `draft_exists` with its
+handle. Any other draft that cannot be presented is skipped, with a warning in the result; `drafts_unreadable` stays
+only for a real failure to read the folder itself.
+
+New, and **removed**: `rich_draft_body_edit_in_mailbox`. Gmail saves an edited draft as multipart, so `--replace`
+would fail on the most common draft. A person's `--replace` replaces the whole body with plain text. The old draft
+goes to Trash, as today.
+
+An internal cause that is not mapped becomes `generation_unusable` before any mailbox write, and `effect_unconfirmed`
+after it. `detail` always carries the internal name. A test walks `_PRE_DISPATCH_REFUSALS` and fails when a name has
+no mapping.
+
+**Boundary.** The operator MCP route shares `ReplyOperations`, `snapshot` and `reply_fields`. It gets the Cc repairs
+of E1 and keeps its own limits and causes. The brief does not cover it.
+
+## 2. Contract between kernel and engine
+
+**Capability.** `system.capabilities` gains `"person_reply": 1`. `mailbox_reply` stays `1`, because `v0.76.1` requires
+exactly 1. The new kernel requires `person_reply` 1 for a person and `mailbox_reply` 1 for a scheduled request.
+
+**Request.** `drafts.compose_reply(thread_key, request_key, source_email_id?, mode?, request_text?,
+instruction_versions?, operator_origin?, operator_origin_version?, recover_only?, body?, cc?, replace_draft_id?,
+check?, own_addresses?)`
+
+| Parameter | Meaning for a person |
+|---|---|
+| `source_email_id` | The mail to answer. Absent: the newest answerable mail of the thread |
+| `request_text` | Instruction to the model. Default: "Answer the selected source message." |
+| `body` | The person's text, used unchanged. No model, instructions or thread context is read. Exclusive with `request_text` |
+| `cc` | Array of addresses that replaces the customer's Cc. `[]` means none. Absent keeps it |
+| `replace_draft_id` | The handle of the draft to overwrite |
+| `check` | `true`: same admission, addressing and context code; no model, no write, no stored operation |
+| `own_addresses` | Up to 100 addresses that count as the company's own when a source is chosen. They are not removed from Cc |
+
+A scheduled request still requires `source_email_id`, and any of the last five parameters with a scheduled origin is
+an invalid-parameter error. Wrong types are invalid-parameter errors for everybody.
+
+**Answerable mail**: a row of this thread in the primary mailbox, with a Message-ID, exactly one sender that is not
+own, and no certified marker without its original. "Newest" orders by date, then ID; a row without a date sorts
+oldest. Two mails in one second are not an error.
+
+**Reply target**: `original_message_id` when present, else `message_id_header`. The draft lookup, `In-Reply-To`,
+`References` and the person's binding all use this one function.
+
+**Result**, one shape for success, refusal and check. Every field is always present; unknown values are `null` or
+empty.
+
+```json
+{"ok": true, "state": "completed", "mode": "draft", "cause": null, "detail": null,
+ "effect_certainty": "verified", "request_key": "K", "operation_id": "O",
+ "draft_id": "HANDLE", "created": true, "replaced": null, "current_draft": {"exists": true},
+ "source": {"id": "S", "thread_id": "R", "from_email": "a@x", "subject": "…", "date": "ISO"},
+ "to": ["a@x"], "cc": ["b@x"], "bcc": [], "subject": "Re: …",
+ "newer_messages": [{"id": "N", "from_email": "c@x", "date": "ISO", "own": false}],
+ "omitted": {"older": 0, "certified": 0, "source_text_cut": false},
+ "review": {"reason": "…", "missing_facts": ["…"]},
+ "warnings": [{"code": "cc_unreadable", "value": "raw header"}],
+ "answerable": [], "existing_draft": null, "unsaved_body": null, "refers_to": null}
+```
+
+| Outcome | `ok` | `state` | `effect_certainty` | Kernel exit |
+|---|---|---|---|---|
+| Draft created, or replaced (`created: false`, `replaced: OLD`, new `draft_id`) | true | `completed` | `verified` | 0 |
+| Check passed | true | `checked` | `not-dispatched` | 0 |
+| Refused | false | `refused` | `not-dispatched` | 3 |
+| A draft exists | false | `draft_exists` | `not-dispatched` | 3 |
+| Effect unknown | false | `uncertain` | `unknown` or `unconfirmed` | 5 |
+| Wrong command line, unreadable file | – | – | – | 2 |
+
+- `answerable` holds up to 20 newest `{id, from_email, date, subject}` for the source causes.
+- `existing_draft` is `{id, to, cc, subject, updated_at}`. `refers_to` adds `answerable: bool`.
+- `unsaved_body` holds the text when it was written and no draft holds it: a draft appeared meanwhile, the mailbox
+  refused it, or the effect is unknown. It is never stored or logged.
+- Warning codes: `already_answered` (an own mail is newer than the source), `cc_unreadable`, `cc_read_leniently`,
+  `certified_source` ("some certified mailboxes reject ordinary mail"), `draft_unreadable` (a draft in the folder
+  that names no reply target and could not be presented; value is its handle). The kernel adds `do_not_contact` with
+  the matching entry, for To and Cc.
+- A person's refusal is a normal result. The scheduled path keeps raising as today.
+- The same key with the same arguments returns the stored outcome. An absent source with a known key means the source
+  of that operation. Different arguments: `request_key_conflict`.
+- The operation record stores the hash of `body`, `cc` and `replace_draft_id`, never the text.
+- `v0.76.1` reads `ok`, `state`, `draft_id`, `current_draft` and `request_key`. They keep their meaning, so the old
+  kernel works with the new engine, and now exits 3 on `draft_exists`.
+
+## 3. Command line, skills, permissions
+
+`cs draft-reply [INSTRUCTION] --thread-id ROOT [--source-id ID] [--body-file PATH|-] [--cc ADDR]… [--replace HANDLE]
+[--check] [--operation-id KEY] [--timeout S] [--json]`
+
+- `INSTRUCTION` and `--body-file` exclude each other. `--cc ""` means no Cc. The file is UTF-8.
+- Standard output stays one JSON object: the engine result plus `message` and `next_step`.
+- Standard error says it in words, for example: `Draft ready in Gmail Drafts: HANDLE`, `To: … Cc: …`, `After the mail
+  you are answering: ADDRESS wrote on DATE`, `Left out of the context: 12 older messages`, `Warning: ADDRESS is on the
+  do-not-contact list (ENTRY)`, `Check before sending: …`. A refusal prints `No draft was created: …`, then `Next: …`,
+  then any text that would be lost.
+- `reply-send` accepts none of the new options. A scheduled session that passes one is refused before the engine call.
+  A scheduled reply without `--source-id` is refused; every stamped scheduled command already names it (checked in
+  `cs-triage-mail`, `cs-campaign-tick`, `cs-operator`).
+- Permissions do not change. The four `draft-reply` allow rules cover the new options. `draft-delete` keeps asking.
+  The raw `rpc drafts.*` denials stay. `--replace` therefore runs without a prompt, so the skill allows it only when
+  the person asked for it.
+- The executor grammar in `cs/operator_executor_tools.py` does not change. A test proves that it refuses each new
+  option.
+
+Stamped files to change: `cs-customer/SKILL.md.j2` (person's section: choose the mail, own text, Cc, `--check`,
+`--replace`, warnings, trash with `draft-delete HANDLE --commit`, which asks permission; the example at line 129 gains
+`--source-id`), `AGENTS.md.j2` 195–196, `docs/ARCHITECTURE.md.j2`. Every skill change follows the three-host rule of
+`docs/agent-skills.md`.
+
+Docs to change: `docs/draft-lifecycle.md`, `docs/operator-observability.md` (section "Interactive source-corroboration
+diagnostics"), `docs/log-diagnosis-workflow.md` 127–133, `docs/task-assignment.md` 38 and 170,
+`docs/harness-backlog.md` 57, `README.md` 416–441, `docs/known-issues-and-solutions.md` (new incident),
+`docs/active-context.md`, `docs/README.md`, `CHANGELOG.md`, and on `main` also `docs/interactive-reply-source.md`.
+
+## 4. Milestones
+
+Evidence lives in `~/.local/state/codex-evidence/person-reply-20261223/` (mode 700), called `$EV`. Workers commit by
+explicit path on their branch and do not push.
+
+### Test environments, run and verified on 2026-12-23
+
+Engine, with the Python packages of the deployed release:
+
+```bash
+python3.12 -m venv $EV/tv
+$EV/tv/bin/pip install pytest pytest-asyncio pytest-xdist jsonschema
+echo /home/mrcalld/releases/hosted-engine-0.1.57.dev83-3ba8d3b55876/venv/lib/python3.12/site-packages \
+  > $EV/tv/lib/python3.12/site-packages/zz_release.pth
+cd /home/mal/worktrees/mrcall-desktop-person-reply/engine
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$PWD $EV/tv/bin/python -m pytest -q -p no:cacheprovider -W ignore -n 4 \
+  tests/assignments/test_scheduled_reply_generation.py tests/assignments/test_mailbox_caller_journey.py \
+  tests/assignments/test_personal_flat_reply_generation.py tests/assignments/test_person_request.py \
+  tests/mailbox_drafts tests/assignments/test_operator_mcp_prepare.py \
+  tests/assignments/test_operator_mcp_send.py tests/operator_mcp
+```
+
+On `64ea534d` this gives 234 passed and **48 failed**, before any change. M0 gives `test_person_request.py`,
+`test_operator_mcp_prepare.py` and `tests/rpc/test_exact_drafts.py` the synthetic mailbox fixture that
+`test_mailbox_caller_journey.py` already uses, so all three are green before E1 starts and gated at zero failures
+from then on; most of their failures opened a real mailbox that the fixture lacked. The remaining failures, in
+`test_operator_mcp_send` and `test_read_contract`, stay a saved list compared by test ID and exception message, not
+by ID alone. Every fail-first test asserts the specific cause it reproduces, never an infrastructure error.
+`test_mailbox_caller_journey.py` passes and drives the operator MCP route with a synthetic mailbox, so MCP proofs go
+there.
+
+RPC contract check: `npm ci --ignore-scripts` in `app/`, copy `src/main/oauthSecrets.example.ts` to `oauthSecrets.ts`,
+then `ENGINE_PYTHON=$EV/tv/bin/python CS_KERNEL_ROOT=<cs-kernel checkout at ba79cc13> npm run test:rpc-contracts` with
+`PYTHONPATH` on the engine. It passes on `64ea534d`. `npm run inventory:rpc` regenerates the file.
+
+Kernel: `uv venv --python 3.12 $EV/kv && uv pip install --python $EV/kv/bin/python -e .`, then `$EV/kv/bin/python
+tests/test_interactive_draft_continuity.py` and `test_draft_source_logging.py` (both pass on `v0.76.1`). The full gate
+`bash tests/run.sh` builds its own environment and needs the Git tags. On `v0.76.1` one test fails here in five runs
+of five, at machine load 10 to 30: `test_operator_executor.py::test_timed_out_effect_reaped_not_retried`. It allows
+every child process 1 second, and importing the command alone takes 0.5. The first child held the run before the
+effect under test. M0 repeats it on a quiet machine. If it still fails, limit the 1-second timeout to the effect call
+in a separate commit, because D4 needs a green gate at the tag. The kernel's GitHub gate is red on every recent run,
+`v0.76.1` included, so the local gate is the evidence; add a repair of that workflow to `docs/harness-backlog.md`.
+
+### M0. Baseline (lead)
+
+1. After a fresh reviewer approves this plan, commit it alone. Create the worktrees: `git -C
+   /home/mal/hb/mrcall-desktop worktree add -b person-reply /home/mal/worktrees/mrcall-desktop-person-reply
+   origin/main` and `git -C /home/mal/hb/cs-kernel worktree add -b release/v0.77.0
+   /home/mal/worktrees/cs-kernel-person-reply v0.76.1`.
+2. Give `tests/assignments/test_person_request.py`, `tests/assignments/test_operator_mcp_prepare.py` and
+   `tests/rpc/test_exact_drafts.py` the synthetic mailbox fixture that
+   `tests/assignments/test_mailbox_caller_journey.py` already uses, so all three are green on `64ea534d` before E1
+   starts. They are gated at zero failures from then on.
+3. Save the baseline failure lists of both suites in `$EV`, comparing any other already-red test by test ID and
+   exception message, not by ID alone.
+4. The base checkout `/home/mrcalld/mrcall-desktop` is already at `64ea534d` (fast-forwarded on 2026-12-23 at 22:32
+   UTC); section 5 states the standing rule that keeps it so.
+
+### E1. Source, addressing, copied people (engine worker)
+
+Files: `services/person_request.py`, `services/operator_reply_generation.py`, `services/mailbox_drafts.py`,
+`operator_mcp/effects.py`, `email/imap_client.py`.
+
+- `person_request`: add `reply_target(row)` and the answerable rule. `from_row` and `matches_row` accept a certified
+  row that has its original, and bind to the reply target. A row without markers whose sender's local part is
+  `posta-certificata` is `certified_original_unavailable`.
+- `reply_fields`, `preflight` and `existing_for_source` use the reply target. `effects.send` (line 186) finds the
+  source by it, or MCP could not send a draft that answers certified mail.
+- **Findings of the independent review of `3ba8d3b5`, both confirmed in source:**
+  1. Line 121 keeps Cc only when `client_id == "desktop"`. The MCP route uses the client's own ID, so a person's MCP
+     draft loses Cc. Use `person_request.active() is not None`.
+  2. `copied()` excludes the primary address and the declared aliases only. Exclude
+     `identity.user_addresses(actor.mailbox_address)`, which also covers the profile's other mailboxes.
+- One malformed entry empties the whole Cc list under the strict parser of Python 3.12, without a report (1 stored
+  mail on Support, 7 on Café 124). Parse strictly first. If that yields nothing and the header has an `@`, parse
+  leniently, keep only complete addresses, once each, and warn `cc_read_leniently`. If nothing is readable, warn
+  `cc_unreadable`.
+- `_parse_message_bytes` line 486 keeps the first of several Cc headers. Repair it: join all of them. Only mail
+  synchronized afterwards changes.
+
+Tests, new file `tests/assignments/test_person_reply.py` plus the existing ones: Cc through the MCP route (in
+`test_mailbox_caller_journey.py`), another mailbox of the profile in Cc, malformed and semicolon-separated Cc, two Cc
+headers, certified source, receipt, envelope without original, old envelope without markers. All fail on `64ea534d`,
+except that the two envelope cases fail only by their cause name. The wrapped-row assertion in
+`test_person_request.py` changes to the new contract.
+
+### E2. The person's reply (engine worker, after E1)
+
+Files: new `services/person_reply.py`; `services/mailbox_reply.py`, `services/operator_reply_operations.py`,
+`services/operator_reply_context.py`, `services/operator_reply_generation.py`, `services/mailbox_drafts.py`,
+`services/mailbox_draft_mime.py`.
+
+- `mailbox_reply.compose` hands a request without scheduled origin to `person_reply.compose`. The scheduled code stays
+  as it is, and `snapshot()` is not changed, because MCP uses it too.
+- Order: choose the source; look for a draft on it, or verify the `--replace` handle; build the context; return if
+  `check`; obtain the text; write. No model call happens before the draft lookup.
+- `check` skips the pending-receipt recovery in `MailboxDrafts.preflight` (`_source_safe`, `_legacy_safe`): it reads
+  pending operations without recovering them, so it writes nothing.
+- Context for the model: the source with its full plain text, which covers a bare forward, and the other mails without
+  their quotes. HTML is not included; a mail that has only HTML is converted to text with the standard library parser.
+  A source text over 65,536 bytes is cut and reported. Other mails are added from the newest until 100 rows or 196,608
+  bytes. Certified rows other than the source are left out and counted.
+- `ReplyOperations` gains a person's mode. The two rechecks compare the source and the instructions, not the other
+  mail. `check_mailbox_write` keeps the source check, and skips the correspondence check, plus the instruction check
+  when the text is the person's own. After the write the thread is read again for `newer_messages`.
+- Generation for a person has its own prompt: answer `context.source`, even if later mail exists; always write the
+  body; put doubts, missing facts and required escalations in `reason` and `missing_facts`, never in the body. It
+  states adaptive reasoning with effort `low` and `max_tokens` 16,384, because a formatted request gets no reasoning
+  limit and shares the cap (`llm/request_shape.py`). It accepts the JSON object inside one code fence. The scheduled
+  and MCP request stays byte for byte as today.
+- Replace: `MailboxDrafts.update` gains a whole-body option that turns a multipart draft without attachments into
+  plain text. To, Cc, subject and body are replaced. Bcc is kept and shown.
+
+Tests that must fail first on `64ea534d`: 101 rows; HTML over the limit; HTML-only source; certified mail elsewhere;
+mail arriving during generation; `needs_review` with doubts; bare forward, whose text must reach the model; own text
+with no instructions published and the model patched to fail when called; draft present on each route; one malformed
+unrelated draft and one malformed draft on the same source; draft appearing meanwhile, with `unsaved_body`;
+`--replace` on plain, multipart, attached, gone and foreign drafts; `check` with no operation row, no model, no
+write, and the stores byte-identical before and after; cut-off answer; every cause of section 1.
+
+Additional coverage, which may already pass: named older mail; two participants; reasoning after the text; the
+reasoning setting and its budget reservation on both providers; the exact `v0.76.1` request. Reasoning without text is
+already covered by the `empty` case, because the fixture puts a reasoning block before every answer. All scheduled
+tests pass unchanged.
+
+### E3. Interface, documentation, CI (engine worker, after E2)
+
+`rpc/draft_actions.py` (docstring signature and required list), `rpc/methods.py` (capability), `docs/ipc-contract.md`,
+`docs/rpc-contract-inventory.json`, `docs/mailbox-drafts.md`, `engine/docs/features/mailboxes.md`, both
+`active-context.md`. The workflow `reply-generation.yml` also runs the new test file.
+
+**Kernel package inside the engine release.** The deployed `cs_kernel 0.51.0` is a local build of kernel `main`. Its
+`operator_read.py` exists in no commit, its staging folder is gone, and neither `v0.51.0` nor `v0.76.1` contains that
+module, which the operator MCP imports. `dev84` therefore carries the same installed package, byte for byte, and the
+environment above tests with it. CI keeps `3e393c4` as a second combination. Replacing that package is a separate
+release: add it to `docs/harness-backlog.md`, together with the missing `cs.operator_import`, which
+`services/operator_rule_proposals.py:251` imports.
+
+**Gate E**: a fresh reviewer for E1 to E3. The reviewer who returned REVISE on commits `4320299a` and `3ba8d3b5`
+checks the repairs of E1 (acceptance 8). No other engine receives them before both are APPROVED.
+
+### K1. The command (kernel worker, parallel with E1 to E3)
+
+Files: `cs/interactive_draft.py`, new `cs/reply_refusals.py` (cause to sentence and next step), `cs/cli.py`,
+`cs/observability_causal.py`.
+
+- Delete `source`, `_body`, `_compare_source_body`, `_same_source_body`, `_source_observe`, `_SOURCE`, the person's
+  recovery branch and the person's use of `_bound_source`. The table `mailbox_reply_sources` stays unread. The
+  scheduled branch keeps its guard, its modes and its recovery. `gmail_archive.thread_with` keeps its unused
+  `thread_root`/`thread_since` arguments; cleaning them up is not needed here.
+- A person's request makes two calls: `system.capabilities` and `drafts.compose_reply`. `own_addresses` carries
+  `settings.self_email_set`.
+- Logging: a new check `person_reply` in the registry, layer `source`, method `draft.prepare`, with the causes of
+  section 1. Each refusal emits one ERROR with cause, `detail` name and thread. A later
+  `draft_preparation/review_prepared` on the thread still clears it. `--check` emits INFO only. Keep the names
+  `draft_source_body` and `draft_source_identity` readable, not emitted: one retained event uses them, and an unknown
+  name would be counted as a damaged log.
+
+Tests: the four cases of the brief, each reaching exactly one engine call, and failing with exit 3 on `v0.76.1`; one
+test that makes Gmail, `authored_plain` and `emails.list_by_thread` raise; each cause with its sentence, next step,
+exit code and event, seen through collector and inbox; a cause unknown to the kernel printed as it is; an engine
+without `person_reply`; the executor refusing the new options. In `test_interactive_draft_continuity.py` and
+`test_draft_source_logging.py`, replace the tests that require the refusal. Update lines 286 and 1443 of
+`tests/run.sh` to match.
+
+### K2. Skills, documentation (kernel worker, after K1) and K3. Measurement tool
+
+K2 is section 3. K3 is section 6; its `before` part can start at M0, because it needs `v0.76.1` only.
+
+**Gate K**: fresh reviewer, after `bash tests/run.sh` and a check of the engine's real example results (E2 writes one
+JSON per outcome to `$EV/contract/`; the kernel test reads a copy without real data).
+
+## 5. Release, deployment, verification, rollback
+
+No restart between 23:30 and 00:15 UTC. `CS_PAUSE` is present in both clones; leave it as found. The base checkout
+`/home/mrcalld/mrcall-desktop` is already at `64ea534d` (fast-forwarded on 2026-12-23 at 22:32 UTC). After every push
+to `mrcall-desktop` main, repeat that fast-forward — `sudo -u mrcalld git -C /home/mrcalld/mrcall-desktop pull
+--ff-only` — before the next 00:00 UTC reconcile, or all seven engines restart onto it anyway. A missed pull does not
+undo a deployment: every engine comes back on its own drop-in.
+
+**D1. Build `dev84`.** Merge the engine branch to main, push, pull the base checkout (M0.4), tag
+`hosted-engine-0.1.57.dev84`. Do not change `engine/pyproject.toml`: a change would make the reconcile reinstall the
+base environment. The proper build exists: `~/.local/state/codex-evidence/memory-list-20261217/build_release.sh OLD
+NEW TAR COMMIT EVIDENCE`, run as root with OLD = the `dev83` directory and NEW =
+`hosted-engine-0.1.57.dev84-<commit12>`. Use a copy in `$EV` with two changes: the import check asserts `person_reply`
+and the new parameters; and the scripts in `venv/bin` get their first line rewritten to NEW, by writing a new file and
+renaming it, because the copy is hardlinked. In `dev83` those scripts still start `dev81`. Then test the built release
+itself: copy `engine/tests` and `pyproject.toml` to an empty folder, and run `$EV/tv/bin/pytest` there with
+`PYTHONPATH` on NEW's `site-packages`. Run from the worktree, the tests would import the worktree's code instead
+(verified).
+
+**D2. Support** (`9nXe…`), with `switch_unit.sh UID OLD NEW dev84 EVIDENCE` from the same directory. Verify: unit
+active, no automatic restart, `ExecStart` names NEW, `person_reply` 1, other capabilities unchanged, no new kind of
+error in 15 minutes. From the kernel worktree, run inside the clone folder: `--check` on five threads, one generated
+draft and one own-text draft, read back and trashed (section 6).
+
+**D3. Café 124 production** (`Gn9I…`), after D2 passes. Before: confirm no `--voice-config` in `ExecStart` and no
+listener on 8787. If a listener exists, require `calls_available: true` from `http://127.0.0.1:8787/healthz`
+immediately before the restart, and the same afterwards. Do not enable it. After the switch, the D2 checks, plus:
+`ws.sock` and `operator-mcp.sock` listen, and `https://desktop.mrcall.ai/operator/<uid>/mcp` answers 401. One
+generated draft must succeed here before the kernel is released, because this provider route is unproven. Nothing in
+this delivery writes to a live profile database: the two old certified envelopes stay unwrapped, and neither can be
+answered without that repair. Certified mail is therefore proven by synthetic tests only. This departs from brief
+acceptance 6; the final evidence states it and the final reviewer decides on it. The two envelopes get one backlog entry in `mrcall-desktop/engine/docs/harness-backlog.md`, as separate work.
+
+**Rollback of an engine**: delete the one drop-in that the script added (its path is in the evidence), `systemctl
+daemon-reload`, restart. No migration is involved. Operations written by `dev84` stay readable: the table does not
+change.
+
+**D4. Kernel `v0.77.0`** follows `docs/release-procedure.md`: release commit, tag, gate at the tag, post-tag commit,
+sweep, publish `release/v0.77.0` with the tag. `main` has unreleased parts, so the tag claims no integration. Tier
+FULL on both clones, run on the frozen commit before publication. Clones: `cs update --pin v0.77.0`, `uv pip install
+-r requirements.txt`, `cs update`, `requirements.lock`, `cs verify-install --json`, `cs whoami`, commit by path, push.
+Never `pip`. Rollback: `cs update --pin v0.76.1` and the same steps; `v0.76.1` works with `dev84`. After D4, roll back
+a clone before its engine, because `v0.77.0` refuses a person's request on an older engine.
+
+**D5. Acceptance** 5 and 6 on both clones (section 6). Only then D6.
+
+**D6. The other five engines**, one at a time, 15 minutes apart. From `dev81`: `C06x…`. From `dev16`: `YZNI…`,
+`ZwpL…`, `x59G…`, then `HxiZ…`.
+- `dev16` to `dev84` changes 136 files and adds no database migration. It brings the role table that is downloaded to
+  `<profile>/model-table`, the retirement of saved models without a price, and an automatic memory pass. That pass
+  runs only where `AUTO_UPDATE_ENABLED=y`: `YZNI` and `ZwpL`, both already capped at USD 5 a day. The upgrade raises
+  neither cap and starts no paid loop that is not already running.
+- No `.env` changes. After each start run
+  `~/.local/state/codex-evidence/saved-model-retirement-20261217/model_cleanup.py evaluate`. Use `apply`, which makes
+  a backup, only for a profile where a role cannot run.
+- `HxiZ` has no drop-in for the release. Change `INTERPRETER` in
+  `/etc/mrcalld/tenant-exec/HxiZhWEBoRUarPzqX8eRWP21FuJ3` to NEW's `venv/bin/zylch`, run `mrcall-tenant create <uid>`,
+  restart. The base checkout must be current first, since `create` can start a reconcile. The rewritten first line
+  from D1 is essential here, or it would run `dev81`. Rollback restores the declaration, then the same two commands.
+- Known noise before the change: the `ZwpL` mailbox login is rejected; `YZNI` and `C06x` log budget refusals. Read the
+  first day's spending of `YZNI` and `ZwpL` 24 hours later.
+
+**D7. Integration in kernel `main`** in a separate worktree: merge `release/v0.77.0`, resolve
+`docs/draft-lifecycle.md`, rewrite `docs/interactive-reply-source.md`, run `bash tests/run.sh`, review, push.
+
+**D8. Closure**: `doc-end` in both repositories, incident entry with both releases, operational pin marker, release
+identities in `mrcall-desktop/docs/remote-backend.md`, separate final review through the final-user path. Nobody
+writes "resolved" before acceptance 1 to 8 pass on both clones.
+
+## 6. Measurement and live drafts
+
+**Tool**: `scripts/person_reply_measure.py` in the kernel, not packaged. It holds no company data and prints counts
+and causes only. Three commands, each run in the clone folder with `--dir $EV/<clone>` (mode 700):
+
+- `select`: pages `emails.list_inbox` for the clone's own mailbox, and keeps the newest 50 threads whose latest mail
+  from outside is not automatic and not from an own address. It writes thread and mail IDs, plus two flags: several
+  outside senders, certified. The list is written once and refused if it exists.
+- `before`: run with a `v0.76.1` environment. It calls the real `source()` with settings copied to a temporary state
+  directory: a copy of `cs.db`, and a separate event store. It only reads Gmail and the engine. It records the
+  exception text or the diagnostic cause per thread. Compare the modification time of the clone's event store before
+  and after.
+- `after`: calls the installed `cs draft-reply --check` on the same list, and records exit code and cause. It fails
+  when a cause is not in section 1, or when `draft_exists` names a draft that is not there.
+
+**Acceptance 5** passes when `after` shows accepted causes only, each listed by thread in `$EV`. Reports carry counts
+per cause, never addresses or subjects.
+
+**Live drafts (acceptance 6)**, chosen from the private list by structure, not by reading customers' mail into a
+report:
+1. Generated reply to an Outlook mail: a thread that `before` refused for its quote format.
+2. Generated reply to a participant who did not write last: a thread with the "several senders" flag, with
+   `--source-id` on the older one. If the 50 hold none, search the newest 300.
+3. Own text and Cc: `--body-file`, with `--cc` set to the clone's own second address, read from its manifest.
+
+The certified-mail case is a stated departure (D3): it is proven by synthetic tests only.
+
+Read each draft back twice: `cs rpc drafts.get`, and independently from Gmail's Drafts folder with the clone's own
+IMAP reader. Compare To, Cc, subject, `In-Reply-To` and the hash of the body. Repeat case 3 once without `--replace`
+(exit 3, draft unchanged) and once with it. Then `cs draft-delete HANDLE --commit`, and confirm that the draft is in
+Trash and that Sent has no new message. Two generated replies for each clone cost well under USD 1.
+
+## 7. Risks, and what stops a deployment
+
+| Risk | Handling |
+|---|---|
+| The reply model on OpenRouter returns text that is not the requested object | D3 proves it before the kernel release. If it fails, repair the engine and build `dev85`; do not release the kernel |
+| A person's change alters scheduled replies | Separate module, scheduled tests unchanged, and a test that compares the scheduled model request with the one of `64ea534d` |
+| Two drafts on one mail | Lookup before generation and again in `create`; an unreadable folder refuses |
+| `--replace` loses a person's edits | Only with the exact handle; the old draft stays in Trash |
+| Certified format from real providers differs from the standard | No real envelope is touched in this delivery; synthetic tests are the only proof, and the two real envelopes are tracked separately |
+| Six engines share company stores with older releases | `dev81` and `dev16` already share them; no store change in `dev84` |
+| Drop-in file names grow by chaining every switch | `switch_unit.sh` builds each name from the previous one and cannot shorten it without a code change, out of scope here; leave them chained and watch the 255-byte filename limit |
+
+**Stop and roll back the engine** when: the unit is not active after 90 seconds or restarts by itself; a capability
+disappears; `ws.sock` or the MCP socket does not answer; a new kind of error appears; a draft goes to a wrong address;
+anything appears in Sent. **Do not release the kernel** when any thread shows a cause outside section 1, a draft exits
+non-zero, or a refusal is missing from the problem inbox. **Do not continue with the five engines** until D5 passes on
+both clones. A gate that fails is repaired and repeated; it does not end the assignment.
