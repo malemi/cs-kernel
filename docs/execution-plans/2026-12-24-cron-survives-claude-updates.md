@@ -79,6 +79,17 @@ streams, including a refusal by deny rule. Tests that must pass: an unknown even
 rate-limit window, an extra key in a Bash call, a deny-rule refusal. Tests that must still be refused: a run with no
 final result or an unfinished task, and events from a process or version that is not the launched build.
 
+Three rules of the finished-work check follow from the recorded streams:
+
+- A finished run needs neither a task event nor the final result as its last event. A command that ends within about two
+  seconds emits no task event, so a whole run of quick commands has none, and a background task reports its end after
+  the result. What still refuses a run is a missing final result or a task that did not finish.
+- At most 16 refused calls are recorded in one run; one more fails the run. The record of a run stays bounded, and a run
+  that is refused that often did not do its work.
+- A failed command that is not a `cs` business command (a local script, `ls`, `git`) leaves the run finished and earns
+  no credit. It proves nothing and replaces no read: a failed discovery read or `cs` read still shows in the run's own
+  checks, and failing the whole run for it would record finished work as unfinished.
+
 **M5. The method list.** One function, `agent_run()` (`cs/agent_run.py`): the scheduled markers, or an ancestor
 process that is the supervisor (`cs.operator_recovery`), the template wrapper `bin/cs_operator_cron.sh`, or a wrapper
 named in the manifest (new field in `cs/manifest.py`; mrcall-cs declares `ext/cs_operator_send_cron.sh`), compared by
