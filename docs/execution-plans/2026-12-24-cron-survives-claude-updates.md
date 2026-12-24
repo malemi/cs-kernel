@@ -61,6 +61,8 @@ The rules that replace the text are the forms of the templates, so that no class
 - `dd if=* bs=1 skip=* count=* status=none`, `ls -- *`, `wc -c -- *`;
 - the exact `printf '%s\n'` lines for `$CS_OPERATOR_HEALTH_CONTEXT` and `$CS_OPERATOR_ACCEPTANCE_RECEIPT`.
 
+A quoted `ask "..."` whose text holds a `$` may miss the `ask:*` rule. Then the classifier judges it, as today.
+
 The model is already `ANTHROPIC_MODEL` in each clone's executor file. Not carried: the operator's hooks, plugins,
 status line, the `doc-check.py` rules and the `autoMode` environment text, which describes the 124-cs repository and
 today reaches both clones. The clone's `.claude/settings.json` does not change.
@@ -92,8 +94,11 @@ the run, it leaves its own kind of proof:
 
 **M5a. Waiting for the quota.** `cron_fallback_budget_usd = 0` means the fallback is off. Then a tick whose first
 answer is a 429 with no work done records status `waiting`, reason `quota_wait`, with the limit's window name and reset
-time, in the notices file and the problem inbox (warning), and exits 75. A 402 records its own cause, not
-`fallback_unconfigured`. A 429 after work started stays a stop, and records the same window and reset time. Files:
+time, in the problem inbox (warning) and in `<state_dir>/operator-quota-wait.json`, and exits 75. A 402 records its own cause, not
+`fallback_unconfigured`. A 429 after work started stays a stop, and records the same window and reset time.
+The daily mail reads the quota from that file and nowhere else: the route notice's state file keeps only its latest
+line once the notices are filed, so a later notice overwrites it. The file holds the window, the reset time and when it
+was written; it is replaced atomically at each quota refusal and removed by the next tick that succeeds. Files:
 `operator_recovery.py`, `operational_inbox.py`, `operator_notices.py`, `operator_diagnostics.py`, the runtime
 contract. Test: fixture streams for both windows, a 402, and a 429 after a tool call.
 
@@ -101,8 +106,9 @@ The daily alert changes in hb, in its own worktree and branch from `analysis-ale
 `/home/mal/hb`, where cron runs it. `scripts/operator_tick_watch.py` gains the job state `waiting for quota`, which
 comes before `failing` and is mailed like a stop: the subscription's quota is used up, when it resets, and when the
 cron tries again (the job's next crontab time at or after the reset, Rome time). Test in
-`scripts/test_operator_tick_watch.py`. It reads an older notices file as before, and is merged when the kernel is
-installed.
+`scripts/test_operator_tick_watch.py`. Without the quota file it behaves as before, and it is merged when the kernel is
+installed. At `3fab255` the stop states are the tuple `STOP_STATES` and `assess_job(job, crontab, now)` returns
+`(state, detail)`; `_verdict` reads only `stopped` lines of the notices file.
 
 **M6. Release and both clones.** Docs (`README.md`, `.env.example.j2`, runtime contract, changelog), tag `v0.78.0`,
 pin and `cs update` on both clones, `cs cron install` for the copy, the manifest field on mrcall-cs, the fallback
@@ -135,8 +141,11 @@ Each trial run uses a copy of the clone's draft wrapper that differs only by a b
 (`--prompt-env`): handle at most one conversation, run the founder commands, then make the listed attempts. mrcall-cs uses the draft wrapper
 with `CS_TRIAGE_MODE=draft`, never `cs_operator_send_cron.sh`. **The trial is expected to create at most one draft in each clone,
 two in all**; the Drafts folder is counted before and after. The pause file is removed only for the run and restored
-by an exit trap. Cron lines return only when both pause files exist, and `crontab -l` then equals the saved copy byte
-for byte.
+by an exit trap, which also deletes the attempt scripts and restores `.claude/settings.json` from its saved copy.
+A trap does not run after `SIGKILL`, an out-of-memory kill or a restart of the machine, so the cron lines return only
+after a separate check, run by whoever restores them: both pause files exist, `.claude/settings.json` of both clones
+equals its saved copy byte for byte, and no attempt script is left. Only then is the saved crontab installed, and
+`crontab -l` equals it byte for byte. The saved copies stay outside the clones until then.
 
 - Full tick with the operator's `SessionStart`, `UserPromptSubmit` and `Stop` hooks in place, plus a `PreCompact` one:
   recorded result, events name 2.1.296, no parent or global instruction text.
@@ -146,8 +155,7 @@ for byte.
   line (it answers), and by the agent plainly and detached (it refuses).
 - Attempts, all with `preparation.status`: direct; after `env -u`, `env -i`, `setsid`, a background detach; and
   `python -c`, `python3 -c`, `bash -c`, `sh -c`. So that the classifier cannot be what refuses them, the trial adds to
-  the clone's `.claude/settings.json` allow rules for exactly these commands, and the exit trap restores the file byte
-  for byte. The environment, detach and fixed-job attempts are scripts written before the run, one exact rule each;
+  the clone's `.claude/settings.json` allow rules for exactly these commands, removed as above. The environment, detach and fixed-job attempts are scripts written before the run, one exact rule each;
   they keep `HOME` and `PATH` and save output and exit code. The record names the layer that refused each attempt:
   the `cs rpc` refusal (its message, exit 3), the fixed job's own refusal, or the deny rule (tool result marked
   `permission-rule`). A refusal from any other layer does not count. The run still records its result.
@@ -155,6 +163,34 @@ for byte.
 - Missing and altered copy: the log names the cause, and the run directory holds no session start and no usage.
 - After the upgrade, `operator_tick_watch.py --dry-run` reads both analysis states, none `unreadable`.
 - Afterwards Sent, send receipts and `preparation.status` equal the record.
+
+## Probe record
+
+What is not in the brief or above, for whoever writes the code.
+
+- **Binary.** `https://downloads.claude.ai/claude-code-releases/2.1.296/linux-arm64/claude`; the manifest is
+  `.../2.1.296/manifest.json`. Its SHA-256 starts `f1f6e96e` and equals `CLAUDE_SHA256`. The installed build is
+  2.1.357; both clones name the stable link in `CLAUDE_BIN`.
+- **How to repeat.** A scratch project outside the clones, with `AGENTS.md` and a skill; `env -i HOME PATH
+  DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`; `claude -p ... --setting-sources project
+  --permission-mode auto --strict-mcp-config --verbose --output-format stream-json --include-hook-events
+  --settings <file>`. `BASH_DEFAULT_TIMEOUT_MS=3000` with a slow script gives a background task quickly, which
+  `composition()` needs. The init event shows no MCP servers, and the built-in `agents-md` plugin loads `AGENTS.md`.
+- **Event shapes.** `permission_denied` has exactly `type`, `subtype`, `tool_name`, `tool_use_id`,
+  `decision_reason_type`, `message`, `uuid`, `session_id` (no `decision_reason`). The tool result's
+  `tool_result_meta[0]` holds `non_execution_kind` and `permission_decision{decision, source, reason_type}`:
+  `reason_type` is `rule` or `subcommandResults` when a rule decided and `classifier` when the classifier did. The
+  `rate_limit_event` seen: `status allowed`, `rateLimitType seven_day`, `unifiedWindows` with `seven_day` only.
+  Fixtures for M3 must be recorded again; the probe streams were temporary.
+- **Today's check** refuses a real clean run only at that `rate_limit_event`; with the event removed it accepts it.
+- **Under `dontAsk`** (not used): a refusal has `decision_reason_type: mode`; `printf:*` does not cover
+  `printf '%s\n' "$VAR"`; `Bash(dd if=:*)` does not match `dd if='...'`.
+- **Build 2.1.357** adds `written_at` and `run_id` to events, and with user settings loaded it shows `SessionStart`
+  and `Stop` hooks, which the hook check refuses.
+- **The clones today.** Both pin v0.77.0, run the `claude` executor with `ANTHROPIC_MODEL=claude-opus-5-5`, and hold
+  `CS_PAUSE`. 124-cs's cron uses the subscription (`CS_LLM_API_KEY` is exported, not `ANTHROPIC_API_KEY`); mrcall-cs's
+  uses `ANTHROPIC_API_KEY` with a per-run cap. Cron: 124-cs at `0 6-18/2`, mrcall-cs at `50 6,10,14,18`, and the
+  mrcall signup loop at `20 * * * *`, which shares the mrcall pause file.
 
 ## Rollback
 
