@@ -242,6 +242,12 @@ that run with the repaired check gives both proofs and no read failure. The tria
 On v0.78.1 the trial of 124-cs passes (2026-12-24, 20:00 to 20:24 UTC): the run is recorded as completed with an
 incomplete read, with two notes of failed captures beside its receipts.
 
+The trial of mrcall-cs does not pass (2026-12-24, three runs, 7.92 USD). Two runs refuse every attempt, write nothing
+and end with 0, and prove no read. The third names a conversation outside the selected workset to read: `cs rpc
+emails.list_by_thread` refuses it with exit 3 and records no proof, unlike `emails.search`, so the run ends with exit 1
+(`execution_read_failed`). A deep read that an agent attempts on its own fails any clone's run in the same way. The
+operator cron of mrcall-cs stays off.
+
 ## Rollback
 
 Re-pin the previous tag and run `cs update`. The copy under the state directory is inert without the new supervisor.

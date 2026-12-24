@@ -244,6 +244,10 @@ would prevent. Delete an entry as the enforcement lands.
   warning in the private problem inbox and exits 0; the daily alert reports only
   stops.
 
+Observed in a trial run on 2026-12-24 and first to repair: a `cs rpc emails.list_by_thread` of a conversation outside the
+selected workset exits 3 without a read proof, so it fails the run (`cs/cli.py`, the workset check of that method;
+`emails.search` records its deferral with `capture_workset_deferral`).
+
 ## Oversized docs — reviewed
 
 Verdicts recorded for every document the gate's size advisory names. `split` is
