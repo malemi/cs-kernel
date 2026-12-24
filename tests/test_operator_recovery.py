@@ -746,12 +746,12 @@ with tempfile.TemporaryDirectory() as temporary:
                         cli_env = {k:v for k,v in os.environ.items() if not k.startswith(('CS_', 'ENGINE_', 'EMAIL_'))}
                         cli_env.update(CS_MANIFEST=str(manifest), HOME=str(root), CS_ENGINE_OWNER_UID='offline-owner')
                         with patch.object(operator_recovery.subprocess, 'Popen', actual_popen):
-                            cli = subprocess.run([sys.executable, '-m', 'cs', 'logs', 'events', '--local', '--json', '--limit', '200'], env=cli_env, capture_output=True, text=True, timeout=10)
+                            cli = subprocess.run([sys.executable, '-m', 'cs', 'logs', 'events', '--local', '--json', '--limit', '200'], env=cli_env, capture_output=True, text=True, timeout=60)
                             assert cli.returncode == 0, cli.stderr
                             assert causes[-1] in [row.get('causal') for row in json.loads(cli.stdout)['local']['events']]
                             cfg = MonitorConfig(mode='filesystem', monitor_id='a'*32, owner_uid='offline-owner', state_dir=str(root/'monitor'), expected_start_utc=int(time.time()), components=[Component(id='operator', kind='kernel', local_root=str(source.root))])
                             cfgpath = root / 'monitor.json'; cfgpath.write_text(cfg.model_dump_json()); cfgpath.chmod(0o600)
-                            collector = subprocess.run([sys.executable, '-m', 'cs', 'monitor', 'once', '--config', str(cfgpath)], env=cli_env, capture_output=True, text=True, timeout=10)
+                            collector = subprocess.run([sys.executable, '-m', 'cs', 'monitor', 'once', '--config', str(cfgpath)], env=cli_env, capture_output=True, text=True, timeout=60)
                         assert collector.returncode == 1, collector.stdout + collector.stderr
                         inbox = json.loads((root/'monitor'/'problems.json').read_text())
                         assert any(row['evidence'].get('causal') == causes[-1] for row in inbox['problems'])

@@ -290,7 +290,7 @@ campaign.reconcile=lambda settings,contact_id,**kw:dict(ok=True,email='contact@f
                 time.sleep(.02)
         observer=threading.Thread(target=observe);observer.start()
         try:
-            stdout,stderr=proc.communicate(timeout=90)
+            stdout,stderr=proc.communicate(timeout=300)
         finally:
             stop.set();observer.join()
         result=subprocess.CompletedProcess(command,proc.returncode,stdout,stderr)

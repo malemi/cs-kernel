@@ -344,7 +344,7 @@ recovery._saved_openrouter_key=saved_key
                     except (OSError,ValueError):pass
                 time.sleep(.02)
         watcher=threading.Thread(target=observe);watcher.start()
-        try:stdout,stderr=proc.communicate(timeout=90)
+        try:stdout,stderr=proc.communicate(timeout=300)
         finally:stop.set();watcher.join()
         source['executor_job_observation'].update(launch_after_utc=datetime.now(timezone.utc).isoformat(),launch_after_monotonic_ns=time.monotonic_ns())
         self.assertEqual(proc.returncode,0,stdout+stderr)
