@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: active
 created: 2026-12-24
 brief: ../briefs/2026-12-24-cron-survives-claude-updates.md
 ---

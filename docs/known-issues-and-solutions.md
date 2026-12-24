@@ -5,8 +5,8 @@ the next person would re-diagnose it from scratch.
 
 ## 2026-12-24 — The problem inbox stopped, and its log blamed the configuration
 
-**Repaired in kernel `v0.77.1`.** A clone that installs it needs no other step: the
-next run of its collector starts again from the state on disk.
+**Repaired in kernel `v0.77.1`, which both maintained clones run.** The first run of
+the collector after the installation started again from the state on disk.
 
 **Symptom.** `cs-diagnose` shows nothing new for days, although commands fail.
 `problems.json` is old: 2026-12-19 on the MrCall clone, 2026-11-24 on Café 124.

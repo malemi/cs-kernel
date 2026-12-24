@@ -409,11 +409,14 @@ The live checks before and after the installation are in the `v0.77.1` section o
 REVISE: the scheduled material check refused `problem_collection`, which would have stopped every scheduled run. The
 repaired commit, which also holds the older gap of the same check, went back to that reviewer. The second review, on
 `49c77a8`, returned REVISE with one blocking finding: a run that could not read the clone's own records held every
-conversation and ended as completed, so nobody would have known. The commit that repairs it goes back to that reviewer.
-It also renews two records that bind template texts to a review, because no gate had reached the steps 63 and 64 that
-compare them: `tests/fixtures/mailbox-guidance.json` for four templates of this release, and
+conversation and ended as completed, so nobody would have known. The third review approved `feafef4`, which repairs it
+and is the public tag. Both clones install it since 2026-12-24; the results are in the `v0.77.1` section of
+`CHANGELOG.md`.
+
+The approved commit also renews two records that bind template texts to a review, because no gate had reached the
+steps 63 and 64 that compare them: `tests/fixtures/mailbox-guidance.json` for four templates of this release, and
 `tests/fixtures/reviewed-stripe-recovery-guidance.json` for the sentence of `cs-stripe` that `main` corrected on
-2026-11-30 (`66bd3f7`). The reviewer reads these texts too.
+2026-11-30 (`66bd3f7`). The reviewer read these texts too.
 
 ## 5. Release, deployment, verification, rollback
 
