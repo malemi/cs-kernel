@@ -19,6 +19,9 @@ would prevent. Delete an entry as the enforcement lands.
   (e) Anything on standard error during a read breaks its proof.
   (f) The capture budget of 4.5 seconds includes the checksum of the 256 MB Claude
   binary, which takes longer under load.
+  (g) A thread ID with control characters should be printed as `$'...'`, in the output of
+  `cs thread` and in the printed next command (`Request.command`): a terminal copy loses the
+  carriage return of an ID that holds a line break.
 
 - [ ] **IMPORTANT: `cs update` silently drops refusals that a clone added by hand.**
   Discovered: 2026-12-24, at the upgrade of Café 124 to `v0.78.0`. `.claude/settings.json`
