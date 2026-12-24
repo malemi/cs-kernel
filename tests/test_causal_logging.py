@@ -77,6 +77,15 @@ class CausalTests(unittest.TestCase):
                 self.assertEqual(run('records', 1), sorted(everywhere('local_state_unreadable')
                     + [('context', 'discovery_inspection_incomplete')]))
                 records.unlink()
+                # A run that could not read the whole mailbox, or knew the owner of no
+                # conversation, answered nobody. It is a stop of its own, the notice
+                # names it, and it closes nothing. The failed launch is one problem
+                # that keeps its first cause.
+                earlier = [('context', 'discovery_inspection_incomplete'), ('context', 'local_state_unreadable'),
+                           ('launch', 'local_state_unreadable')]
+                for case, cause in (('unread_mailbox', 'mailbox_read_incomplete'), ('unowned', 'assignments_unreadable')):
+                    earlier.append(('context', cause))
+                    self.assertEqual(run(case, 1), sorted([('alert', cause)] + earlier))
                 # A run that misses one conversation has completed the rest. Only its
                 # own incomplete read stays open, until a run without one.
                 gap = [('alert', 'assignment_read_incomplete'), ('context', 'assignment_read_incomplete')]

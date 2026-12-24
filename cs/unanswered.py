@@ -576,7 +576,12 @@ def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=N
     read (`_local_records`). The mail is all there, but a contact that a person
     took over, that was answered elsewhere or that asked for no mail can stand
     among the open rows. The scheduled run then holds every conversation
-    (`operator_workset._inventory`) and says why."""
+    (`operator_workset._inventory`) and says why.
+
+    `assignments_unreadable` is True when the engine could tell the owner of NO
+    conversation of the period. Each one is then held in `human_work`, so there
+    is nothing to work on. One unknown owner among known ones holds only its own
+    conversation and leaves this False. A `conflict` names no owner either."""
     from . import engine_view, gmail_archive
 
     from .review import _stage
@@ -607,14 +612,18 @@ def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=N
             sent = gmail_archive.sent_recent(settings, days)
             retained("sent discovered", sent=sent, sent_complete=True)
     except gmail_archive.ChunkFetchFailed as e:
-        # Degrade, do not raise: `cs/cli.py` calls sweep() with no try, and a
-        # traceback helps nobody. Degrade into `read_incomplete`, never `note`
-        # — see the docstring. With the read short we cannot say who is
+        # The scheduled run publishes only a complete reading of the mailbox, so
+        # its worker stops here. The last checkpoint says which part is missing,
+        # and `scheduled_command` names it as the reason.
+        if checkpoint is not None:
+            raise
+        # Everyone else: degrade, do not raise. `cs/cli.py` calls sweep() with no
+        # try, and a traceback helps nobody. Degrade into `read_incomplete`, never
+        # `note` — see the docstring. With the read short we cannot say who is
         # waiting, so we say that, rather than printing a confidently empty
         # queue.
         read_incomplete = str(e)
-        if checkpoint is None:
-            inbound, sent = [], []
+        inbound, sent = [], []
 
     check_time()
     retained("local state")
@@ -754,11 +763,13 @@ def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=N
         ).encode()).hexdigest()
     for row in held:
         row["handled_reason"] = (records.get(row["email"]) or {}).get("reason", "")
+    owners = {row.get("state") for row in assignment.values()}
     return {"open": open_rows, "handled": held, "escalated": mine,
             "operational_fixture_discovery": operational_fixture_discovery,
             "human_work": human_work, "assignment_audit": assignment_audit,
             "assignment_incomplete": any(not row["complete"] for row in assignment.values()) or any(
                 not row["assignment"]["complete"] for row in human_work),
+            "assignments_unreadable": "unknown" in owners and owners <= {"unknown", "conflict"},
             "resumed": resumed, "automatic": automatic, "courtesy": courtesy,
             "note": note, "read_incomplete": read_incomplete,
             "local_state_error": local_state_error}
@@ -1313,6 +1324,25 @@ def _publish_discovery_locked(result, settings, context, directory):
         raise ValueError("discovery publication failed") from exc
 
 
+def _record_unread_mailbox(result):
+    """Name the unread mailbox as the reason why a scheduled discovery published
+    nothing. Any other end keeps its own evidence: a worker that stopped before
+    the mailbox has no observation, and one that read it all failed later."""
+    import sys
+    from . import operator_health
+    observation, configuration = result.get("observation"), result.get("configuration")
+    if (not isinstance(observation, dict) or not isinstance(configuration, dict)
+            or (observation.get("inbound_complete") is True and observation.get("sent_complete") is True)):
+        return
+    try:
+        operator_health.record_failure(configuration["owner_uid"], "mailbox_read_incomplete")
+    except FileExistsError:
+        pass  # an earlier discovery of this run has named it
+    except Exception as exc:
+        print("scheduled discovery: the reason could not be recorded (" + type(exc).__name__ + ")",
+              file=sys.stderr, flush=True)
+
+
 def scheduled_command():
     import sys
     result = _scheduled_discovery()
@@ -1324,6 +1354,8 @@ def scheduled_command():
             return code
         except Exception:
             pass
+    else:
+        _record_unread_mailbox(result)
     value = dict(result.get("value") or _discovery_incomplete({}, "scheduled discovery publication incomplete"))
     value.update(read_incomplete="scheduled discovery publication incomplete", assignment_incomplete=True)
     if "triage_workset" in value:

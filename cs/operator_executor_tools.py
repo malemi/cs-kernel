@@ -506,7 +506,7 @@ class ToolRuntime:
         self.phase_tools[name] = tool_id
         self.journal.append(Phase(name=name, prerequisites=prerequisites, tool_ids=[tool_id],
             request_ids=[self.parent_request_id] if self.parent_request_id else [], outcome=self.phases[name]))
-        if (name == 'discovery' and not valid and cause in ('assignment_read_incomplete', 'local_state_unreadable')
+        if (name == 'discovery' and not valid and cause in ('assignment_read_incomplete', 'assignments_unreadable', 'local_state_unreadable')
                 and code == discovery_exit(value)
                 and all(self.phases.get(p) == 'completed' for p in prerequisites)
                 and self.command_results and self.command_results[-1]['tool_id'] == tool_id

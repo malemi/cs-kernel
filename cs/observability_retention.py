@@ -19,7 +19,7 @@ NATIVE_BYTES = 96*1024**2
 
 def _capture_files(directory):
     """Inventory only the fixed, shallow capture layout used by the supervisor."""
-    fixed={'native-stream.jsonl','native-stream.json','discovery.json','inventory-view.jsonl','inventory-view-envelope.json','inventory-view-progress.json','inventory-context-settings.json','.observability-active','dossier-context-failure.json'}
+    fixed={'native-stream.jsonl','native-stream.json','discovery.json','discovery-failure.json','inventory-view.jsonl','inventory-view-envelope.json','inventory-view-progress.json','inventory-context-settings.json','.observability-active','dossier-context-failure.json'}
     contents=list(directory.iterdir())
     if len(contents)>4096:
         raise ValueError('capture file inventory exceeds bound')

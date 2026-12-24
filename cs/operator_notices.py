@@ -17,6 +17,7 @@ SUBJECT_CAUSES = {
     "discovery_inspection_incomplete": "complete discovery inspection missing",
     "mailbox_read_incomplete": "mailbox discovery incomplete",
     "assignment_read_incomplete": "assignment authority incomplete",
+    "assignments_unreadable": "cannot tell who answers any conversation",
     "local_state_unreadable": "cannot read its own records",
     "discovery_evidence_invalid": "discovery evidence missing or invalid",
     "execution_read_failed": "required operator read failed",
@@ -55,8 +56,9 @@ CAUSES = {
     "execution_operation_failed": "An attempted native draft or contextual action failed or did not retain its result; completion is not confirmed.",
     "execution_phase_incomplete": "Required native operator phases did not retain their actual results.",
     "discovery_inspection_incomplete": "Complete discovery inspection was not verified before drafting or the end of the run.",
-    "mailbox_read_incomplete": "The deterministic discovery could not read the complete mailbox.",
+    "mailbox_read_incomplete": "The discovery could not read the complete mailbox, so it cannot say who waits for an answer. It selected no conversation, so nobody was answered.",
     "assignment_read_incomplete": "Discovery found incomplete technical assignment authority; independently eligible threads may still have been processed.",
+    "assignments_unreadable": "The engine could not say of any conversation whether a person has taken it over. The clone held every conversation, so nobody was answered.",
     "local_state_unreadable": "The clone could not read its own records: which contacts a person took over, who was answered elsewhere, who asked for no mail. It selected no conversation, so nobody was answered.",
     "discovery_evidence_invalid": "The run ended without valid complete discovery evidence for this invocation.",
     "execution_read_failed": "A required native operator read returned an error.",
@@ -135,6 +137,12 @@ def _repair(diagnostic: dict[str, Any], context: dict[str, Any], *, backup: bool
                 "The next scheduled run that can read the records answers again by itself. "
                 "The first command below reads only this file, and fails as long as it cannot be read.\n"
                 + "\n".join(filter(None, (context.get("records_command"), check))))
+    if cause == "assignments_unreadable":
+        return ("The first command below lists the held conversations. The reason of each one names the account that "
+                f"could not be asked. The accounts are in [engine.accounts] of {manifest}, and one of them that cannot be "
+                "asked holds every conversation. Check that the engine of that account runs and that it reaches the "
+                "company's shared memory. The next scheduled run that can read the owners answers again by itself.\n"
+                + "\n".join(filter(None, (context.get("owners_command"), check))))
     if cause in ("mailbox_read_incomplete", "assignment_read_incomplete", "discovery_evidence_invalid", "supervisor_failed", "execution_read_failed", "execution_operation_failed", "execution_phase_incomplete", "discovery_inspection_incomplete"):
         return ("Inspect the scheduled-run log and its private ordinary discovery artifact. Check mailbox connectivity "
                 "and exact-thread assignment authority. Preserve legitimate human holds and all sending permissions. "
@@ -263,7 +271,7 @@ def _detail(settings: Settings, diagnostic: dict[str, Any], *, backup: bool, com
     account_known = any(diagnostic.get(field) not in (None, "", "unavailable") for field in
                         ("account_email", "organization_id", "workspace_id", "creator_user_id", "key_fingerprint"))
     technical_health = cause in (
-        "mailbox_read_incomplete", "assignment_read_incomplete", "local_state_unreadable", "discovery_evidence_invalid",
+        "mailbox_read_incomplete", "assignment_read_incomplete", "assignments_unreadable", "local_state_unreadable", "discovery_evidence_invalid",
         "execution_read_failed", "execution_operation_failed", "execution_phase_incomplete", "discovery_inspection_incomplete", "supervisor_failed", "native_task_killed", "native_task_stopped")
     if not account_known and not technical_health:
         lines.append("The affected provider account could not be identified from the captured evidence.")

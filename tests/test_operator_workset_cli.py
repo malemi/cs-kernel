@@ -194,6 +194,40 @@ class CliWorksetTests(unittest.TestCase):
             self.assertEqual(assignment_cli.run(argparse.Namespace(
                 assignment_action='status', thread_key=args.thread_id, json=True)), 3)
 
+    def test_a_run_that_could_not_read_the_mailbox_answers_nobody(self):
+        # The notice of `mailbox_read_incomplete` says "nobody was answered".
+        # Such a discovery leaves its reason and no reservation, so each
+        # command that writes or sends an answer has to refuse by itself.
+        from cs import contextual_email, operator_health
+        observe(self.settings, 'tasks', [])
+        observe(self.settings, 'review', {'drafts': []})
+        operator_health.record_failure('owner', 'mailbox_read_incomplete')
+        self.assertEqual({path.name for path in self.directory.iterdir()},
+                         {'workset-tasks.json', 'workset-review.json', 'discovery-failure.json'})
+        root = '<a@example.test>'
+        args = argparse.Namespace(email='a@example.test', json=True, full=False, thread_id=root,
+                                  message='Answer', source_id='00000000-0000-4000-8000-000000000001',
+                                  draft_id='draft-a', timeout=30, commit=True)
+        sending = argparse.Namespace(**vars(args), reply_mode='send')
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), patch.object(
+                cli.rpc, 'call_sync', side_effect=AssertionError('upstream forbidden')) as upstream, patch.object(
+                cli.rpc, 'chat', side_effect=AssertionError('model forbidden')) as model, patch.dict(
+                os.environ, {'CS_OPERATOR_HEADLESS': '1', 'CS_HEADLESS_SEND': '1'}):
+            for command, given in ((cli.cmd_draft_reply, args), (cli.cmd_draft_reply, sending),
+                                   (cli.cmd_chat, args), (cli.cmd_dossier, args),
+                                   (cli.cmd_draft_send, args), (cli.cmd_draft_delete, args)):
+                with self.subTest(command=command.__name__, mode=getattr(given, 'reply_mode', None)):
+                    self.assertEqual(command(given), 3)
+            for method in ('drafts.compose_reply', 'drafts.create', 'drafts.update', 'drafts.send',
+                           'chat.send', 'emails.list_by_thread', 'emails.search'):
+                with self.subTest(method=method):
+                    self.assertEqual(cli.cmd_rpc(argparse.Namespace(
+                        method=method, params=json.dumps({'thread_id': root}), timeout=30)), 3)
+            with self.assertRaisesRegex(RuntimeError, 'leave existing mailbox drafts for review'):
+                contextual_email.campaign_delivery(self.settings, 'draft-a')
+            upstream.assert_not_called()
+            model.assert_not_called()
+
     def test_selected_root_keeps_live_assignment_guard(self):
         self.prepare()
         with contextlib.redirect_stderr(io.StringIO()), patch.object(

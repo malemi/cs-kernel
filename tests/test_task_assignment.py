@@ -891,7 +891,7 @@ class ObservationTransport(unittest.IsolatedAsyncioTestCase):
         import time
         import websockets
         from cs import engine_view, operator_health
-        current = {"mode": "healthy"}
+        current = {"mode": "healthy", "keys": [KEY]}
         dispatch = []
         async def handler(ws):
             uid = ws.request.path.rsplit("/", 1)[-1]
@@ -902,10 +902,14 @@ class ObservationTransport(unittest.IsolatedAsyncioTestCase):
                     await ws.send(json.dumps({"jsonrpc": "2.0", "id": frame["id"], "result": {}}))
                     continue
                 self.assertEqual(frame["method"], "tasks.assignment.project")
-                self.assertEqual(frame["params"], {"thread_key": KEY})
+                self.assertIn(frame["params"], [{"thread_key": key} for key in current["keys"]])
                 dispatch.append((current["mode"], uid))
                 if uid == "peer" and current["mode"] == "offline":
                     await ws.close()
+                    continue
+                if frame["params"]["thread_key"] == OTHER:
+                    await ws.send(json.dumps({"jsonrpc": "2.0", "id": frame["id"],
+                        "result": projection() | {"thread_key": OTHER, "actor_uid": uid}}))
                     continue
                 response = malformed_observation() if uid == "operator" else projection("assigned", task=task()) if current["mode"] == "assigned" else projection("unknown", complete=False) if current["mode"] == "unknown" else projection()
                 if current["mode"] in {"ancestry", "ancestry-unknown"}:
@@ -928,37 +932,53 @@ class ObservationTransport(unittest.IsolatedAsyncioTestCase):
                 def load(**kwargs):
                     uid = kwargs.get("engine_owner_uid", "operator")
                     return selected.model_copy(update={**kwargs, "token_cache_path": str(root / (uid + ".json"))})
-                for mode in ("healthy", "offline", "unknown", "assigned", "contradictory", "ancestry", "ancestry-unknown"):
-                    current["mode"] = mode
+                # The conversation under test stands alone in the mailbox, or
+                # beside one that every account it can reach calls normal. One
+                # unknown owner holds that conversation; a mailbox in which no
+                # owner is known leaves the run nothing to work on.
+                unowned = {(mode, False) for mode in ("offline", "unknown", "contradictory", "ancestry-unknown")} | {("offline", True)}
+                for mode, beside in ((mode, beside) for beside in (False, True) for mode in (
+                        "healthy", "offline", "unknown", "assigned", "contradictory", "ancestry", "ancestry-unknown")):
+                    current.update(mode=mode, keys=[KEY, OTHER] if beside else [KEY])
+                    dispatch.clear()
+                    mail = [inbound()] + ([inbound(OTHER, mid="<in@other.example>") | {"email": "other@other.example"}] if beside else [])
                     output = io.StringIO()
-                    with patch.object(config, "load", side_effect=load), patch.object(gmail_archive, "inbound_recent", return_value=[inbound()]), patch.object(gmail_archive, "sent_recent", return_value=[]), patch.object(engine_view, "classify", return_value=({}, None)), patch.object(engine_view, "settled", return_value=({}, None)), patch.dict(os.environ, {}, clear=False), contextlib.redirect_stdout(output):
+                    with patch.object(config, "load", side_effect=load), patch.object(gmail_archive, "inbound_recent", return_value=mail), patch.object(gmail_archive, "sent_recent", return_value=[]), patch.object(engine_view, "classify", return_value=({}, None)), patch.object(engine_view, "settled", return_value=({}, None)), patch.dict(os.environ, {}, clear=False), contextlib.redirect_stdout(output):
                         os.environ.pop("CS_OPERATOR_HEALTH_CONTEXT", None)
                         os.environ.pop("CS_OPERATOR_ACCEPTANCE_RECEIPT", None)
                         code = await asyncio.to_thread(cli.main, ["unanswered", "--json", "--all-buckets"])
                     discovery = json.loads(output.getvalue())
-                    self.assertEqual(code, 3)
-                    self.assertEqual(discovery["open"], [])
-                    self.assertTrue(discovery["assignment_incomplete"])
-                    held = discovery["human_work"][0]["assignment"]
-                    self.assertEqual(held["state"], "needs-assignment" if mode == "healthy" else "conflict" if mode in {"assigned", "ancestry"} else "unknown")
-                    self.assertFalse(held["complete"])
-                    self.assertTrue(held["hold_auto_reply"])
-                    if mode not in {"contradictory", "ancestry", "ancestry-unknown"}:
-                        self.assertIs(held["authority_complete"], False)
-                        self.assertEqual(held["hold_scope"], "exact_observed_message")
-                    health_dir = root / mode
-                    health_dir.mkdir(mode=0o700)
-                    context = {"directory": str(health_dir), "nonce": "fixture-" + mode,
-                        "supervisor": {"pid": 100, "started_ticks": 1}}
-                    child = {"pid": 101, "started_ticks": 2}
-                    payload = (json.dumps(discovery, ensure_ascii=False, indent=2, default=str) + "\n").encode()
-                    record = {"nonce": context["nonce"], "owner_uid": "operator", "ancestry": [child, {"pid": 102, "started_ticks": 3}, context["supervisor"]],
-                        "exit_code": code, "output_sha256": hashlib.sha256(payload).hexdigest(), "discovery": discovery}
-                    artifact = health_dir / "discovery.json"
-                    artifact.write_text(json.dumps(record))
-                    artifact.chmod(0o600)
-                    self.assertEqual(operator_health.assess(context, child, "operator"), "" if mode in {"healthy", "ancestry"} else "assignment_read_incomplete")
-                    self.assertEqual({uid for case, uid in dispatch if case == mode}, {"operator", "peer"})
+                    with self.subTest(mode=mode, beside=beside):
+                        self.assertEqual(code, 3)
+                        self.assertEqual([row["thread_key"] for row in discovery["open"]],
+                                         [OTHER] if beside and mode != "offline" else [])
+                        self.assertTrue(discovery["assignment_incomplete"])
+                        self.assertIs(discovery["assignments_unreadable"], (mode, beside) in unowned)
+                        held = {row["thread_key"]: row["assignment"] for row in discovery["human_work"]}
+                        self.assertEqual(set(held), {KEY, OTHER} if beside and mode == "offline" else {KEY})
+                        held = held[KEY]
+                        self.assertEqual(held["state"], "needs-assignment" if mode == "healthy" else "conflict" if mode in {"assigned", "ancestry"} else "unknown")
+                        self.assertFalse(held["complete"])
+                        self.assertTrue(held["hold_auto_reply"])
+                        if mode not in {"contradictory", "ancestry", "ancestry-unknown"}:
+                            self.assertIs(held["authority_complete"], False)
+                            self.assertEqual(held["hold_scope"], "exact_observed_message")
+                        name = mode + ("-beside" if beside else "")
+                        health_dir = root / name
+                        health_dir.mkdir(mode=0o700)
+                        context = {"directory": str(health_dir), "nonce": "fixture-" + name,
+                            "supervisor": {"pid": 100, "started_ticks": 1}}
+                        child = {"pid": 101, "started_ticks": 2}
+                        payload = (json.dumps(discovery, ensure_ascii=False, indent=2, default=str) + "\n").encode()
+                        record = {"nonce": context["nonce"], "owner_uid": "operator", "ancestry": [child, {"pid": 102, "started_ticks": 3}, context["supervisor"]],
+                            "exit_code": code, "output_sha256": hashlib.sha256(payload).hexdigest(), "discovery": discovery}
+                        artifact = health_dir / "discovery.json"
+                        artifact.write_text(json.dumps(record))
+                        artifact.chmod(0o600)
+                        self.assertEqual(operator_health.assess(context, child, "operator"),
+                                         "" if mode in {"healthy", "ancestry"} else
+                                         "assignments_unreadable" if (mode, beside) in unowned else "assignment_read_incomplete")
+                        self.assertEqual({uid for _, uid in dispatch}, {"operator", "peer"})
 
 
 if __name__ == "__main__":

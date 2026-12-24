@@ -130,9 +130,11 @@ write failure before a healthy child starts. A later generic wrapper observation
 cannot erase it. `supervisor_completion/run_verified` is emitted only after the
 actual applicable native, health and notice checks pass; it is not proof that
 every customer received a reply. `supervisor_completion/run_completed_with_read_gap`
-marks a run whose only defect is a mailbox or an assignment that it could not read
-completely. It closes the earlier problems of the scheduled run as `run_verified` does,
-except such an incomplete read. Legitimate hold/empty controls stay distinct
+marks a run whose only defect is a conversation whose owner it could not tell
+(`assignment_read_incomplete`). It closes the earlier problems of the scheduled run as
+`run_verified` does, except such an incomplete read. A run that could not read the whole
+mailbox, or knew the owner of no conversation, answered nobody: it ends as failed and
+closes nothing. Legitimate hold/empty controls stay distinct
 from technical faults. Upstream cause remains unknown when not evidenced.
 Legacy events retain their missing historical cause; they are not rewritten.
 

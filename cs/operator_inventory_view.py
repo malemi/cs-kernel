@@ -10,8 +10,8 @@ AR=['route_digest','current_message_ids','covered_message_ids','reply_evidence']
 SR=['message_id','provider','route_digest','raw_header_digest','target_header_digest','content_digest','in_reply_to','recipients']
 # Company assignment detail: empty here, or present and shown as a RAW REF.
 TASK_DETAIL=['task','events','current_inbound','covered_inbound']
-SCALARS=['assignment_incomplete','note','read_incomplete','crm_note','local_state_error']
-GROUPS=['open','handled','escalated','operational_fixture_discovery','human_work','assignment_audit','assignment_incomplete','resumed','automatic','courtesy','note','read_incomplete','crm_note','local_state_error','triage_workset']
+SCALARS=['assignment_incomplete','assignments_unreadable','note','read_incomplete','crm_note','local_state_error']
+GROUPS=['open','handled','escalated','operational_fixture_discovery','human_work','assignment_audit','assignment_incomplete','assignments_unreadable','resumed','automatic','courtesy','note','read_incomplete','crm_note','local_state_error','triage_workset']
 def allowed(d,keys):
  if not isinstance(d,dict) or set(d)-set(keys):raise ValueError('REFUSE unknown object fields '+repr(d))
 def validate_types(value,path=()):
@@ -30,7 +30,7 @@ def validate_types(value,path=()):
    if type(item)is not list or any(type(x)is not str for x in item):raise ValueError('REFUSE string-list type at '+repr(where))
   elif key in ['version','pid','started_ticks','exit_code','days_waiting','days_escalated','limit']:
    if type(item)is not int:raise ValueError('REFUSE integer type at '+repr(where))
-  elif key in ['component_scope_present','complete','authority_complete','hold_auto_reply','observation_only','assignment_incomplete']:
+  elif key in ['component_scope_present','complete','authority_complete','hold_auto_reply','observation_only','assignment_incomplete','assignments_unreadable']:
    if type(item)is not bool:raise ValueError('REFUSE boolean type at '+repr(where))
   elif key in TASK_DETAIL:
    if item not in (None,[]):

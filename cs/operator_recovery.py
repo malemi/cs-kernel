@@ -1321,10 +1321,9 @@ def _check_executor_resolution(job,resolution):
             raise ValueError('fallback_metadata_retention_differs')
 
 
-# A run that reached its end while a mailbox or the assignment state could not be
-# read completely, and that passed every other health check, did its work on
-# what it could read. Its verdict stays in the owner notice; its exit code is
-# the one of a completed run.
+# A run that reached its end, could not tell who owns single conversations and
+# passed every other health check did its work on the rest. Its verdict stays in
+# the owner notice; its exit code is the one of a completed run.
 INCOMPLETE_READS = causal.INCOMPLETE_READS
 
 
