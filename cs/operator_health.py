@@ -17,6 +17,13 @@ LIMIT = 2 * 1024 * 1024
 ARGV = ['unanswered', '--days', '14', '--json', '--all-buckets']
 
 
+def discovery_exit(value):
+    """The exit code of `cs unanswered --json`: 3 when the mailbox, the owner of a
+    conversation or this clone's own records could not be read."""
+    return 3 if (value.get('read_incomplete') or value.get('assignment_incomplete')
+                 or value.get('local_state_error') is not None) else 0
+
+
 def _ancestry_conflict(result, thread_key):
     return (isinstance(result, dict) and type(result.get("version")) is int and result["version"] == VERSION
             and all(isinstance(result.get(key), str) and result[key].strip() for key in ("actor_uid", "space_id"))
@@ -136,9 +143,13 @@ def assess(context, child, owner):
                        ('open', 'human_work', 'assignment_audit', 'operational_fixture_discovery'))):
             raise ValueError('discovery shape differs')
         check, cause = 'discovery_exit', 'exit_mismatch'
-        expected = 3 if value['read_incomplete'] or value['assignment_incomplete'] else 0
-        if type(record['exit_code']) is not int or record['exit_code'] != expected:
+        if type(record['exit_code']) is not int or record['exit_code'] != discovery_exit(value):
             raise ValueError('discovery exit differs')
+        if value.get('local_state_error') is not None:
+            # Without its own records the run answers nobody, so this is a stop and
+            # not a gap in one conversation, whatever else could not be read.
+            decision('ordinary_health_result', 'local_state_unreadable', phase='discovery', command='unanswered', method='operator.health.assess')
+            return 'local_state_unreadable'
         if value['read_incomplete'] is not None:
             decision('ordinary_health_result', 'mailbox_read_incomplete', phase='discovery', command='unanswered', method='operator.health.assess')
             return 'mailbox_read_incomplete'
@@ -214,6 +225,8 @@ def read_gap_only(context, owner):
         descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(descriptor, 'rb') as stream:
             value = json.loads(stream.read(LIMIT * 2 + 1))['discovery']
+        if value.get('local_state_error') is not None:
+            return False
         incomplete = 0
         for row in value['human_work']:
             assignment = row['assignment']

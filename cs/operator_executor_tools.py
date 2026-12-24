@@ -208,7 +208,7 @@ class ToolRuntime:
         self.phases = {}
         self.phase_tools = {}
         self.first_failure = None
-        self.discovery_failed = False
+        self.discovery_failed = ''
         self.inventory_artifacts = []
         self.material_stdout = {}
         self.selected_pending = set()
@@ -331,7 +331,7 @@ class ToolRuntime:
 
     def assert_context(self):
         if self.discovery_failed:
-            raise Refusal('assignment_read_incomplete')
+            raise Refusal(self.discovery_failed)
         from .operator_inventory_view import source_identity
         if source_identity() != self.config.kernel_source_digest:
             raise Refusal('kernel_source_identity_changed')
@@ -479,7 +479,7 @@ class ToolRuntime:
             elif name == 'discovery':
                 # All physical source/projection equivalence is checked before
                 # this call by dynamic_inventory; raw stdout need not be paged.
-                from .operator_health import assess
+                from .operator_health import assess, discovery_exit
                 context = decode(os.environ['CS_OPERATOR_HEALTH_CONTEXT'])
                 if self.parent_request_id and self.inventory_artifacts:
                     health_cause = assess(context, identity().model_dump(), self.config.owner)
@@ -506,15 +506,15 @@ class ToolRuntime:
         self.phase_tools[name] = tool_id
         self.journal.append(Phase(name=name, prerequisites=prerequisites, tool_ids=[tool_id],
             request_ids=[self.parent_request_id] if self.parent_request_id else [], outcome=self.phases[name]))
-        if (name == 'discovery' and not valid and cause == 'assignment_read_incomplete'
-                and code == (3 if value.get('read_incomplete') or value.get('assignment_incomplete') else 0)
+        if (name == 'discovery' and not valid and cause in ('assignment_read_incomplete', 'local_state_unreadable')
+                and code == discovery_exit(value)
                 and all(self.phases.get(p) == 'completed' for p in prerequisites)
                 and self.command_results and self.command_results[-1]['tool_id'] == tool_id
                 and self.command_results[-1]['argv'] == argv
                 and self.command_results[-1]['exit_code'] == code
                 and self.command_results[-1]['stdout'] == raw):
-            self.discovery_failed = True
-            raise Refusal('assignment_read_incomplete')
+            self.discovery_failed = cause
+            raise Refusal(cause)
         if name == 'campaign_pending' and valid and not self.campaign_pending_items:
             self.phases['campaign_work'] = 'completed'
             self.journal.append(Phase(name='campaign_work', prerequisites=['campaign_pending'], tool_ids=[tool_id],

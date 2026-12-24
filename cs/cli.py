@@ -432,7 +432,8 @@ def cmd_history(args) -> int:
     return code
 
 
-# `cs unanswered` could not read the whole mailbox. Distinct from 0 so an
+# `cs unanswered` could not read the whole mailbox, the owner of a conversation or
+# this clone's own records (`operator_health.discovery_exit`). Distinct from 0 so an
 # unattended caller can tell a genuinely empty queue from an unread one — the
 # lesson of `cs ask`, which used to exit 0 while printing an engine error and
 # hid a months-long grounding outage from every cron tick that ran.
@@ -441,7 +442,7 @@ _INCOMPLETE_RC = 3
 # A `chat.send` turn came back with the engine's OWN `metadata.error` set —
 # failure reported *inside* a successful JSON-RPC envelope (see
 # `_chat_engine_error` below, which every chat-path verb now goes through).
-# Distinct from `_INCOMPLETE_RC`: that one means a MAILBOX read did not
+# Distinct from `_INCOMPLETE_RC`: that one means a READ did not
 # finish; this one means the ENGINE itself reported failure on a turn behind
 # `cs ask` / `cs chat` / `cs draft-reply`. Kept as two codes so a caller does
 # not have to guess which failed from the exit status alone.
@@ -518,6 +519,7 @@ def cmd_unanswered(args) -> int:
         except Exception as exc:  # noqa: BLE001 — discovery still runs on the earlier sync
             print(f"unanswered: mail intake before discovery failed ({type(exc).__name__})",
                   file=sys.stderr, flush=True)
+    from .operator_health import discovery_exit
     d = unanswered_mod.sweep(settings, days=args.days)
     rows, held, mine = d["open"], d["handled"], d["escalated"]
     resumed, automatic = d.get("resumed") or [], d.get("automatic") or []
@@ -541,7 +543,7 @@ def cmd_unanswered(args) -> int:
                         "complete": False, "limit": 2, "selected": [],
                         "reason": "scheduled_workset_incomplete",
                     }
-            code = _INCOMPLETE_RC if d.get("read_incomplete") or d.get("assignment_incomplete") else 0
+            code = discovery_exit(d)
             if isinstance(d.get("triage_workset"), dict) and d["triage_workset"].get("complete") is not True:
                 code = _INCOMPLETE_RC
             ordinary_path = None
@@ -592,7 +594,7 @@ def cmd_unanswered(args) -> int:
                   f"be read are absent from it entirely. Treat it as UNKNOWN, "
                   f"never as nobody waiting.", file=sys.stderr)
             return _INCOMPLETE_RC
-        return 0
+        return discovery_exit(d)
     from . import task_assignment
     if d.get("human_work"):
         print(f"Human work / assignment holds ({len(d['human_work'])}):")

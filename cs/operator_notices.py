@@ -17,6 +17,7 @@ SUBJECT_CAUSES = {
     "discovery_inspection_incomplete": "complete discovery inspection missing",
     "mailbox_read_incomplete": "mailbox discovery incomplete",
     "assignment_read_incomplete": "assignment authority incomplete",
+    "local_state_unreadable": "cannot read its own records",
     "discovery_evidence_invalid": "discovery evidence missing or invalid",
     "execution_read_failed": "required operator read failed",
     "supervisor_failed": "supervisor execution failed",
@@ -55,6 +56,7 @@ CAUSES = {
     "discovery_inspection_incomplete": "Complete discovery inspection was not verified before drafting or the end of the run.",
     "mailbox_read_incomplete": "The deterministic discovery could not read the complete mailbox.",
     "assignment_read_incomplete": "Discovery found incomplete technical assignment authority; independently eligible threads may still have been processed.",
+    "local_state_unreadable": "The clone could not read its own records: which contacts a person took over, who was answered elsewhere, who asked for no mail. It selected no conversation, so nobody was answered.",
     "discovery_evidence_invalid": "The run ended without valid complete discovery evidence for this invocation.",
     "execution_read_failed": "A required native operator read returned an error.",
     "supervisor_failed": "The scheduled supervisor encountered an unexpected execution failure.",
@@ -123,6 +125,14 @@ def _repair(diagnostic: dict[str, Any], context: dict[str, Any], *, backup: bool
         return ("Use the current run's complete inventory envelope and literal page plan through EOF. "
                 "If full inspection cannot finish within existing bounds, keep the run stopped. "
                 "Do not repeat an unchanged paid attempt or infer coverage from a prefix.\n" + check)
+    if cause == "local_state_unreadable":
+        return (f"The records are in the file {context.get('records_path', 'cs.db of the state folder')} on the operator host. "
+                "The account that runs the schedule must be able to read and write it, no other program may keep it locked, "
+                "and its disk must have room. If the file is damaged, restore it from a backup. Do not delete it: "
+                "a new empty file forgets whom a person took over and who asked for no mail. "
+                "The next scheduled run that can read the records answers again by itself. "
+                "The first command below reads only this file, and fails as long as it cannot be read.\n"
+                + "\n".join(filter(None, (context.get("records_command"), check))))
     if cause in ("mailbox_read_incomplete", "assignment_read_incomplete", "discovery_evidence_invalid", "supervisor_failed", "execution_read_failed", "execution_operation_failed", "execution_phase_incomplete", "discovery_inspection_incomplete"):
         return ("Inspect the scheduled-run log and its private ordinary discovery artifact. Check mailbox connectivity "
                 "and exact-thread assignment authority. Preserve legitimate human holds and all sending permissions. "
@@ -247,7 +257,7 @@ def _detail(settings: Settings, diagnostic: dict[str, Any], *, backup: bool, com
     account_known = any(diagnostic.get(field) not in (None, "", "unavailable") for field in
                         ("account_email", "organization_id", "workspace_id", "creator_user_id", "key_fingerprint"))
     technical_health = cause in (
-        "mailbox_read_incomplete", "assignment_read_incomplete", "discovery_evidence_invalid",
+        "mailbox_read_incomplete", "assignment_read_incomplete", "local_state_unreadable", "discovery_evidence_invalid",
         "execution_read_failed", "execution_operation_failed", "execution_phase_incomplete", "discovery_inspection_incomplete", "supervisor_failed", "native_task_killed", "native_task_stopped")
     if not account_known and not technical_health:
         lines.append("The affected provider account could not be identified from the captured evidence.")

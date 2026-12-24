@@ -41,6 +41,48 @@ would prevent. Delete an entry as the enforcement lands.
      seen, and nothing compares `observed_sequence` with the oldest event left. Report a
      gap when the sequence jumps.
 
+- [ ] **A taken-over contact who has been silent for 14 days is not held by the code.**
+  Discovered: 2026-12-24, in the second review of `v0.77.1`; older than that release.
+  `cs/operator_workset.py` holds the addresses in the `escalated` rows of the discovery,
+  and those rows come from the mail of the last 14 days. A contact that a person took
+  over can have an open engine task on an older conversation, or a draft whose verdict is
+  not `ready`. If he has not written since, the scheduled run can select that
+  conversation. `cs dossier` then answers `STOP`, but neither `cs draft-reply` nor the
+  scheduled `cs reply-send` reads takeovers: only the instructions of the skill stop a
+  second answer. Hold every address of `State.escalated_to_human()`, and test a silent
+  contact with an open task.
+
+- [ ] **A new field inside a draft or a task passes the tests and stops every run.**
+  Discovered: 2026-12-24, in the second review of `v0.77.1`. The scheduled run refuses a
+  field that `cs/operator_inventory_material.py` does not declare. The test takes the
+  names of the top-level fields from `cs/review.py`; it sees a nested field only when its
+  data produces it. Its draft has the verdict `ready`, so a field that another branch of
+  `cs/draft_state.py` adds (`duplicate`, `overtaken`, `superseded`, `settled`) is not
+  seen. Its task row is written by hand, so a new field of the engine's tasks is not seen
+  either, and an upgrade of the engine alone can then stop the runs of a clone. Let the
+  test produce a draft of each verdict, and take the fields of a task from the engine's
+  contract. Consider leaving out an unknown field and naming it in the report: today it
+  stops every answer.
+
+- [ ] **A run that could tell the owner of no conversation ends as completed.**
+  Discovered: 2026-12-24, in the repair of `v0.77.1`; older than that release. When the
+  engine cannot tell who owns a conversation, the run holds it, records the notice
+  `assignment_read_incomplete` and ends with exit 0. That is right for one conversation:
+  on Café 124 one thread of a second account is always of this kind. When it happens to
+  every conversation, nobody is answered and the exit code still says that all is well.
+  Compare what was held for this reason with what could be selected, and end the run as
+  failed when nothing else is left. Test both cases, and a quiet day with that one thread.
+
+- [ ] **Five test files go red when the machine is busy.** Discovered: 2026-12-24, before
+  the release of `v0.77.1`. `test_operator_diagnostics`, `test_review_budget` and
+  `test_scheduled_discovery_budget` give a new Python process 0.1 to 0.8 seconds to start
+  and answer; `test_rpc_reads` and `test_observability_assignment_budget` compare a whole
+  exchange with fixed seconds. With a load of 45 on 8 processors a bare Python start
+  took up to 131 ms, and all five were red. Five failing cases of the first three files
+  passed at that load with longer limits. A red gate therefore needs a second run by
+  hand, and a real fault in these files can be taken for a busy machine. Let the child of
+  a test report that it has started, and count from there.
+
 - [ ] **About fifty messages tell a person to run a bare `cs …`.**
   Discovered: 2026-12-24. `cs/invocation.py` replaced the clone's display name in
   printed commands. Messages that write `cs` as a literal remain, for example in

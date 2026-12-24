@@ -11,7 +11,7 @@ import re
 import tempfile
 import time
 
-from .monitor_store import MonitorStore, snapshot
+from .monitor_store import RETENTION, MonitorStore, snapshot
 from .observability_store import _check
 
 STALE_SECONDS = 3600
@@ -184,6 +184,17 @@ def location(settings) -> tuple[Path, str, str]:
     return owner_root(settings.state_dir, owner) / "monitor", owner, label
 
 
+# A notice of the scheduled run says how its last run ended, so a newer one replaces
+# it, and a run that its main service completed leaves none open. The conditions on
+# `causal` and `level` find the notices of releases that did not record the method. No
+# scan looks at notices, so any other one closes here when its retention is over.
+REPLACED = (
+    "UPDATE incidents SET active=0,last=:now WHERE component='operator-notices' AND active=1 AND id<>:id "
+    "AND (json_extract(detail,'$.method')='operator.tick' OR json_extract(detail,'$.causal') IS NOT NULL "
+    "OR json_extract(detail,'$.level')='WARNING' OR last<:expired)"
+)
+
+
 def record_notice(settings, notice: dict) -> str:
     """Retain a queued technical notice before its original queue may be removed."""
     root, owner, label = location(settings)
@@ -229,12 +240,17 @@ def record_notice(settings, notice: dict) -> str:
     level = "INFO" if status == "primary" else "WARNING" if status == "fallback" else "ERROR"
     active = int(status != "primary")
     detail = {"stage": "alert", "reason": reason, "level": level}
+    scheduled_run = status in ("stopped", "fallback", "primary")
+    if scheduled_run:
+        detail["method"] = "operator.tick"
     causal = notice.get('causal')
     if causal is not None:
         from .observability_causal import validate
         detail['causal'] = validate(causal)
     now = time.time()
     with store.connect() as db:
+        if scheduled_run:
+            db.execute(REPLACED, {"now": now, "id": identity, "expired": now - RETENTION})
         db.execute(
             "INSERT INTO incidents(id,component,cause,first,last,active,revision,detail) "
             "VALUES (?, 'operator-notices', 'operation-failure', ?, ?, ?, 1, ?) "

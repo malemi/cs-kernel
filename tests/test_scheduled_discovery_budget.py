@@ -171,6 +171,18 @@ raise SystemExit(3)
             exc.add_note('Safe worker lifecycle: '+json.dumps(diagnostics,sort_keys=True))
             raise
 
+    def test_unreadable_records_are_credited_only_with_three(self):
+        for code in (3, 0):
+            with self.subTest(code=code):
+                result = self.run_worker('''value['local_state_error']='the local record store (DatabaseError: file is not a database)'
+out.update(result=value,code=%d)
+_save_checkpoint(Path(p['path']),dict(binding=p['binding'],out=_discovery_encode(out),phase='complete',complete=True))
+raise SystemExit(%d)
+''' % (code, code))
+                self.assertEqual(result['normal'], code == 3)
+                self.assertEqual(result['code'], 3)
+                self.assertEqual(result['value'].get('read_incomplete') is None, code == 3)
+
     def test_missing_malformed_foreign_and_crashed_workers_refuse_credit(self):
         for body in ["raise SystemExit(7)", "Path(p['path']).write_text('{partial')",
             "p['binding']['worker']['started_ticks']+=1\n_save_checkpoint(Path(p['path']),dict(binding=p['binding'],out=out,phase='complete',complete=True))",

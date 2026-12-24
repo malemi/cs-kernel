@@ -304,9 +304,9 @@ is not a complete historical mailbox inventory.
 
 `local_state_error` names the records of this clone that could not be read:
 contacts a person took over, contacts answered elsewhere, contacts that asked
-for no mail. Any `open` row can then be one of them. Draft for nobody and report
-the text; a scheduled run already holds every conversation as
-`local_state_unreadable`.
+for no mail. The command then ends with exit 3, and any `open` row can be one of
+them. Draft for nobody and report the text; a scheduled run already holds every
+conversation as `local_state_unreadable` and is recorded as failed.
 
 In a scheduled run, require typed `triage_workset.complete=true` and use only
 its `selected` exact roots for deep triage. The same at-most-two-root reservation

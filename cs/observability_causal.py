@@ -29,7 +29,7 @@ PAIRS = {
     'draft_source_identity': {'source_identity_uncorroborated'},
     'draft_preparation': {'review_prepared'},
     'person_reply': {*REPLY_CAUSES, 'unknown'},
-    'supervisor_completion': {'run_verified'},
+    'supervisor_completion': {'run_verified', 'run_completed_with_read_gap'},
     'required_phase_presence': {'required_phase_absent'},
     'discovery_tool_cardinality': {'discovery_cardinality_invalid'},
     'read_tool_identity': {'read_tool_id_invalid', 'read_tool_id_duplicate'},
@@ -46,7 +46,7 @@ PAIRS = {
     'discovery_payload_digest': {'digest_mismatch'}, 'discovery_payload_shape': {'shape_invalid'},
     'discovery_exit': {'exit_mismatch'}, 'workset_identity': {'workset_invalid'},
     'workset_reservation': {'reservation_mismatch'},
-    'ordinary_health_result': {'mailbox_read_incomplete', 'assignment_read_incomplete',
+    'ordinary_health_result': {'mailbox_read_incomplete', 'assignment_read_incomplete', 'local_state_unreadable',
         'execution_operation_failed', 'discovery_inspection_incomplete', 'discovery_transport_invalid',
         'execution_read_failed', 'legitimate_hold', 'complete_empty'},
     'notice_persistence': {'record_write_failed'}, 'mode_authority': {'mode_mismatch'},
@@ -55,6 +55,8 @@ PAIRS = {
     'fallback_model_report': {'model_unreported'}, 'supervisor_exception': {'supervisor_exception'},
     'causal_evidence': {'unknown'},
 }
+# What a completed run may still have been unable to read.
+INCOMPLETE_READS = frozenset({'mailbox_read_incomplete', 'assignment_read_incomplete'})
 PHASES = {'identity', 'configuration', 'tasks', 'discovery', 'review', 'campaigns', 'founder_tasks', 'founder_ask'}
 COMMANDS = {'whoami', 'config', 'tasks', 'unanswered', 'review', 'campaign', 'ask', 'dossier', 'contacted', 'history', 'assignment', 'draft-reply', 'draft-send', 'reply-send', 'draft-delete', 'draft-retire', 'chat'}
 METHODS = {'tasks.assignment.budget', 'fixture.admission', 'fixture.connect', 'fixture.login', 'fixture.select', 'fixture.uidvalidity', 'fixture.fetch', 'fixture.mime', 'fixture.logout', 'tasks.assignment.project', 'operator.discovery.context', 'operator.discovery.publication', 'operator.discovery.prepare', 'operator.discovery.parse', 'operator.discovery.view', 'operator.discovery.material', 'operator.discovery.capture', 'operator.discovery.verify', 'draft.prepare', 'sync.run', 'operator.notice', 'operator.health.assess', 'operator.health.inspection', 'operator.health.native_read', 'operator.native.terminal', 'operator.tick'}

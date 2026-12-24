@@ -41,6 +41,7 @@ no engine, no network.
 """
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import types
@@ -364,7 +365,8 @@ def _wiring(db_path: str) -> None:
     assert d["local_state_error"] == "contacts that asked for no mail (ZeroDivisionError: division by zero)", d
 
     # nothing can be read: the mail is still listed, and both outputs say what
-    # is missing — a taken-over contact stands in this list
+    # is missing — a taken-over contact stands in this list. An unattended reader
+    # sees it in the exit code
     broken = _broken_db(db_path)
     cfg.load = lambda: _settings(broken)
     for as_json in (False, True):
@@ -372,8 +374,12 @@ def _wiring(db_path: str) -> None:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = cli.cmd_unanswered(types.SimpleNamespace(days=14, json=as_json))
         said = err.getvalue() if as_json else out.getvalue()
-        assert code == 0 and "mine@example.test" in out.getvalue(), out.getvalue()
+        assert code == (3 if as_json else 0) and "mine@example.test" in out.getvalue(), (code, out.getvalue())
         assert "LOCAL RECORDS UNREADABLE" in said and "not a database" in said, said
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = cli.cmd_unanswered(types.SimpleNamespace(days=14, json=True, all_buckets=True))
+    assert code == 3 and "not a database" in json.loads(out.getvalue())["local_state_error"], (code, out.getvalue())
     print("OK: an unreadable ledger is named, never read as 'nobody was taken over'")
 
 

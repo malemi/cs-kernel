@@ -34,11 +34,14 @@ if case in ('ancestry','ancestry_bad'):
     value['assignment_incomplete']=True
     value['human_work']=[{'thread_key':'<root@example.test>','assignment':{'version':1,'actor_uid':'owner','space_id':'space','thread_key':'<root@example.test>','complete':False,'state':'conflict','hold_auto_reply':True,'reason':'RFC_ANCESTRY_CONFLICT','task':None,'authoritative_thread_key':'<root@example.test>','component_thread_keys':['<root@example.test>'],'component_scope_present':False,'source_owner_uid':'owner','events':[],'covered_inbound':[],'current_inbound':[],'current_message_ids':[],'covered_message_ids':[],'reply_evidence':[]}}]
     if case=='ancestry_bad': value['human_work'][0]['assignment']['source_owner_uid']='foreign'
-if case in ('technical','mixed','mixed_send','technical_unread','technical_workset'):
+if case in ('technical','mixed','mixed_send','technical_unread','technical_workset','records_gap'):
     value['assignment_incomplete']=True
     value['human_work']=[{'assignment':{'complete':False,'hold_auto_reply':True,'state':'unknown'}}]
 if case=='mixed': value['human_work'].append({'assignment':{'complete':False,'hold_auto_reply':True,'state':'needs-assignment'}})
-if case=='mailbox': value['read_incomplete']={'source':'unavailable'}
+if case in ('mailbox','records_mailbox'): value['read_incomplete']={'source':'unavailable'}
+if case in ('records','records_mailbox','records_gap'):
+    from cs import unanswered
+    value['local_state_error']=unanswered._local_records(Settings(engine_owner_uid='owner',db_path=os.environ['RECORDS']))[3]
 args=argparse.Namespace(days=14,json=True,all_buckets=True,crm=False)
 sys.argv=['cs',*operator_health.ARGV]
 for row in value['open']:
@@ -159,6 +162,40 @@ with tempfile.TemporaryDirectory() as temporary:
         os.environ['HEALTH_CASE'] = 'empty'
         assert recovery.run(str(binary), ['Write']) == 0
         assert 'Resolved.' in recorded[-1]
+        # The clone's own records are damaged. The run answers nobody, so it ends as
+        # failed at every tick, beside an incomplete read too, with one open problem
+        # until a run can read them again.
+        def open_notices():
+            inbox, _, _ = location(settings)
+            return [problem for problem in json.loads((inbox / 'problems.json').read_text())['problems']
+                    if problem['component'] == 'operator-notices']
+        records = root / 'records.db'
+        os.environ['RECORDS'] = str(records)
+        for repaired_by, cause in (('records', None), ('records_mailbox', 'mailbox_read_incomplete'),
+                                   ('records_gap', 'assignment_read_incomplete')):
+            assert not open_notices(), repaired_by
+            records.write_bytes(b'this is no database' * 100)
+            before = len(recorded)
+            for case in ('records', 'records_mailbox', 'records_gap', repaired_by):
+                os.environ['HEALTH_CASE'] = case
+                assert recovery.run(str(binary), ['Write']) == 1, case
+            assert len(recorded) == before + 1
+            stop, = open_notices()
+            assert stop['evidence']['causal']['cause'] == 'local_state_unreadable'
+            for text in ('Notice code: stopped/local_state_unreadable', 'nobody was answered', settings.db_path,
+                         '.venv/bin/python -m cs escalated', 'Do not delete it'):
+                assert text in recorded[-1], text
+            assert recovery.operator_notices.render(settings, json.loads(
+                Path(stop['restricted_evidence_path']).read_text()))[0].endswith('Clone cannot read its own records')
+            records.unlink()
+            # The records can be read. A run that then misses a conversation or the
+            # mailbox has its own notice, and no longer the one about the records.
+            assert recovery.run(str(binary), ['Write']) == 0, repaired_by
+            assert [problem['evidence']['causal']['cause'] for problem in open_notices()] == ([cause] if cause else [])
+            os.environ['HEALTH_CASE'] = 'empty'
+            assert recovery.run(str(binary), ['Write']) == 0
+            assert 'Resolved.' in recorded[-1]
+        assert not open_notices()
         os.environ['HEALTH_CASE'] = 'technical'
         with patch('cs.operational_inbox.record_notice', side_effect=OSError('filesystem unavailable')):
             assert recovery.run(str(binary), ['Write']) == 1

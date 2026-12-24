@@ -448,9 +448,10 @@ Rules for the report:
   If there are none, omit the `Escalations` section entirely.
 - When the discovery carries `local_state_error`, this clone could not read
   which contacts a person took over, which were answered elsewhere or which
-  asked for no mail. No conversation is selected in that run and each one is
-  held with the reason `local_state_unreadable`. Make it the first escalation,
-  with its text: nobody gets an answer until the records can be read.
+  asked for no mail. The discovery ends with exit 3, no conversation is selected
+  in that run and each one is held with the reason `local_state_unreadable`.
+  Make it the first escalation, with its text: nobody gets an answer until the
+  records can be read, and the run is recorded as failed.
 - Report anomalies (an RPC error, an unexpected campaign state, a
   classification you were unsure about) as escalation lines — surface,
   don't resolve.

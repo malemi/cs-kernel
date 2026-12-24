@@ -596,8 +596,10 @@ def join(native_uses, phases, events, child, owner, producer=None, *, lifecycle=
         if value != record.get('discovery') or payload != (json.dumps(value,ensure_ascii=False,indent=2,default=str)+'\n').encode(): return
         if not isinstance(value,dict) or 'read_incomplete' not in value or type(value.get('assignment_incomplete')) is not bool or any(not isinstance(value.get(k),list) for k in ('open','human_work','assignment_audit','operational_fixture_discovery')): return
         held = sum(isinstance(r,dict) and isinstance(r.get('assignment'),dict) and r['assignment'].get('complete') is False and r['assignment'].get('hold_auto_reply') is True for r in value['human_work'])
-        code = 3 if value.get('read_incomplete') or value.get('assignment_incomplete') else 0
-        if value.get('read_incomplete') is not None or record.get('exit_code') != code: return
+        from .operator_health import discovery_exit
+        code = discovery_exit(value)
+        if (value.get('read_incomplete') is not None or value.get('local_state_error') is not None
+                or record.get('exit_code') != code): return
         if automatic is not None:
             if automatic['exit_code'] != code: return
             if code == 3 and (value.get('assignment_incomplete') is not True or held <= 0): return
