@@ -1,0 +1,46 @@
+{
+  "claude_code_version": "2.1.296",
+  "qualification": "Rendered by the build itself for a local script that wrote these bytes and exited 1.",
+  "cases": [
+    {
+      "stdout": "line\n\n\n\n",
+      "stderr": "",
+      "content": "Exit code 1\nline"
+    },
+    {
+      "stdout": "\n\n  lead \t\nx   \t\n  \n",
+      "stderr": "",
+      "content": "Exit code 1\n\n\n  lead \t\nx"
+    },
+    {
+      "stdout": "out\n",
+      "stderr": "err\n",
+      "content": "Exit code 1\nout\nerr"
+    },
+    {
+      "stdout": "",
+      "stderr": "\nonly err\n\n",
+      "content": "Exit code 1\n\nonly err"
+    },
+    {
+      "stdout": "crlf\r\nz\r\n",
+      "stderr": "",
+      "content": "Exit code 1\ncrlf\r\nz"
+    },
+    {
+      "stdout": "nl-less",
+      "stderr": "",
+      "content": "Exit code 1\nnl-less"
+    },
+    {
+      "stdout": "u\u00a0\n\u2028\n",
+      "stderr": "",
+      "content": "Exit code 1\nu"
+    },
+    {
+      "stdout": "\u001b[31mred\u001b[0m\n",
+      "stderr": "",
+      "content": "Exit code 1\n\u001b[31mred\u001b[0m"
+    }
+  ]
+}

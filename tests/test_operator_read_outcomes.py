@@ -282,17 +282,14 @@ sys.exit(p.returncode)
                 self.assertEqual(len(notes), 1 if case == 'contacted_script_refusal' else 0)
                 paths = [p for p in (root/'business-reads').glob('*.json') if p not in notes]
                 self.assertEqual(len(paths),repeat)
-                output = 'Exit code ' + str(code) + '\n' + stdout.decode()
+                full = 'Exit code ' + str(code) + '\n' + stdout.decode()
+                output = full.rstrip()
                 if case in ('deferral','search_deferral'):
                     actual_render = json.loads((repo/'tests/fixtures/workset_deferral_native_render.json').read_text())
                     if case == 'deferral':
-                        self.assertEqual(output,actual_render['native_content']+'\n')
-                        output = actual_render['native_content']
+                        self.assertEqual(full,actual_render['native_content']+'\n')
+                        self.assertEqual(output,actual_render['native_content'])
                         self.assertEqual('Error: '+output,actual_render['native_metadata'])
-                    else:
-                        output = output.rstrip('\n')
-                if refused:
-                    output = output.rstrip('\n')
                 events = [dict(type='system',subtype='init',session_id='session'),
                     dict(type='assistant',session_id='session',message={'content':[dict(type='tool_use',id='tool',name='Bash',input={'command':command})]}),
                     dict(type='user',session_id='session',tool_use_result='Error: '+output,message={'content':[dict(type='tool_result',tool_use_id='tool',is_error=True,content=output)]}),
@@ -334,19 +331,19 @@ sys.exit(p.returncode)
                     changed['output_length'] = len(changed['output'].encode())
                     changed['output_sha256'] = transport.sha(changed['output'].encode())
                     altered_events = copy.deepcopy(events)
-                    altered_content = 'Exit code 3\n' + changed['output']
+                    altered_content = ('Exit code 3\n' + changed['output']).rstrip()
                     altered_events[2]['message']['content'][0]['content'] = altered_content
                     altered_events[2]['tool_use_result'] = 'Error: ' + altered_content
                     paths[0].write_text(json.dumps(changed))
                     self.assertEqual(outcomes.join(altered_events, identity, 'owner', producer), [])
                     paths[0].write_bytes(original)
                 if case == 'assignment':
-                    self.assertTrue(output.endswith('\n'))
-                    native_output = output[:-1]
+                    self.assertTrue(full.endswith('\n'))
+                    native_output = output
                     for content, metadata in (
-                            (native_output, output), (output, native_output),
-                            (output + '\n', output + '\n'),
-                            (''.join(output.rsplit('\n', 2)), ''.join(output.rsplit('\n', 2))),
+                            (native_output, full), (full, native_output), (full, full),
+                            (full + '\n', full + '\n'),
+                            (''.join(full.rsplit('\n', 2)), ''.join(full.rsplit('\n', 2))),
                             (native_output + ' ', native_output + ' '),
                             (native_output.replace('owner', 'foreign'), native_output.replace('owner', 'foreign'))):
                         with self.subTest(content=content, metadata=metadata):
@@ -437,6 +434,13 @@ sys.exit(p.returncode)
                 paths[0].rename(backup)
                 paths[0].symlink_to(backup)
                 self.assertEqual(outcomes.join(events,identity,'owner',producer,lifecycle),[])
+
+    def test_failed_output_as_the_pinned_build_renders_it(self):
+        recorded = json.loads((Path(__file__).parent / 'fixtures/native_error_render.json').read_text())
+        self.assertEqual(recorded['claude_code_version'], transport.CLAUDE_VERSION)
+        for case in recorded['cases']:
+            with self.subTest(case=case):
+                self.assertEqual(outcomes.native_error_content(1, case['stdout'] + case['stderr']), case['content'])
 
     def test_real_private_reads_without_acceptance_environment(self):
         for case in ('assignment','contacted','history','history_json','deferral','search_deferral','slot_one','slot_two',

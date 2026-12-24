@@ -414,6 +414,16 @@ def capture(output, value, code, owner, configured_accounts=None):
     transport.capture(output, typed, code, owner, business=scope)
 
 
+# What JavaScript's trimEnd removes; the pinned build trims a failed command's
+# output so before it gives it to the model (tests/fixtures/native_error_render.json).
+_TRIMMED = ('\t\n\v\f\r \xa0\u1680' + ''.join(map(chr, range(0x2000, 0x200b)))
+            + '\u2028\u2029\u202f\u205f\u3000\ufeff')
+
+
+def native_error_content(exit_code, output):
+    return ('Exit code ' + str(exit_code) + '\n' + output).rstrip(_TRIMMED)
+
+
 def join(events, child, owner, producer=None, lifecycle=None, context_value=None):
     proofs = []
     try:
@@ -552,15 +562,7 @@ def join(events, child, owner, producer=None, lifecycle=None, context_value=None
             if tool in used or len(matches) != 1:
                 return []
             event, result = matches[0]
-            expected = 'Exit code ' + str(scope['exit_code']) + '\n' + payload.decode()
-            if scope['kind'] == 'outside_selected_workset':
-                # Pinned native rendering omits exactly the source's final LF.
-                expected = 'Exit code 3\n' + workset_deferral_output(scope).decode().removesuffix('\n')
-            if scope['kind'] == 'method_refused':
-                expected = expected.removesuffix('\n')
-            if (scope['kind'] == 'assignment_hold' and expected.endswith('\n')
-                    and result.get('content') == expected[:-1]):
-                expected = expected[:-1]
+            expected = native_error_content(scope['exit_code'], payload.decode())
             if (result.get('is_error') is not True or result.get('content') != expected
                     or event.get('tool_use_result') != 'Error: ' + expected):
                 return []
