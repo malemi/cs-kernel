@@ -3,6 +3,16 @@
 Enforcement / tooling gaps: what check is missing and what class of error it
 would prevent. Delete an entry as the enforcement lands.
 
+- [ ] **IMPORTANT: `cs update` silently drops refusals that a clone added by hand.**
+  Discovered: 2026-12-24, at the upgrade of Café 124 to `v0.78.0`. `.claude/settings.json`
+  and `bin/cs_operator_cron.sh` are rewritten from the templates whenever a template
+  changes. The clone's own version is left as `*.local-bak` and no line says what it
+  lost: there, the refusals of the payment links, of the assignment commands and of the
+  exact draft operations. `cs update` has to keep the clone's own refusals, or stop and
+  list what it would remove; test with a clone file that holds a refusal the template
+  lacks. Until then compare both files with their state before the upgrade
+  ([upgrade procedure](release-procedure.md#upgrade-each-clone--in-order)).
+
 - [ ] **The log cleanup refuses every old operator run, and reports it all day.**
   Discovered: 2026-12-24, on both clones. `cs/observability_retention.py` deletes a
   folder `<state>/operator-runs/run-*` only when it knows every file name in it. Runs
