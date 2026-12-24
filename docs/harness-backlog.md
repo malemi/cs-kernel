@@ -26,6 +26,19 @@ would prevent. Delete an entry as the enforcement lands.
   real size. Name the exception in the collector log, and report an inbox that is
   older than one hour.
 
+- [ ] **A conversation whose ID a mail program HTML-escaped is held in two halves.**
+  Discovered: 2026-12-24; 1 of the latest 300 threads of the MrCall mailbox, none of
+  300 on Café 124. Owner: the engine, `Storage.get_thread_emails`. Rows are stored under `&lt;ID&gt;` and
+  under `<ID>`. The kernel asks for the second form (`cs/thread_key.py`), so
+  `cs draft-reply` sees that half only: with `--source-id` of a mail in the other
+  half it answers `source_unknown`, and without it, it answers an older mail.
+  Read both forms as one thread in the engine, and test a person's reply to a mail
+  of each half.
+  One more thread in each mailbox is held apart for another reason: its mail has a
+  MIME-encoded `References` header and the engine stores the first encoded word as
+  the ID. A reply to that mail is accepted, but without a warning about an answer
+  that is stored in the other half.
+
 - [ ] **Nothing stops a tag shipping over a red suite** — Discovered:
   2026-07-27, narrowed 2026-07-30 — gate 1 was red at every tag `v0.3.1` …
   `v0.3.7` and they all shipped anyway. The gate itself is FIXED as of
