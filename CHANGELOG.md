@@ -39,6 +39,8 @@ refusal before any work records `quota_wait`, exits 75 and writes
 **A crontab that cannot be read is never rewritten.** A failed `crontab -l` read as an
 empty crontab, so the next write deleted every line. Now only the message that the user
 has no crontab reads as empty.
+`cs cron status` now stops with an error when the crontab cannot be read, instead of printing
+"not installed".
 
 **`cs analysis run` answers the engine's mail analysis with a Claude subscription.**
 The engine hands out one model request at a time (`preparation.external_start`,
