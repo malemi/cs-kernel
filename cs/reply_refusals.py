@@ -186,8 +186,8 @@ def next_step(result: dict, request: Request) -> str:
     if cause in ("budget_reached", "generation_cut_off"):
         return _own_text(request)
     if cause == "effect_unconfirmed":
-        same = " with the same text" if request.body_file == "-" else ""
-        return (f"look in Drafts, then repeat the same request{same} and its own key, which never creates a second "
+        same = " and the same text" if request.body_file == "-" else ""
+        return (f"look in Drafts, then repeat the same request with its own key{same}, which never creates a second "
                 "draft: " + request.command(operation_id=request.key))
     if cause == "request_key_conflict":
         return "run the command without --operation-id: " + request.command()
@@ -253,7 +253,8 @@ def _facts(result: dict) -> list[str]:
         lines.append("Left out of the context: the end of the mail you are answering, which is too long")
     lines += ["Warning: " + _warning(item) for item in result.get("warnings") or [] if isinstance(item, dict)]
     review = result.get("review") or {}
-    lines += ["Check before sending: " + clean(item)
+    label = "Check before sending: " if result.get("ok") else "Missing for the reply: "
+    lines += [label + clean(item)
               for item in (review.get("reason"), *(review.get("missing_facts") or [])) if clean(item)]
     return lines
 
@@ -264,7 +265,7 @@ def spoken(result: dict) -> list[str]:
         return [result["message"], *_facts(result), "Next: " + result["next_step"]]
     lines = [result["message"], "Next: " + result["next_step"]]
     lines += [f"  {clean(row.get('id'))}  {clean(row.get('from_email'))}  {clean(row.get('date'))}  "
-              f"{clean(row.get('subject'))}" for row in result.get("answerable") or []]
+              f"{clean(row.get('subject')) or '(no subject)'}" for row in result.get("answerable") or []]
     lines += _facts(result)
     if result.get("unsaved_body"):
         lines += ["The text of the reply, which no draft holds:", str(result["unsaved_body"])]

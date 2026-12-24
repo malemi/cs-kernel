@@ -6,6 +6,7 @@ step that works, whatever the mail contained.
 """
 import contextlib
 import io
+import json
 import os
 from pathlib import Path
 import shlex
@@ -14,7 +15,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from cs import config, operator_executor_tools as executor, reply_refusals, rpc, state, task_assignment
+from cs import config, interactive_draft, operator_executor_tools as executor, reply_refusals, rpc, state, task_assignment
 from person_reply_fixture import (COLLEAGUE, CUSTOMER, HANDLE, OTHER_ID, OWN, ROOT, SOURCE_ID, Engine, mail, refusal,
                                   result, run, settings)
 
@@ -295,6 +296,36 @@ class Reports(unittest.TestCase):
         self.assertEqual((refused.code, refused.value['cause']), (3, 'certified_receipt'))
         lost = run(Engine(answer=lambda params: TimeoutError()), *BASE, '--check')
         self.assertEqual((lost.code, lost.value['cause']), (3, 'engine_unreachable'))
+
+
+class EngineExamples(unittest.TestCase):
+    """Results the engine produced in its own tests, one per outcome, with synthetic mail."""
+    EXAMPLES = json.loads((Path(__file__).parent / 'fixtures' / 'person-reply-contract.json').read_text())
+
+    def test_every_outcome_of_the_engine_is_understood(self):
+        fields = set(interactive_draft._blank('key'))
+        self.assertEqual(set(reply_refusals.CAUSES) - {value['cause'] for value in self.EXAMPLES.values()},
+                         {'engine_unreachable', 'engine_too_old'}, 'the engine shows every cause that is its own')
+        for name, example in self.EXAMPLES.items():
+            with self.subTest(name=name):
+                self.assertEqual(set(example), fields)
+                engine = Engine(answer=lambda params, example=example: {**example, 'request_key': params['request_key']})
+                reply = run(engine, 'Answer', '--thread-id', '<customer-root@example.test>',
+                            *(['--check'] if example['state'] == 'checked' else []))
+                self.assertEqual(reply.code, 0 if example['ok'] else 5 if example['state'] == 'uncertain' else 3)
+                for field in ('state', 'cause', 'draft_id', 'to', 'cc', 'existing_draft', 'effect_certainty'):
+                    self.assertEqual(reply.value[field], example[field])
+                self.assertTrue(reply.value['message'] and reply.value['next_step'])
+                self.assertNotIn('None', reply.spoken)
+                doubts = bool(example['review'] and example['review']['reason'])
+                self.assertEqual('Check before sending: ' in reply.spoken, doubts and example['ok'])
+                self.assertEqual('Missing for the reply: ' in reply.spoken, doubts and not example['ok'])
+                self.assertFalse([line for line in reply.spoken.splitlines() if line != line.rstrip()])
+                if not example['ok']:
+                    self.assertIn(reply_refusals.CAUSES[example['cause']], reply.spoken)
+                    self.assertIn('Next: ', reply.spoken)
+                if example['unsaved_body']:
+                    self.assertIn(example['unsaved_body'], reply.spoken)
 
 
 class Scheduled(unittest.TestCase):
