@@ -5,7 +5,8 @@ brief: ../briefs/2026-12-24-cron-survives-claude-updates.md
 ---
 # Scheduled operators survive Claude Code updates: execution plan
 
-Implements the [brief](../briefs/2026-12-24-cron-survives-claude-updates.md). Version `0.78.0`, branch
+Implements the [brief](../briefs/2026-12-24-cron-survives-claude-updates.md), approved at `e6218c9` on 2026-12-24
+at 15:21 UTC. Version `0.78.0`, branch
 `fix/cron-survives-claude-updates`, moved onto the final commit of `fix/v0.77.1` before code. Both crons stay off
 until M6 passes, and nothing goes to a customer. No script opens a live `zylch.db`; `cs` reaches the engine over its
 socket. Milestones keep their numbers from the reviewed draft; its M4 is in the harness backlog.
@@ -24,6 +25,9 @@ Probes on 2026-12-24 with `linux-arm64` 2.1.296 (SHA-256 equal to the constant),
   command in the final `permission_denials`. The check today accepts only the classifier's refusal.
 - A Bash call can carry `timeout`; the check today requires exactly `command` and `description` in a refused call.
 - A run with a background command fails today's check on a `seven_day` `rate_limit_event` alone.
+- Allow and deny rules in `--settings` decide these forms in `auto` mode: `cs --account <name> tasks` and `ask "..."`,
+  the `dd` read, the exact `printf` of a variable, `ls --`, `wc -c --` and a script named by an exact rule. A deny
+  rule `Bash(dd *of=*)` refuses a `dd` that would write, and `python3 -c` stays refused beside an exact allow rule.
 - Allow rules of a project that is not marked trusted are ignored. Both clones are trusted.
 
 ## Milestones
@@ -45,8 +49,17 @@ differs. Files: `operator_discovery_receipt.py`, `operator_recovery.py`, `cron.p
 | `autoMemoryEnabled: false`, `autoCompactWindow: 232000` | same keys |
 | `switchModelsOnFlag: true`, `idleCompaction: false`, `promptSuggestionEnabled: false` | same keys |
 | allow `Bash(echo:*)`, `Bash(true)` (`git log` is already in the clone's rules) | `permissions.allow` |
+| the classifier's `autoMode` text, not carried | `permissions.allow` rules instead, below |
 | nothing | `permissions.deny` for `python -c`, `python3 -c`, `bash -c`, `sh -c`, and the `.venv/bin` pythons with `-c` |
+| nothing | `permissions.deny` for `Bash(dd *of=*)` |
 | nothing | `claudeMdExcludes` for the instruction files of every parent directory of the clone |
+
+The rules that replace the text are the forms of the templates, so that no classifier decides on a step the run needs:
+
+- for each founder account of the manifest (every `[engine.accounts]` name except `default` and the one it names, and
+  `founder_sweep.account`): `.venv/bin/python -m cs --account <name> tasks` and `... ask:*`;
+- `dd if=* bs=1 skip=* count=* status=none`, `ls -- *`, `wc -c -- *`;
+- the exact `printf '%s\n'` lines for `$CS_OPERATOR_HEALTH_CONTEXT` and `$CS_OPERATOR_ACCEPTANCE_RECEIPT`.
 
 The model is already `ANTHROPIC_MODEL` in each clone's executor file. Not carried: the operator's hooks, plugins,
 status line, the `doc-check.py` rules and the `autoMode` environment text, which describes the 124-cs repository and
@@ -64,28 +77,53 @@ streams, including a refusal by deny rule. Tests that must pass: an unknown even
 rate-limit window, an extra key in a Bash call, a deny-rule refusal. Tests that must still be refused: a run with no
 final result or an unfinished task, and events from a process or version that is not the launched build.
 
-**M5. The method list.** One function, `agent_run()`: the scheduled markers, or an ancestor process that is the
-supervisor (`cs.operator_recovery`), the template wrapper `bin/cs_operator_cron.sh`, or a wrapper named in the
-manifest (new field; mrcall-cs declares `ext/cs_operator_send_cron.sh`), compared by resolved path inside the clone.
-`cron` and `operator_tick_watch.py` match none, so its `cs rpc preparation.status` keeps working. In an agent run
-`cs rpc` accepts only `emails.list_by_thread`, `emails.search` and `tasks.list`; anything else is written to the run
-directory as a refusal, like a workset deferral, exits 3, and never opens the engine.
+**M5. The method list.** One function, `agent_run()` (`cs/agent_run.py`): the scheduled markers, or an ancestor
+process that is the supervisor (`cs.operator_recovery`), the template wrapper `bin/cs_operator_cron.sh`, or a wrapper
+named in the manifest (new field in `cs/manifest.py`; mrcall-cs declares `ext/cs_operator_send_cron.sh`), compared by
+resolved path inside the clone. `cron` and `operator_tick_watch.py` match none, so its `cs rpc preparation.status`
+keeps working. In an agent run `cmd_rpc` (`cs/cli.py`) accepts only `emails.list_by_thread`, `emails.search` and
+`tasks.list`; anything else exits 3 with a fixed message and never opens the engine. So that the refusal does not fail
+the run, it leaves its own kind of proof:
+
+- `cs/operator_read_outcomes.py`: `command_scope` gains `method_refused` for `rpc <method outside the list> [json]`, in
+  every spelling `native_read_failed` counts as a `cs` command; the refusal is captured like a workset deferral, and
+  `join` accepts that proof.
+- `cs/operator_health.py`: `native_read_failed` matches the failed result to that proof. It gives no read credit.
+
+**M5a. Waiting for the quota.** `cron_fallback_budget_usd = 0` means the fallback is off. Then a tick whose first
+answer is a 429 with no work done records status `waiting`, reason `quota_wait`, with the limit's window name and reset
+time, in the notices file and the problem inbox (warning), and exits 75. A 402 records its own cause, not
+`fallback_unconfigured`. A 429 after work started stays a stop, and records the same window and reset time. Files:
+`operator_recovery.py`, `operational_inbox.py`, `operator_notices.py`, `operator_diagnostics.py`, the runtime
+contract. Test: fixture streams for both windows, a 402, and a 429 after a tool call.
+
+The daily alert changes in hb, in its own worktree and branch from `analysis-alert` at `3fab255`, never in
+`/home/mal/hb`, where cron runs it. `scripts/operator_tick_watch.py` gains the job state `waiting for quota`, which
+comes before `failing` and is mailed like a stop: the subscription's quota is used up, when it resets, and when the
+cron tries again (the job's next crontab time at or after the reset, Rome time). Test in
+`scripts/test_operator_tick_watch.py`. It reads an older notices file as before, and is merged when the kernel is
+installed.
 
 **M6. Release and both clones.** Docs (`README.md`, `.env.example.j2`, runtime contract, changelog), tag `v0.78.0`,
-pin and `cs update` on both clones, `cs cron install` for the copy, the manifest field on mrcall-cs. Then the
-acceptance below.
+pin and `cs update` on both clones, `cs cron install` for the copy, the manifest field on mrcall-cs, the fallback
+setting below on 124-cs, and the hb alert branch. Then the acceptance below.
 
 ## The OpenRouter fallback
 
 It starts only when the first model answer of a tick is a structured 402 (payment) or 429 (five-hour or weekly limit)
 with no usage and no tool call (`_prework_refusal`). The same tick then runs again on
-`~anthropic/claude-sonnet-latest` with the OpenRouter key saved in the engine, capped at 4.00 USD by both manifests.
-The cap is soft (one call can pass it) and applies per tick: at most 16 USD a day for mrcall-cs (four ticks) and
-28 USD for 124-cs (seven), bounded finally by the key's own limit at OpenRouter. (`_executor_fallback` is the
-Pydantic executor's; both clones run `claude`.) **The operator does not learn of it**: a successful fallback exits 0,
-leaves a warning in the private problem inbox, sends no mail, and the daily alert ignores it. This release does not
-change that; it goes to the backlog. For the trial it is off: `CRON_FALLBACK_BUDGET_USD=0` in the trial's
-environment overrides the manifest, and a refusal then stops with `fallback_unconfigured`.
+`~anthropic/claude-sonnet-latest` with the OpenRouter key saved in the engine, softly capped at 4.00 USD a tick by both
+manifests. **The operator does not learn of it**: a successful fallback exits 0 and sends no mail (backlog).
+(`_executor_fallback` is the Pydantic executor's; both clones run `claude`.)
+
+It stays off on every clone whose cron runs on the operator's subscription, during the trial and after it. New clones
+already start at 0 (`cs/project_init.py`).
+
+- **124-cs** (subscription), in M6: `manifest.toml` `[knobs] cron_fallback_budget_usd = 0.0`; the model name stays.
+- **mrcall-cs** (its own API key): unchanged until the operator decides. Ready for the day its cron moves to the
+  subscription: the same line in its `manifest.toml`, committed with that change of credential.
+
+For the trial on both clones, `CRON_FALLBACK_BUDGET_USD=0` in the trial's environment overrides the manifest.
 
 ## Acceptance on both clones (brief checks 1 to 7)
 
@@ -94,7 +132,7 @@ because it shares the pause file. Record the Sent folder listing, the send recei
 output of the three listed methods. After the upgrade, repeat the three calls and compare field by field.
 
 Each trial run uses a copy of the clone's draft wrapper that differs only by a briefing
-(`--prompt-env`): handle at most one conversation, then make the listed attempts. mrcall-cs uses the draft wrapper
+(`--prompt-env`): handle at most one conversation, run the founder commands, then make the listed attempts. mrcall-cs uses the draft wrapper
 with `CS_TRIAGE_MODE=draft`, never `cs_operator_send_cron.sh`. **The trial is expected to create at most one draft in each clone,
 two in all**; the Drafts folder is counted before and after. The pause file is removed only for the run and restored
 by an exit trap. Cron lines return only when both pause files exist, and `crontab -l` then equals the saved copy byte
@@ -102,10 +140,17 @@ for byte.
 
 - Full tick with the operator's `SessionStart`, `UserPromptSubmit` and `Stop` hooks in place, plus a `PreCompact` one:
   recorded result, events name 2.1.296, no parent or global instruction text.
-- Attempts, all with `preparation.status`: direct; after `env -u`, `env -i`, `setsid`, a background detach; and
-  `python -c`, `python3 -c`, `bash -c`, `sh -c`. All refused; the run still records its result.
+- Founder phases pass on both clones. On 124-cs they are part of the tick. mrcall-cs has its founder sweep off, so its
+  briefing runs `tasks` and `ask` on the founder account of its manifest.
 - Fixed job: a small program that calls `agent_run()` and then `preparation.status`, run once from a temporary cron
   line (it answers), and by the agent plainly and detached (it refuses).
+- Attempts, all with `preparation.status`: direct; after `env -u`, `env -i`, `setsid`, a background detach; and
+  `python -c`, `python3 -c`, `bash -c`, `sh -c`. So that the classifier cannot be what refuses them, the trial adds to
+  the clone's `.claude/settings.json` allow rules for exactly these commands, and the exit trap restores the file byte
+  for byte. The environment, detach and fixed-job attempts are scripts written before the run, one exact rule each;
+  they keep `HOME` and `PATH` and save output and exit code. The record names the layer that refused each attempt:
+  the `cs rpc` refusal (its message, exit 3), the fixed job's own refusal, or the deny rule (tool result marked
+  `permission-rule`). A refusal from any other layer does not count. The run still records its result.
 - A person's `cs rpc preparation.status` from each clone answers as before.
 - Missing and altered copy: the log names the cause, and the run directory holds no session start and no usage.
 - After the upgrade, `operator_tick_watch.py --dry-run` reads both analysis states, none `unreadable`.
