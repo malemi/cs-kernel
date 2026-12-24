@@ -82,6 +82,12 @@ class RecordedStreamTests(unittest.TestCase):
         unannounced = [e for e in events if e.get('subtype') != 'permission_denied']
         self.assertEqual(rejection(unannounced, producer())['reason'], 'canonical_business_denial')
 
+    def test_refused_rpc_method_outside_the_list_does_not_fail_the_run(self):
+        events = recommand(stream('refused-and-timed-out'), "python3 -c 'print(1)'",
+                           '.venv/bin/python -m cs rpc emails.delete')
+        refused = composition(events, producer())['proof']['optional_nonexecution_denials']
+        self.assertEqual([row['execution_credit'] for row in refused], [False])
+
     def test_failed_command_gives_no_credit(self):
         from cs.operator_health import native_read_failed
         from cs.operator_recovery import Attempt, _successful
