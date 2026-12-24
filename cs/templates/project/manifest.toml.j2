@@ -101,6 +101,19 @@ enabled = {{ 'true' if sms_enabled else 'false' }}
 # non-default Shared Drive scope.
 scope = ""
 
+# `cs analysis run` answers the engine's mail analysis with a Claude subscription
+# instead of the paid API; `cs analysis install` schedules it. Off until this
+# table exists. New mail counts from `new_since`; an older range is worked
+# through at night, up to `week_ceiling` of the week's use.
+# [analysis]
+# new_since = "YYYY-MM-DD"
+# backlog_since = "YYYY-MM-DD"
+# timezone = "Area/City"
+# backlog_from = 23
+# backlog_to = 4
+# week_ceiling = 0.7
+# model = "sonnet"
+
 [surface]
 # The voice every stamped command and skill addresses YOU in. Free text,
 # pasted straight into the greeting instruction: name a language, a register,

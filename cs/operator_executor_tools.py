@@ -21,7 +21,7 @@ from .operator_executor_protocol import (Artifact, ContextPage, Identity, Phase,
 
 WORKFLOWS = ('cs-operator', 'cs-triage-mail', 'cs-campaign-tick')
 DENIED = frozenset(('chat', 'monitor', 'instructions', 'handled', 'escalated', 'draft-delete',
-    'draft-send', 'rm', 'Write', 'Edit', 'Agent', 'Task'))
+    'draft-send', 'analysis', 'rm', 'Write', 'Edit', 'Agent', 'Task'))
 DENIED_RPC = frozenset(('chat', 'settings.update', 'instructions.store', 'drafts.discard',
     'drafts.compose_reply', 'drafts.send', 'drafts.trash', 'drafts.create', 'drafts.update', 'operator.rules.decide',
     'operator.rules.import_confirm', 'tasks.assignment.commit', 'update.run',

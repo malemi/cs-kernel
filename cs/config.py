@@ -348,6 +348,15 @@ class Settings(BaseSettings):
     founder_sweep_enabled: bool = False
     founder_sweep_account: str = ""
 
+    # mail analysis on a subscription (manifest [analysis], `cs/analysis.py`)
+    analysis_new_since: str = ""
+    analysis_backlog_since: str = ""
+    analysis_timezone: str = ""
+    analysis_backlog_from: int = 23
+    analysis_backlog_to: int = 4
+    analysis_week_ceiling: float = 0.7
+    analysis_model: str = "sonnet"
+
     # --- CRM port (cs/crm) ---
     crm_adapter: str = "none"     # starchat | shopify | none (registry-validated)
     shopify_api_version: str = "2025-10"

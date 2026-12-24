@@ -1,5 +1,16 @@
 # Changelog — cs-kernel
 
+## Unreleased
+
+**`cs analysis run` answers the engine's mail analysis with a Claude subscription.**
+The engine hands out one model request at a time (`preparation.external_start`,
+`external_next`, `external_answer`, which need the engine release that carries
+them); the job answers it with `claude` inside `bubblewrap`, with no tool, no MCP
+server and no refresh token, and never with an API key. New mail goes first; an
+older range is worked through at night up to a ceiling on the week's use. New
+manifest table `[analysis]`; new verbs `cs analysis run|install|uninstall`, denied
+to scheduled operator runs. The host needs `bubblewrap` and a logged-in `claude`.
+
 ## v0.77.1 — 2026-12-24 (PATCH)
 
 Three repairs of what happens after a failure: the next step that a command prints,
