@@ -1,0 +1,362 @@
+"""`cs draft-reply` for a person: options, outcomes, causes, next steps, exit codes.
+
+The engine is synthetic and answers in the shape of the `person_reply` contract.
+Every cause is produced once and must reach the person as a sentence and a next
+step that works, whatever the mail contained.
+"""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import shlex
+import socket
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from cs import config, operator_executor_tools as executor, reply_refusals, rpc, state, task_assignment
+from person_reply_fixture import (COLLEAGUE, CUSTOMER, HANDLE, OTHER_ID, OWN, ROOT, SOURCE_ID, Engine, mail, refusal,
+                                  result, run, settings)
+
+BASE = ('Answer', '--thread-id', ROOT)
+NEW_HANDLE = 'gmail:' + 'b' * 64 + ':native'
+EXISTING = {'id': HANDLE, 'to': [CUSTOMER], 'cc': [], 'subject': 'Re: Question', 'updated_at': '2026-10-22T10:00:00+00:00'}
+ANSWERABLE = [{'id': OTHER_ID, 'from_email': COLLEAGUE, 'date': '2026-10-22T09:36:44+00:00', 'subject': 'Question'}]
+
+# cause -> (extra arguments, engine result changes, text the next step must hold)
+REFUSED = {
+    'source_unknown': (('--source-id', 'unknown'), {'answerable': ANSWERABLE}, '--source-id ID'),
+    'source_changed': ((), {}, 'try again'),
+    'source_own_address': (('--source-id', SOURCE_ID), {'answerable': ANSWERABLE}, '--source-id ID'),
+    'source_sender_unusable': (('--source-id', SOURCE_ID), {'answerable': ANSWERABLE}, '--source-id ID'),
+    'no_answerable_mail': ((), {}, 'write a new mail'),
+    'certified_receipt': (('--source-id', SOURCE_ID), {'refers_to': {'id': OTHER_ID, 'answerable': True}},
+                          '--source-id ' + OTHER_ID),
+    'certified_original_unavailable': (('--source-id', SOURCE_ID), {}, "directly to the customer's address"),
+    'named_draft_gone': (('--replace', NEW_HANDLE), {'existing_draft': EXISTING}, '--replace ' + HANDLE),
+    'named_draft_answers_another_mail': (('--replace', NEW_HANDLE), {}, 'to create one'),
+    'named_draft_has_attachments': (('--replace', HANDLE), {}, 'draft-delete ' + HANDLE + ' --commit'),
+    'drafts_unreadable': ((), {}, 'try again'),
+    'text_empty': ((), {}, 'text of the reply in the file'),
+    'text_too_large': ((), {}, '64 KiB'),
+    'request_too_large': ((), {}, '--body-file'),
+    'cc_invalid': (('--cc', 'broken'), {}, 'correct --cc'),
+    'instructions_missing': ((), {}, '--body-file'),
+    'instructions_changed': ((), {}, '--body-file'),
+    'budget_reached': ((), {}, '--body-file'),
+    'provider_error': ((), {}, '--body-file'),
+    'generation_cut_off': ((), {}, '--body-file'),
+    'generation_unusable': ((), {}, '--body-file'),
+    'draft_not_saved': ((), {'unsaved_body': 'The generated text.'}, '--body-file'),
+    'request_key_conflict': (('--operation-id', 'used'), {}, 'without --operation-id'),
+    'profile_mismatch': ((), {}, 'whoami'),
+}
+
+
+def answering(cause, **changes):
+    return Engine(answer=lambda params: refusal(params['request_key'], cause, **changes))
+
+
+class Outcomes(unittest.TestCase):
+    def spoken(self, reply):
+        """The two sentences are in the object and, word for word, on the terminal."""
+        self.assertEqual(reply.spoken.count(reply.value['message']), 1, reply.spoken)
+        self.assertIn('Next: ' + reply.value['next_step'], reply.spoken)
+        return reply.value
+
+    def test_every_refusal_names_its_cause_and_a_next_step(self):
+        elsewhere = {'draft_exists', 'effect_unconfirmed', 'engine_unreachable', 'engine_too_old'}
+        self.assertEqual({*REFUSED, *elsewhere}, set(reply_refusals.CAUSES))
+        for cause, (arguments, changes, step) in REFUSED.items():
+            with self.subTest(cause=cause):
+                engine = answering(cause, **changes)
+                reply = run(engine, *BASE, *arguments)
+                value = self.spoken(reply)
+                self.assertEqual((reply.code, value['cause'], value['state']), (3, cause, 'refused'))
+                self.assertEqual(value['message'], 'No draft was created: ' + reply_refusals.CAUSES[cause])
+                self.assertIn(step, value['next_step'])
+                self.assertEqual(len(engine.composed()), 1)
+
+    def test_every_printed_command_runs(self):
+        for cause, (arguments, changes, _) in REFUSED.items():
+            value = run(answering(cause, **changes), *BASE, *arguments).value
+            if 'cs draft-reply' not in value['next_step']:
+                continue
+            with self.subTest(cause=cause, step=value['next_step']), tempfile.TemporaryDirectory() as home:
+                text = Path(home) / 'text'
+                text.write_text('The text of a person.')
+                command = value['next_step'][value['next_step'].rindex('cs draft-reply'):]
+                words = [{'ID': SOURCE_ID, 'TEXT_FILE': str(text)}.get(word, word) for word in shlex.split(command)]
+                known = Engine([mail(), mail(id=OTHER_ID, from_email=COLLEAGUE)])
+                again = run(known, *words[2:], home=home)
+                self.assertEqual(again.code, 3 if cause == 'source_unknown' and 'unknown' in words else 0, again.spoken)
+
+    def test_answerable_mails_are_listed(self):
+        reply = run(answering('source_own_address', answerable=ANSWERABLE), *BASE, '--source-id', SOURCE_ID)
+        self.assertIn(f'  {OTHER_ID}  {COLLEAGUE}  2026-10-22T09:36:44+00:00  Question', reply.spoken)
+
+    def test_an_existing_draft_is_named_and_the_replace_command_is_exact(self):
+        engine = Engine(answer=lambda params: refusal(params['request_key'], 'draft_exists', state='draft_exists',
+                        source=result('K')['source'], existing_draft=EXISTING))
+        reply = run(engine, 'Say "yes" & thank', '--thread-id', ROOT, '--cc', COLLEAGUE)
+        value = self.spoken(reply)
+        self.assertEqual((reply.code, value['ok'], value['draft_id']), (3, False, None))
+        self.assertIn(HANDLE + ', to ' + CUSTOMER, value['message'])
+        command = shlex.split(value['next_step'].split('all its text: run: ')[1])
+        self.assertEqual(command, ['cs', 'draft-reply', 'Say "yes" & thank', '--thread-id', ROOT, '--source-id',
+                                   SOURCE_ID, '--cc', COLLEAGUE, '--replace', HANDLE])
+        replaced = run(Engine(answer=lambda params: result(params['request_key'], draft_id=NEW_HANDLE, created=False,
+                       replaced=params['replace_draft_id'])), *command[2:])
+        self.assertEqual((replaced.code, replaced.value['message']), (0, 'Draft replaced in Gmail Drafts: ' + NEW_HANDLE))
+
+    def test_a_draft_that_appeared_meanwhile_returns_the_written_text(self):
+        engine = Engine(answer=lambda params: refusal(params['request_key'], 'draft_exists', state='draft_exists',
+                        existing_draft=EXISTING, unsaved_body='A text that took money to write.'))
+        reply = run(engine, *BASE)
+        self.assertEqual(reply.code, 3)
+        self.assertIn('A text that took money to write.', reply.spoken)
+        self.assertIn('--body-file TEXT_FILE --replace ' + HANDLE, reply.value['next_step'])
+
+    def test_an_unknown_effect_exits_5_and_repeats_with_its_key(self):
+        cases = {
+            'engine result': lambda params: refusal(params['request_key'], 'effect_unconfirmed', state='uncertain',
+                                                    effect_certainty='unconfirmed'),
+            'timeout': lambda params: TimeoutError(),
+            'connection lost': lambda params: ConnectionError('engine connection closed'),
+            'engine error': lambda params: rpc.EngineError(-32603, 'Internal error'),
+            'foreign receipt': lambda params: result('another key'),
+            'no draft in a success': lambda params: result(params['request_key'], draft_id=None),
+            'unknown success': lambda params: result(params['request_key'], state='needs_review'),
+        }
+        for name, answer in cases.items():
+            with self.subTest(name):
+                reply = run(Engine(answer=answer), *BASE)
+                value = self.spoken(reply)
+                self.assertEqual((reply.code, value['cause'], value['state']), (5, 'effect_unconfirmed', 'uncertain'))
+                self.assertIn('--operation-id ' + value['request_key'], value['next_step'])
+                self.assertTrue(value['message'].startswith('It is not certain'))
+
+    def test_a_piped_text_is_returned_when_no_draft_holds_it(self):
+        reply = run(answering('cc_invalid'), '--thread-id', ROOT, '--body-file', '-', '--cc', 'broken',
+                    stdin='Text from a pipe.\n'.encode())
+        self.assertEqual((reply.code, reply.value['unsaved_body']), (3, 'Text from a pipe.\n'))
+        self.assertIn('Text from a pipe.', reply.spoken)
+
+    def test_an_unreachable_or_old_engine_is_named_before_any_effect(self):
+        cases = {
+            'refused connection': (ConnectionRefusedError(111, 'Connect call failed'), 'engine_unreachable'),
+            'unknown host': (socket.gaierror(-2, 'Name or service not known'), 'engine_unreachable'),
+            'signed out': (config.ConfigError('session expired: run cs login'), 'engine_unreachable'),
+            'v0.76.1 engine': ({'mailbox_reply': 1, 'mailbox_drafts': 1}, 'engine_too_old'),
+            'another version': ({'mailbox_reply': 1, 'person_reply': 2}, 'engine_too_old'),
+        }
+        for name, (capabilities, cause) in cases.items():
+            with self.subTest(name):
+                engine = Engine(capabilities=capabilities)
+                reply = run(engine, *BASE)
+                self.assertEqual((reply.code, self.spoken(reply)['cause']), (3, cause))
+                self.assertEqual(engine.composed(), [])
+        # The engine went away between the two calls, before the request left.
+        reply = run(Engine(answer=lambda params: ConnectionRefusedError(111, 'Connect call failed')), *BASE)
+        self.assertEqual((reply.code, reply.value['cause']), (3, 'engine_unreachable'))
+        self.assertIn('Connect call failed', reply.value['message'])
+
+    def test_a_cause_the_kernel_does_not_know_is_printed_as_it_is(self):
+        reply = run(answering('a_cause_of_tomorrow', detail='its_internal_name'), *BASE)
+        self.assertEqual(reply.code, 3)
+        self.assertEqual(self.spoken(reply)['message'], 'No draft was created: a_cause_of_tomorrow (its_internal_name)')
+        rejected = run(Engine(answer=lambda params: rpc.EngineError(-32602, 'cc must be an array')), *BASE)
+        self.assertEqual((rejected.code, rejected.value['cause']), (3, 'invalid_parameters'))
+        self.assertIn('cc must be an array', rejected.value['message'])
+
+    def test_a_stored_outcome_whose_draft_is_gone_is_no_success(self):
+        engine = Engine(answer=lambda params: result(params['request_key'], current_draft={'exists': False}))
+        reply = run(engine, *BASE, '--operation-id', 'earlier')
+        self.assertEqual((reply.code, reply.value['cause'], reply.value['detail']),
+                         (3, 'named_draft_gone', 'stored_draft_gone'))
+        self.assertNotIn('--operation-id', reply.value['next_step'])
+
+
+class Requests(unittest.TestCase):
+    def sent(self, *arguments, **options):
+        engine = Engine()
+        reply = run(engine, *arguments, **options)
+        self.assertEqual(reply.code, 0, reply.spoken)
+        self.assertEqual(engine.methods(), ['system.capabilities', 'drafts.compose_reply'])
+        return engine.composed()[0]
+
+    def test_the_request_carries_exactly_what_the_person_asked(self):
+        plain = self.sent('--thread-id', ROOT, changes={'self_emails': 'Second@Fixture.example'})
+        key = plain.pop('request_key')
+        self.assertTrue(key)
+        # No default instruction and no source: the engine owns both.
+        self.assertEqual(plain, {'thread_key': ROOT, 'mode': 'draft',
+                                 'own_addresses': ['second@fixture.example', OWN]})
+        full = self.sent(*BASE, '--source-id', SOURCE_ID, '--cc', COLLEAGUE, '--cc', 'Other, One <one@example.test>',
+                         '--replace', HANDLE, '--operation-id', 'K')
+        self.assertEqual(full, {'thread_key': ROOT, 'mode': 'draft', 'own_addresses': [OWN], 'request_key': 'K',
+                                'source_email_id': SOURCE_ID, 'request_text': 'Answer', 'replace_draft_id': HANDLE,
+                                'cc': full['cc']})
+
+    def test_cc_forms(self):
+        for typed, expected in ((('',), []), ((COLLEAGUE,), [COLLEAGUE]), (('', COLLEAGUE), [COLLEAGUE]),
+                                ((COLLEAGUE + ', ' + CUSTOMER,), [COLLEAGUE, CUSTOMER]),
+                                (('"Other, One" <one@example.test>',), ['one@example.test']), (('broken',), ['broken'])):
+            with self.subTest(typed=typed):
+                arguments = [word for value in typed for word in ('--cc', value)]
+                self.assertEqual(self.sent(*BASE, *arguments)['cc'], expected)
+
+    def test_the_text_of_a_person_is_sent_unchanged(self):
+        text = '  Buongiorno,\r\n\r\nperché no?\n\n— Firma\n'
+        with tempfile.TemporaryDirectory() as home:
+            path = Path(home) / 'reply.txt'
+            path.write_bytes(text.encode())
+            sent = self.sent('--thread-id', ROOT, '--body-file', str(path), home=home)
+        self.assertEqual(sent['body'], text)
+        self.assertNotIn('request_text', sent)
+        self.assertEqual(self.sent('--thread-id', ROOT, '--body-file', '-', stdin=text.encode())['body'], text)
+
+    def test_a_wrong_command_line_exits_2_and_calls_nothing(self):
+        with tempfile.TemporaryDirectory() as home:
+            (Path(home) / 'latin').write_bytes('perché'.encode('latin-1'))
+            for arguments in (('Answer',), (*BASE, '--body-file', '-'), (*BASE, '--replace', ''),
+                              ('--thread-id', ROOT, '--body-file', home + '/absent'),
+                              ('--thread-id', ROOT, '--body-file', home),
+                              ('--thread-id', ROOT, '--body-file', home + '/latin')):
+                with self.subTest(arguments=arguments):
+                    engine = Engine()
+                    reply = run(engine, *arguments, stdin=b'Text')
+                    self.assertEqual((reply.code, reply.value, engine.calls), (2, None, []))
+                    self.assertTrue(reply.spoken.strip())
+
+    def test_an_oversized_file_never_reaches_the_engine(self):
+        engine = Engine()
+        reply = run(engine, '--thread-id', ROOT, '--body-file', '-', stdin=b'x' * (1024 * 1024 + 1))
+        self.assertEqual((reply.code, reply.value['cause'], engine.calls), (3, 'text_too_large', []))
+
+    def test_a_folded_or_escaped_thread_is_read_instead_of_refused(self):
+        self.assertEqual(self.sent('Answer', '--thread-id', ' &lt;root@example.test&gt;\n')['thread_key'], ROOT)
+
+
+class Reports(unittest.TestCase):
+    def test_a_draft_reports_people_later_mail_omissions_warnings_and_doubts(self):
+        engine = Engine(answer=lambda params: result(
+            params['request_key'], cc=[COLLEAGUE], bcc=['hidden@example.test'],
+            newer_messages=[{'id': OTHER_ID, 'from_email': COLLEAGUE, 'date': '2026-10-22T09:36:44+00:00', 'own': False},
+                            {'id': 'own', 'from_email': OWN, 'date': '2026-10-22T09:40:00+00:00', 'own': True}],
+            omitted={'older': 12, 'certified': 1, 'source_text_cut': True},
+            review={'reason': 'The price is not published.', 'missing_facts': ['The delivery date']},
+            warnings=[{'code': 'already_answered', 'value': None}, {'code': 'cc_unreadable', 'value': 'raw\r\nheader'},
+                      {'code': 'a_warning_of_tomorrow', 'value': 'x'}]))
+        reply = run(engine, *BASE)
+        self.assertEqual(reply.code, 0)
+        for line in ('Draft ready in Gmail Drafts: ' + HANDLE,
+                     f'To: {CUSTOMER}  Cc: {COLLEAGUE}  Bcc: hidden@example.test',
+                     f'After the mail you are answering: {COLLEAGUE} wrote on 2026-10-22T09:36:44+00:00',
+                     f'After the mail you are answering: {OWN} (your side) wrote on 2026-10-22T09:40:00+00:00',
+                     'Left out of the context: 12 older messages, 1 certified-mail message',
+                     'Warning: somebody on your side wrote in this thread after the mail you are answering',
+                     'Warning: the people the customer copied could not be read, so nobody is copied: raw header',
+                     'Warning: a_warning_of_tomorrow: x', 'Check before sending: The price is not published.',
+                     'Check before sending: The delivery date'):
+            self.assertIn(line, reply.spoken.splitlines())
+        self.assertIn('the end of the mail you are answering', reply.spoken)
+        self.assertIn('cs draft-send ' + HANDLE, reply.value['next_step'])
+
+    def test_the_do_not_contact_list_warns_and_never_refuses(self):
+        for entry in (CUSTOMER, '*@example.test'):
+            with self.subTest(entry=entry), tempfile.TemporaryDirectory() as home:
+                with patch.dict(os.environ, {'HOME': home}):
+                    local = state.State(settings().db_path)
+                    local.suppress(entry)
+                    local.conn.close()
+                reply = run(Engine(), *BASE, '--cc', COLLEAGUE, home=home)
+                self.assertEqual(reply.code, 0)
+                self.assertIn({'code': 'do_not_contact', 'value': entry, 'address': CUSTOMER}, reply.value['warnings'])
+                self.assertIn(f'Warning: {CUSTOMER} is on the do-not-contact list ({entry})', reply.spoken)
+                self.assertEqual(COLLEAGUE in reply.spoken.split('do-not-contact')[0].split('Warning')[-1], False)
+                self.assertEqual(len(reply.value['warnings']), 1 if entry == CUSTOMER else 2)
+
+    def test_an_unreadable_do_not_contact_list_is_reported_beside_the_draft(self):
+        with patch.object(state, 'State', side_effect=OSError('unreadable')):
+            reply = run(Engine(), *BASE)
+        self.assertEqual(reply.code, 0)
+        self.assertEqual(reply.value['warnings'], [{'code': 'do_not_contact_unreadable', 'value': 'OSError'}])
+
+    def test_check_reports_and_creates_nothing(self):
+        engine = Engine()
+        reply = run(engine, *BASE, '--check')
+        self.assertEqual((reply.code, reply.value['state'], reply.value['draft_id']), (0, 'checked', None))
+        self.assertIs(engine.composed()[0]['check'], True)
+        self.assertIn('No draft was created', reply.value['message'])
+        self.assertIn(f'To: {CUSTOMER}  Cc: nobody', reply.spoken)
+        self.assertNotIn('--check', reply.value['next_step'])
+        refused = run(answering('certified_receipt'), *BASE, '--check')
+        self.assertEqual((refused.code, refused.value['cause']), (3, 'certified_receipt'))
+        lost = run(Engine(answer=lambda params: TimeoutError()), *BASE, '--check')
+        self.assertEqual((lost.code, lost.value['cause']), (3, 'engine_unreachable'))
+
+
+class Scheduled(unittest.TestCase):
+    ENV = {'CS_OPERATOR_HEADLESS': '1'}
+    OPTIONS = (('--body-file', '-'), ('--cc', COLLEAGUE), ('--cc', ''), ('--replace', HANDLE), ('--check',))
+
+    def tick(self, engine, *arguments, guard=None):
+        with patch.object(task_assignment, 'guard', side_effect=guard) as guarded:
+            reply = run(engine, *arguments, env=self.ENV, stdin=b'Text')
+        return reply, guarded
+
+    def test_a_scheduled_session_may_use_no_option_of_a_person(self):
+        for option in self.OPTIONS:
+            with self.subTest(option=option):
+                engine = Engine()
+                reply, guarded = self.tick(engine, '--thread-id', ROOT, '--source-id', SOURCE_ID, *option)
+                self.assertEqual((reply.code, engine.calls), (3, []))
+                self.assertIn(option[0], reply.value['cause'])
+                guarded.assert_not_called()
+
+    def test_reply_send_does_not_know_the_options(self):
+        from cs import cli
+        for option in self.OPTIONS:
+            with self.subTest(option=option), tempfile.TemporaryDirectory() as home, \
+                 patch.dict(os.environ, {'HOME': home}), contextlib.redirect_stderr(io.StringIO()), \
+                 patch.object(config, 'load', return_value=settings()), self.assertRaises(SystemExit) as stop:
+                cli.main(['reply-send', '--thread-id', ROOT, '--source-id', SOURCE_ID, *option])
+            self.assertEqual(stop.exception.code, 2)
+
+    def test_a_scheduled_reply_names_its_source(self):
+        engine = Engine()
+        reply, guarded = self.tick(engine, *BASE)
+        self.assertEqual((reply.code, engine.calls), (3, []))
+        self.assertIn('--source-id', reply.value['cause'])
+        guarded.assert_called_once()
+
+    def test_the_scheduled_request_is_the_one_of_the_earlier_release(self):
+        engine = Engine(capabilities={'mailbox_reply': 1})
+        reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID, '--operation-id', 'K')
+        self.assertEqual(reply.code, 0)
+        self.assertEqual(engine.composed(), [{
+            'thread_key': ROOT, 'source_email_id': SOURCE_ID, 'request_key': 'K', 'mode': 'draft',
+            'request_text': 'Answer', 'operator_origin': 'scheduled_operator', 'operator_origin_version': 1}])
+
+    def test_a_held_scheduled_reply_recovers_only_an_admitted_operation(self):
+        held = task_assignment.AssignmentUnavailable('held')
+        engine = Engine(capabilities={'mailbox_reply': 1})
+        reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID, guard=held)
+        self.assertEqual((reply.code, engine.calls), (3, []))
+        reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID, '--operation-id', 'K', guard=held)
+        self.assertEqual(reply.code, 0)
+        self.assertIs(engine.composed()[0]['recover_only'], True)
+
+    def test_the_executor_refuses_every_option_of_a_person(self):
+        for option in self.OPTIONS:
+            with self.subTest(option=option), self.assertRaises(executor.Refusal) as refused:
+                executor.validate_argv(['draft-reply', 'Answer', '--thread-id', ROOT, '--source-id', SOURCE_ID,
+                                        *(value or 'x' for value in option)],
+                                       type('Config', (), {'additional_denied': (), 'founder_enabled': False})())
+            self.assertEqual(str(refused.exception), 'unsupported_flag')
+
+
+if __name__ == '__main__':
+    unittest.main()

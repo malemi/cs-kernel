@@ -53,18 +53,22 @@ class AddrSet:
         self.literals = frozenset(cleaned - self.patterns)
 
     def __contains__(self, email: object) -> bool:
+        return self.entry_for(email) is not None
+
+    def entry_for(self, email: object) -> str | None:
+        """The entry that matches, so a caller can show the operator which one."""
         if not isinstance(email, str):
-            return False
+            return None
         e = email.strip().lower()
         if not e:
-            return False
+            return None
         if e in self.literals:
-            return True  # the common case, and it needs no scan
+            return e  # the common case, and it needs no scan
         # `fnmatchcase`, not `fnmatch`: the latter runs `os.path.normcase` on
         # both sides, which is identity on POSIX but lower-cases on Windows.
         # Both sides are already lower-cased here, so the case-sensitive form is
         # the one whose result does not depend on the host.
-        return any(fnmatch.fnmatchcase(e, p) for p in self.patterns)
+        return next((p for p in sorted(self.patterns) if fnmatch.fnmatchcase(e, p)), None)
 
     def __iter__(self):
         """The raw entries, patterns included — so `AddrSet(AddrSet(x))` is the

@@ -2270,16 +2270,34 @@ def main(argv=None) -> int:
     pas.set_defaults(func=cmd_ask)
 
     for verb, mode, help_text in (
-        ("draft-reply", "draft", "prepare one threaded reply in the mailbox"),
+        ("draft-reply", "draft", "create one draft that answers a mail; sends nothing"),
         ("reply-send", "send", "compose and send one reply directly under scheduled launcher authority"),
     ):
         parser = sub.add_parser(verb, help=help_text)
-        parser.add_argument("message", nargs="?")
-        parser.add_argument("--thread-id", help="required exact RFC thread identity")
-        parser.add_argument("--source-id", help="exact original engine email ID")
+        text = parser.add_mutually_exclusive_group()
+        text.add_argument("message", nargs="?", metavar="INSTRUCTION",
+                          help="what the generated reply should say")
+        if mode == "draft":
+            text.add_argument("--body-file", metavar="PATH",
+                              help="use the text of this UTF-8 file unchanged (- reads standard input); "
+                              "no model writes it")
+        parser.add_argument("--thread-id", metavar="ROOT", help="the thread of the mail to answer (required)")
+        parser.add_argument("--source-id", metavar="ID",
+                            help="the mail to answer, even if somebody wrote later; without it, "
+                            "the newest mail from outside")
+        if mode == "draft":
+            parser.add_argument("--cc", action="append", metavar="ADDRESS",
+                                help="copy this address instead of the people the customer copied; "
+                                "repeat it for more, or give '' to copy nobody")
+            parser.add_argument("--replace", metavar="HANDLE",
+                                help="put the new text and people into this existing draft")
+            parser.add_argument("--check", action="store_true",
+                                help="say whether the mail can be answered, and to whom; creates nothing")
         parser.add_argument("--timeout", type=float, default=600)
-        parser.add_argument("--operation-id", "--request-key", dest="operation_id")
-        parser.add_argument("--json", action="store_true")
+        parser.add_argument("--operation-id", "--request-key", dest="operation_id", metavar="KEY",
+                            help="repeat an earlier request whose result was not confirmed")
+        parser.add_argument("--json", action="store_true",
+                            help="accepted for compatibility: the result is always one JSON object")
         parser.set_defaults(func=cmd_draft_reply, reply_mode=mode, reads_operator_mailbox=True)
 
     pdd = sub.add_parser("draft-delete", help="preview or move one named mailbox draft to Trash")
