@@ -159,14 +159,17 @@ def cmd_whoami(args) -> int:
 
 
 def cmd_rpc(args) -> int:
-    if args.method == "stripe.payment_link_create" and os.environ.get("CS_OPERATOR_HEADLESS"):
-        _print_json({"error": "stripe_unavailable", "message": "Payment Link creation requires an interactive human request."})
-        return 1
-    settings = config.load()
-    from .interactive_draft import scheduled
-    if scheduled() and args.method.startswith("drafts.") and args.method not in ("drafts.list", "drafts.get"):
-        print("Scheduled mail actions require the scoped reply command", file=sys.stderr)
+    from .agent_run import AGENT_METHODS, agent_run
+    if agent_run() and args.method not in AGENT_METHODS:
+        # Refused before anything that could open the engine.
+        from .operator_read_outcomes import METHOD_REFUSED, capture_method_refusal
+        try:
+            capture_method_refusal()
+        except Exception:
+            pass  # without its proof the refusal is judged a failed command
+        print(METHOD_REFUSED, file=sys.stderr)
         return 3
+    settings = config.load()
     if _scheduled_workset_enabled() and args.method == "emails.search":
         import shlex
         from .operator_read_outcomes import command_scope, capture_workset_deferral
@@ -185,24 +188,11 @@ def cmd_rpc(args) -> int:
         print("Scheduled deep mail read deferred outside selected workset", file=sys.stderr)
         return 3
     params = json.loads(args.params) if args.params else {}
-    if (scheduled() and args.method in ("campaign.add_contact", "campaign.update_contact")
-            and isinstance(params, dict) and any(params.get(field) is not None
-                for field in ("draft_body", "draft_subject", "draft_body_format", "draft_cc"))):
-        print("Scheduled campaign draft preparation requires the campaign queue command", file=sys.stderr)
+    if (args.method == "emails.list_by_thread" and _scheduled_workset_enabled()
+            and not _scheduled_workset_scope(
+                settings, root=params.get("thread_id") if isinstance(params, dict) else None)):
+        print("Scheduled deep mail read deferred outside selected workset", file=sys.stderr)
         return 3
-    if _scheduled_workset_enabled():
-        if args.method.startswith("chat.") or (
-                args.method.startswith("drafts.") and args.method != "drafts.list"):
-            print("Scheduled mail composition requires the selected contextual CLI path", file=sys.stderr)
-            return 3
-        if args.method.startswith("emails."):
-            if args.method != "emails.list_by_thread" or not _scheduled_workset_scope(
-                    settings, root=params.get("thread_id") if isinstance(params, dict) else None):
-                print("Scheduled deep mail read deferred outside selected workset", file=sys.stderr)
-                return 3
-        elif args.method.startswith("tasks.assignment.project") and not _scheduled_workset_scope(
-                settings, root=params.get("thread_key") if isinstance(params, dict) else None):
-            return 3
     _print_json(rpc.call_sync(settings, args.method, params, timeout=args.timeout))
     return 0
 

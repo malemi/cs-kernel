@@ -171,8 +171,7 @@ class StripeCLI(unittest.IsolatedAsyncioTestCase):
         runner = "import os; os.environ['CS_OPERATOR_HEADLESS']='1'\n" + runner
         code, out, err = await self.command('stripe.payment_link_create',
             '{"amount_minor":3500,"label":"Fixture","request_id":"fixture-request-123"}', runner=runner)
-        self.assertEqual((code, err), (1, ''))
-        self.assertIn('interactive human request', out)
+        self.assertEqual((code, out, err), (3, '', 'Method not allowed in a scheduled agent run\n'))
         self.assertEqual(self.calls, [])
 
     async def test_canonical_skill_distribution_link_and_copy_three_hosts(self):
