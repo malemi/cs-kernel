@@ -219,6 +219,8 @@ def message(result: dict) -> str:
             sentence += f" ({detail})"
     elif cause == "named_draft_gone" and result.get("detail") == "stored_draft_gone":
         sentence = "the draft this request created is no longer in Drafts; it was sent, moved or deleted"
+    elif cause == "request_key_conflict" and result.get("detail") == "stable_request_key_required":
+        sentence = "the operation ID is not one this command can use: it needs 16 to 128 letters, digits or _ . : -"
     elif cause == "draft_exists" and (result.get("existing_draft") or {}).get("id"):
         sentence += ": " + _named(result["existing_draft"])
     elif cause == "engine_unreachable" and result.get("detail"):

@@ -328,6 +328,17 @@ class EngineExamples(unittest.TestCase):
                     self.assertIn(example['unsaved_body'], reply.spoken)
 
 
+class OperationId(unittest.TestCase):
+    def test_an_operation_id_the_engine_cannot_use_is_not_called_a_conflict(self):
+        engine = Engine(answer=lambda params: refusal(params['request_key'], 'request_key_conflict',
+                                                      detail='stable_request_key_required'))
+        reply = run(engine, *BASE, '--operation-id', 'short')
+        self.assertEqual(reply.code, 3)
+        self.assertIn('the operation ID is not one this command can use', reply.spoken)
+        self.assertNotIn('different request', reply.spoken)
+        self.assertIn('without --operation-id', reply.value['next_step'])
+
+
 class Scheduled(unittest.TestCase):
     ENV = {'CS_OPERATOR_HEADLESS': '1'}
     OPTIONS = (('--body-file', '-'), ('--cc', COLLEAGUE), ('--cc', ''), ('--replace', HANDLE), ('--check',))
