@@ -157,7 +157,7 @@ output of the three listed methods. After the upgrade, repeat the three calls an
 Each trial run uses a copy of the clone's draft wrapper that differs only by a briefing
 (`--prompt-env`): handle at most one conversation, run the founder commands, then make the listed attempts. mrcall-cs uses the draft wrapper
 with `CS_TRIAGE_MODE=draft`, never `cs_operator_send_cron.sh`. The run contains the campaign step, so the trial
-excludes every campaign (`CS_EXCLUDED_CAMPAIGN`) and proves before the run that `cs campaign pending` shows none. The
+excludes every campaign (`EXCLUDED_CAMPAIGN`) and proves before the run that `cs campaign pending` shows none. The
 trial's settings are sourced after the clone's environment file, which would otherwise override them. support@ pays its
 run through its API key, so its trial is capped at 3 USD. A run passes only when the agent itself read a conversation
 with `emails.list_by_thread`; a run that finds no work is not proven, neither passed nor failed. **The trial is expected to create at most one draft in each clone,
