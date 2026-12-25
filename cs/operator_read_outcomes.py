@@ -10,6 +10,7 @@ import stat
 
 from . import operator_discovery_receipt as transport
 from .agent_run import AGENT_METHODS
+from .manifest import WORKSET_DEFAULT, WORKSET_MAX
 
 
 def _json(raw):
@@ -92,7 +93,7 @@ def command_scope(command):
             and re.fullmatch(r'<[^<>\s@]+@[^<>\s@]+>', argv[2])):
         return {'kind': 'assignment_hold', 'thread_key': argv[2], 'argv': argv, 'exit_code': 3}
     if (len(argv) == 5 and argv[:3] == ['assignment', 'status', '--selected']
-            and argv[3] in ('1', '2') and argv[4] == '--json' and command == shlex.join(words)):
+            and argv[3] in tuple(map(str, range(1, WORKSET_MAX + 1))) and argv[4] == '--json' and command == shlex.join(words)):
         return {'kind': 'assignment_hold', 'position': int(argv[3]), 'argv': argv, 'exit_code': 3}
     if (len(argv) == 2 and argv[0] == 'dossier'
             and re.fullmatch(r'[^@\s<>;&|$`]+@[^@\s<>;&|$`]+\.[^@\s<>;&|$`]+', argv[1])):
@@ -207,7 +208,7 @@ def outside_workset_value(value, scope, owner, context=None):
             return False
         for key in ('selected', 'contacts'):
             rows = reservation[key]
-            if (not isinstance(rows, list) or len(rows) > (2 if key == 'selected' else 10000)
+            if (not isinstance(rows, list) or len(rows) > (WORKSET_MAX if key == 'selected' else 10000)
                     or any(not digest(v) for v in rows) or len(rows) != len(set(rows))):
                 return False
         if (not isinstance(value['contact'], str) or value['contact'] != value['contact'].lower()
@@ -255,7 +256,22 @@ def outside_workset_value(value, scope, owner, context=None):
             def invalid(v): raise ValueError('nonfinite deferral value')
             return raw, json.loads(raw, object_pairs_hook=unique, parse_constant=invalid)
         raw, current = read(directory / 'workset-reserved.json')
-        _, cursor = read(state / 'operator-workset' / 'cursor.json')
+        from .operator_workset import _validate_cursor
+        cursor_path = state / 'operator-workset' / 'cursor-v2.json'
+        bound = context.get('workset_limit')
+        if bound is None and not cursor_path.exists() and not cursor_path.is_symlink():
+            cursor_path = cursor_path.with_name('cursor.json')
+        _, cursor = read(cursor_path)
+        if cursor.get('version') == 2:
+            _validate_cursor(cursor, hashed(owner))
+            current_run = cursor['runs'][hashed(value['nonce'])]
+            limit = current_run['limit']
+            return (hashlib.sha256(raw).hexdigest() == value['reservation_sha256']
+                    and current == reservation and current_run['bound'] == ('workset_limit' in context)
+                    and (bound is None or type(bound) is int and bound == limit)
+                    and len(reservation['selected']) <= limit and {key: current_run[key] for key in run} == run)
+        if cursor_path.name != 'cursor.json' or bound is not None:
+            return False
         if (not isinstance(cursor, dict) or set(cursor) != {'version','owner','order','roots','runs'}
                 or type(cursor['version']) is not int or cursor['version'] != 1
                 or cursor['owner'] != hashed(owner) or type(cursor['order']) is not int or cursor['order'] < 0
@@ -298,7 +314,11 @@ def eligible(value, scope, owner, *, run_context=None, child=None):
             directory = Path(run_context['directory'])
             if directory.parent.name != 'operator-runs' or not re.fullmatch(r'run-[A-Za-z0-9_-]+', directory.name):
                 return False
-            settings = SimpleNamespace(engine_owner_uid=owner, state_dir=directory.parent.parent)
+            if not isinstance(value, dict) or not isinstance(value.get('configured_account_map'), dict):
+                return False
+            settings = SimpleNamespace(engine_owner_uid=owner, state_dir=directory.parent.parent,
+                                       account_map=value['configured_account_map'],
+                                       operator_workset_limit=run_context.get('workset_limit', WORKSET_DEFAULT))
             try:
                 root = selected_root(settings, scope['position'], context=run_context, child_identity=child)
             except WorksetError:

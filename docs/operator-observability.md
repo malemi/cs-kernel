@@ -476,3 +476,5 @@ incomplete inventory inspection
 continues to fail. This replay establishes neither business completion nor FULL.
 Two native result reports from one session do not establish a settled cumulative
 dollar amount; preserve their raw references and financial uncertainty.
+
+Scheduled selection records selected, deferred and human-held roots separately from raw task records. The private owner/run-bound workset cursor records attempt starts and verified dispositions per root; failed or interrupted attempts remain pending, while untouched reservations resume promptly.

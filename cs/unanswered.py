@@ -175,6 +175,8 @@ def _partition(
     settled: dict | None = None,
     *,
     preserve_roots: set[str] | None = None,
+    all_roots: bool = False,
+    reopened: list[dict] | None = None,
 ) -> tuple[list[dict], list[dict], list[dict], list[dict], list[dict], list[dict]]:
     """(open, held out of band, taken over by a human, resumed, automatic,
     courtesy) — one pass, so the public views below never disagree about who is
@@ -286,7 +288,7 @@ def _partition(
             continue
         bucket, last_msg = state
         rank = _RANK[bucket]
-        if key in (preserve_roots or ()):
+        if all_roots or key in (preserve_roots or ()):
             preserved[(e, key)] = (rank, last_msg, bucket)
         cur = picked.get(e)
         # Strongest bucket wins; within a bucket the OLDEST conversation is the
@@ -294,15 +296,27 @@ def _partition(
         if cur is None or (rank, last_msg["date"]) < (cur[0], cur[1]["date"]):
             picked[e] = (rank, last_msg, bucket)
 
+    # A later-inbound assignment is already an open conversation. In scheduled
+    # discovery it also contributes to the contact's latest owed message.
+    reopened_rows = {(row['email'], row['thread_key']): row for row in reopened or []}
+    for (e, key), row in reopened_rows.items():
+        message = {**row, 'date': row['last_inbound_date']}
+        preserved[e, key] = (_RANK['open'], message, 'open')
+        if e not in latest_owed or message['date'] > latest_owed[e]['date']:
+            latest_owed[e] = message
+
     out: list[dict] = []
     held: list[dict] = []
     mine: list[dict] = []
     resumed: list[dict] = []
     automatic: list[dict] = []
     courtesy: list[dict] = []
-    entries = list(picked.items())
-    entries.extend((e, value) for (e, key), value in preserved.items()
-                   if key != ((picked[e][1].get("thread_key") or "").strip() or e))
+    if all_roots:
+        entries = [(e, value) for (e, _), value in preserved.items()]
+    else:
+        entries = list(picked.items())
+        entries.extend((e, value) for (e, key), value in preserved.items()
+                       if key != ((picked[e][1].get("thread_key") or "").strip() or e))
     for e, (_rank, m, bucket) in entries:
         last = m["date"]
         row = {
@@ -318,13 +332,14 @@ def _partition(
                 if bucket == "courtesy" else ""
             ),
         }
+        row = reopened_rows.get((e, row["thread_key"]), row)
         # The ledger rows answer a question about the CONTACT, not about one of
         # their conversations, so they are dated by the contact's newest message
         # that still owes an answer — which is the message a `handled` record is
         # about. With no engine verdict that is the newest message full stop, the
         # number these rows have always carried.
         newest = latest_owed.get(e) or latest_overall.get(e) or m
-        ledger_row = {
+        ledger_row = row if all_roots else {
             **row,
             "last_inbound_date": newest["date"],
             "subject": newest.get("subject") or "",
@@ -548,7 +563,7 @@ def _local_records(settings) -> tuple[set, dict, dict, str | None]:
     return (*values, "; ".join(missing) or None)
 
 
-def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=None, progress=None, listed_roots=None, projection_observer=None, checkpoint=None, completion_deadline=None) -> dict:
+def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=None, progress=None, listed_roots=None, projection_observer=None, checkpoint=None, completion_deadline=None, all_roots=False) -> dict:
     """IMAP-backed sweep: {"open", "handled", "escalated", "resumed",
     "automatic", "courtesy", "note", "read_incomplete", "local_state_error"}.
     `handled` rows carry `handled_at` + `handled_reason`; `escalated` rows carry
@@ -733,6 +748,7 @@ def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=N
         inbound, assignment, taken, self_lc, ignore, datetime.now(timezone.utc),
         owner_uid=settings.engine_owner_uid
     )
+    all_roots = all_roots or checkpoint is not None
     open_rows, held, mine, resumed, automatic, courtesy = _partition(
         normal_inbound,
         sent,
@@ -744,8 +760,10 @@ def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=N
         views,
         settled,
         preserve_roots={row["message_id"] for row in operational_fixture_discovery},
+        all_roots=all_roots, reopened=reopened if all_roots else None,
     )
-    open_rows.extend(reopened)
+    if not all_roots:
+        open_rows.extend(reopened)
     open_rows.sort(key=lambda row: row["last_inbound_date"])
     # Scheduling revisions identify current work; they never cache permission
     # to answer it. Every selected root still passes the ordinary action guards.
@@ -1359,7 +1377,7 @@ def scheduled_command():
     value = dict(result.get("value") or _discovery_incomplete({}, "scheduled discovery publication incomplete"))
     value.update(read_incomplete="scheduled discovery publication incomplete", assignment_incomplete=True)
     if "triage_workset" in value:
-        value["triage_workset"] = {"complete": False, "limit": 2, "selected": [],
+        value["triage_workset"] = {"complete": False, "limit": value["triage_workset"]["limit"], "selected": [],
             "reason": "scheduled_workset_incomplete"}
     print(json.dumps(value, ensure_ascii=False, indent=2, default=str))
     return 3

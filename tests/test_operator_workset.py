@@ -50,20 +50,176 @@ class WorksetTests(unittest.TestCase):
     def selected(self, value):
         return [row['thread_key'] for row in value['selected']]
 
+    def test_default_four_and_configured_bounds(self):
+        self.observe()
+        result = reserve(self.settings, self.discovery('a', 'b', 'c', 'd', 'e'))
+        self.assertEqual(result['limit'], 4)
+        self.assertEqual(len(result['selected']), 4)
+
+    def test_contact_reads_leave_unattempted_siblings_in_front(self):
+        roots = self.discovery('a', 'b', 'c')
+        for row in roots['open']:
+            row['email'] = 'same@example.test'
+        self.settings = self.settings.model_copy(update={'operator_workset_limit': 2})
+        first = []
+        for _ in range(3):
+            self.observe()
+            rows = self.selected(reserve(self.settings, roots))
+            first.append(rows[0])
+            require_root(self.settings, rows[0])
+            require_contact(self.settings, 'same@example.test')
+            cursor = json.loads((self.settings.state_dir / 'operator-workset/cursor-v2.json').read_text())
+            self.assertTrue(cursor['roots'][_hash(rows[1])]['pending'])
+            require_root(self.settings, rows[0], effect=True)
+            self.new_run()
+        self.assertEqual(len(set(first)), 3, first)
+
+    def test_failed_effect_rotates_even_after_batched_assignment_reads(self):
+        from cs import cli, operator_dossier
+        roots = self.discovery('a', 'b', 'c', 'd')
+        first_roots = []
+        for _ in range(4):
+            self.observe()
+            selected = self.selected(reserve(self.settings, roots))
+            first_roots.append(selected[0])
+            for root in selected:
+                require_root(self.settings, root)
+            with patch.object(operator_dossier, 'require_effect_allowed'):
+                self.assertTrue(cli._scheduled_workset_scope(self.settings, root=selected[0], effect=True))
+            # Run stops during its first composition. No outcome is recorded.
+            self.new_run()
+        self.assertEqual(len(set(first_roots)), 4, first_roots)
+
+    def test_partial_root_evidence_persisted_before_retention(self):
+        self.settings = self.settings.model_copy(update={'operator_workset_limit': 2})
+        self.observe()
+        discovery = self.discovery('a', 'b', 'c')
+        for row in discovery['open']:
+            row['email'] = row['thread_key'][1:-1]
+        result = reserve(self.settings, discovery)
+        first = self.selected(result)
+        require_root(self.settings, first[0])
+        native = r"""
+import json, subprocess, sys
+from types import SimpleNamespace
+from unittest.mock import patch
+from cs import interactive_draft, task_assignment
+from cs.config import Settings
+
+settings = Settings(_env_file=None, slug='workset-test', engine_owner_uid='owner', operator_workset_limit=2)
+discovery = json.load(sys.stdin)
+root = discovery['triage_workset']['selected'][0]['thread_key']
+code = "import json,sys;from cs.operator_health import ARGV,capture;sys.argv=['fixture']+ARGV;d=json.load(sys.stdin);capture((json.dumps(d,ensure_ascii=False,indent=2)+'\\n').encode(),d,0,'owner')"
+subprocess.run([sys.executable,'-B','-c',code],input=json.dumps(discovery),text=True,check=True)
+args = SimpleNamespace(thread_id=root, source_id='00000000-0000-4000-8000-000000000001', timeout=10, message=None)
+def engine(settings, method, params, timeout):
+    if method == 'system.capabilities':
+        return {'mailbox_reply': 1}
+    if method == 'emails.list_by_thread':
+        assert params == {'thread_id': root}
+        return {'emails': [{'id': args.source_id, 'from_email': root[1:-1], 'date': '2026-10-12'}]}
+    assert method == 'drafts.compose_reply'
+    return {'ok': True, 'request_key': params['request_key'], 'state': 'completed',
+            'draft_id': 'draft-proof', 'current_draft': {'exists': True}}
+with patch.object(task_assignment, 'guard'), patch.object(interactive_draft.rpc, 'call_sync', side_effect=engine):
+    assert interactive_draft._scheduled_reply(settings, args, 'draft') == 0
+"""
+        child = subprocess.run([sys.executable, '-B', '-c', native], input=json.dumps({**discovery, 'triage_workset': result}),
+                               capture_output=True, text=True, timeout=10)
+        self.assertEqual(child.returncode, 0, child.stderr + child.stdout)
+        cursor_path = self.settings.state_dir / 'operator-workset' / 'cursor-v2.json'
+        cursor = json.loads(cursor_path.read_text())
+        self.assertEqual(cursor['runs'][_hash('run-1')]['completed'], {_hash(first[0]): 'draft_prepared'})
+        self.assertEqual(cursor['roots'][_hash(first[0])]['age'], 0)
+        self.assertTrue(cursor['roots'][_hash(first[1])]['pending'])
+        self.new_run()
+        self.observe()
+        self.assertEqual(self.selected(reserve(self.settings, discovery))[0], first[1])
+
+    def test_bound_limit_cannot_be_removed_from_context(self):
+        context = json.loads(os.environ['CS_OPERATOR_HEALTH_CONTEXT'])
+        context['workset_limit'] = 4
+        os.environ['CS_OPERATOR_HEALTH_CONTEXT'] = json.dumps(context)
+        self.observe()
+        selected = self.selected(reserve(self.settings, self.discovery('a')))
+        del context['workset_limit']
+        os.environ['CS_OPERATOR_HEALTH_CONTEXT'] = json.dumps(context)
+        with self.assertRaises(WorksetError):
+            require_root(self.settings, selected[0])
+
+    def test_kill_after_attempt_start_rotates_only_started_root(self):
+        self.settings = self.settings.model_copy(update={'operator_workset_limit': 2})
+        discovery = self.discovery('a', 'b', 'c', 'd')
+        self.observe()
+        first = self.selected(reserve(self.settings, discovery))
+        require_root(self.settings, first[0])
+        self.new_run()
+        self.observe()
+        second = self.selected(reserve(self.settings, discovery))
+        self.assertEqual(second[0], first[1])
+        self.assertNotIn(first[0], second)
+
+    def test_failed_roots_rotate_past_third_at_limit_one(self):
+        self.settings = self.settings.model_copy(update={'operator_workset_limit': 1})
+        selected = []
+        for _ in range(3):
+            self.observe()
+            rows = self.selected(reserve(self.settings, self.discovery('a', 'b', 'c')))
+            self.assertEqual(len(rows), 1)
+            selected.extend(rows)
+            require_root(self.settings, rows[0])
+            self.new_run()
+        self.assertEqual(len(set(selected)), 3)
+
+    def test_metadata_and_new_inbound_preserve_wait_age(self):
+        self.settings = self.settings.model_copy(update={'operator_workset_limit': 2})
+        discovery = self.discovery('a', 'b', 'c', 'd')
+        self.observe()
+        first = self.selected(reserve(self.settings, discovery))
+        require_root(self.settings, first[0])
+        for row in discovery['open']:
+            if row['thread_key'] == first[1]:
+                row['_workset_revision'] = 'f' * 64
+                row['last_inbound_date'] = '2099-12-01'
+        self.new_run()
+        self.observe()
+        second = self.selected(reserve(self.settings, discovery))
+        self.assertEqual(second[0], first[1])
+
+    def test_cursor_upgrade_and_limit_reduction(self):
+        from cs.operator_workset import _encode
+        cursor_dir = self.settings.state_dir / 'operator-workset'
+        self.settings.state_dir.mkdir(mode=0o700)
+        cursor_dir.mkdir(mode=0o700)
+        legacy = cursor_dir / 'cursor.json'
+        legacy.write_bytes(_encode(dict(version=1, owner=_hash('owner'), order=2,
+            roots={_hash('<a@example.test>'): dict(revision='a'*64, order=1)}, runs={})))
+        legacy.chmod(0o600)
+        before = legacy.read_bytes()
+        discovery = self.discovery('a', 'b', 'c', 'd', 'e')
+        self.observe()
+        self.assertEqual(len(reserve(self.settings, discovery)['selected']), 4)
+        self.settings = self.settings.model_copy(update={'operator_workset_limit': 1})
+        self.new_run()
+        self.observe()
+        self.assertEqual(len(reserve(self.settings, discovery)['selected']), 1)
+        self.assertEqual(legacy.read_bytes(), before)
+
     def test_shared_cap_dedup_idempotence_and_no_payload_cursor(self):
+        self.settings = self.settings.model_copy(update={'operator_workset_limit': 2})
         self.observe([{'id': 't', 'sources': {'thread_id': '<b@example.test>'}, 'updated_at': '2026-10-20'}],
                      [{'id': 'd', 'thread_id': '<c@example.test>', 'verdict': 'replace', 'composed_at': '2026-10-21'},
                       {'id': 'duplicate', 'thread_id': '<a@example.test>', 'verdict': 'replace'}])
         discovery = self.discovery('a')
         result = reserve(self.settings, discovery)
         self.assertEqual(len(result['selected']), 2)
-        self.assertEqual(self.selected(result)[0], '<c@example.test>')
+        self.assertEqual(self.selected(result), ['<a@example.test>', '<c@example.test>'])
         self.assertEqual(len(result['deferred']), 1)
         self.assertEqual(result, reserve(self.settings, discovery))
         observe(self.settings, 'tasks', [], complete=False)
         self.assertEqual(result, reserve(self.settings, discovery))
         self.assertEqual(len(discovery['open']), 1)
-        cursor = self.settings.state_dir / 'operator-workset' / 'cursor.json'
+        cursor = self.settings.state_dir / 'operator-workset' / 'cursor-v2.json'
         self.assertNotIn('example.test', cursor.read_text())
         self.assertEqual(cursor.stat().st_mode & 0o777, 0o600)
         self.assertFalse((self.settings.state_dir / 'cs.db').exists())
@@ -72,24 +228,32 @@ class WorksetTests(unittest.TestCase):
             reserve(self.settings, discovery)
 
     def test_rotation_and_new_revision(self):
+        self.settings = self.settings.model_copy(update={'operator_workset_limit': 2})
         discovery = self.discovery('a', 'b', 'c', 'd')
         self.observe()
         first = self.selected(reserve(self.settings, discovery))
+        for root in first:
+            require_root(self.settings, root)
         self.new_run()
         self.observe()
         second = self.selected(reserve(self.settings, discovery))
+        for root in second:
+            require_root(self.settings, root)
         self.assertEqual(set(first + second), {'<' + name + '@example.test>' for name in 'abcd'})
         self.new_run()
         self.observe()
         discovery['open'][0]['_workset_revision'] = 'e' * 64
         discovery['open'][0]['last_inbound_date'] = '2026-12-01'
-        self.assertEqual(self.selected(reserve(self.settings, discovery))[0], '<a@example.test>')
+        self.assertIn('<a@example.test>', self.selected(reserve(self.settings, discovery)))
 
     def test_new_ready_mailbox_draft_reserves_same_inbound_on_next_tick(self):
+        self.settings = self.settings.model_copy(update={'operator_workset_limit': 2})
         discovery = self.discovery('a', 'b', 'c', 'd')
         self.observe()
         first = self.selected(reserve(self.settings, discovery))
         root = first[0]
+        for key in first:
+            require_root(self.settings, key)
         self.new_run()
         self.observe(drafts=[dict(draft_id='native-handle', mailbox_id='box', thread_key=root,
                                   verdict='ready', composed_at='2026-11-23T00:00:00Z')])
@@ -122,7 +286,7 @@ class WorksetTests(unittest.TestCase):
         foreign = Settings(_env_file=None, slug='workset-test', engine_owner_uid='foreign')
         with self.assertRaises(WorksetError):
             reserve(foreign, self.discovery('a'))
-        cursor = self.settings.state_dir / 'operator-workset' / 'cursor.json'
+        cursor = self.settings.state_dir / 'operator-workset' / 'cursor-v2.json'
         cursor.chmod(0o644)
         with self.assertRaises(WorksetError):
             reserve(self.settings, self.discovery('a'))
@@ -186,6 +350,7 @@ class WorksetTests(unittest.TestCase):
         self.assertEqual(len(self.selected(reserve(self.settings, discovery))), 2)
 
     def test_guards_and_real_subprocess(self):
+        self.settings = self.settings.model_copy(update={'operator_workset_limit': 2})
         with self.assertRaises(WorksetError):
             require_root(self.settings, '<a@example.test>')
         self.observe()
@@ -224,6 +389,123 @@ class WorksetTests(unittest.TestCase):
     def task_inventory(self, rows, discovery=None, drafts=None):
         return _inventory(discovery or self.discovery(),
             {'tasks': rows, 'review': {'drafts': drafts or [], 'drafts_notes': []}}, 'owner')
+
+    def test_machine_tasks_without_roots_are_not_held(self):
+        rows = [dict(id=str(i), action_required=False, source_root_state='unresolved') for i in range(28)]
+        rows += [dict(self.task_row('work'), action_required=0)]
+        before = copy.deepcopy(rows)
+        candidates, held = self.task_inventory(rows)
+        self.assertEqual(set(candidates), {'<work@example.test>'})
+        self.assertEqual(held, [])
+        self.assertEqual(rows, before)
+
+    def test_machine_tasks_do_not_hide_actionable_same_root(self):
+        candidates, held = self.task_inventory([dict(self.task_row('a'), action_required=False)], self.discovery('a'))
+        self.assertEqual(candidates['<a@example.test>']['sources'], ['discovery'])
+        self.assertEqual(held, [])
+
+    def human_inventory(self, discovery, tasks, **review):
+        return _inventory(discovery, {'tasks': tasks, 'review': {'drafts': [], **review}}, 'owner')
+
+    def test_fresh_open_decision_expires_an_older_review_handled_record(self):
+        discovery = self.discovery('a')
+        discovery['open'][0]['email'] = 'person@example.test'
+        task = dict(self.task_row('a'), contact_email='person@example.test')
+        stale = {'email':'person@example.test','handled_at':'2026-10-11'}
+        self.assertIn(task['thread_key'], self.human_inventory(discovery, [task], handled_out_of_band=[stale])[0])
+
+    def test_unknown_review_coverage_and_unnamed_takeover_hold_exact_candidates(self):
+        unknown = self.task_row('a')
+        taken = dict(self.task_row('b'), contact_email='mine@example.test')
+        from cs.task_assignment import _unknown
+        coverage = {'requested_order':[unknown['thread_key']], 'roots':[{
+            'thread_key':unknown['thread_key'], 'sources':['task'],
+            'projection':_unknown(unknown['thread_key'], 'unavailable', owner_uid='owner')}]}
+        candidates, held = self.human_inventory(self.discovery('c'), [unknown, taken],
+            assignment_coverage=coverage, escalated=[dict(email='mine@example.test', owner='', escalated_at='2026-10-10')])
+        self.assertEqual(set(candidates), {'<c@example.test>'})
+        self.assertIn(unknown['thread_key'], {row['thread_key'] for row in held})
+        self.assertIn(taken['thread_key'], {row['thread_key'] for row in held})
+
+    def test_machine_only_assignment_coverage_never_counts_as_held(self):
+        from cs.task_assignment import _unknown
+        machine = dict(self.task_row('a'), action_required=False)
+        root = machine['thread_key']
+        coverage = {'requested_order':[root], 'roots':[{'thread_key':root, 'sources':['task'],
+                     'projection':_unknown(root, 'unavailable', owner_uid='owner')}]}
+        self.assertEqual(self.human_inventory(self.discovery(), [machine], assignment_coverage=coverage), ({}, []))
+
+    def test_configured_peer_ancestry_hold_does_not_stop_independent_root(self):
+        self.settings = self.settings.model_copy(update={'accounts':'peer:peer-owner'})
+        self.observe()
+        discovery = self.discovery('b')
+        root = '<a@example.test>'
+        peer = dict(version=1, actor_uid='peer-owner', source_owner_uid='peer-owner', space_id='company',
+                    thread_key=root, reason='RFC_ANCESTRY_CONFLICT', complete=False, state='conflict', hold_auto_reply=True,
+                    task=None, component_scope_present=False, authoritative_thread_key=root, component_thread_keys=[root])
+        peer.update({key:[] for key in ('events','covered_inbound','current_inbound','covered_message_ids','current_message_ids','reply_evidence')})
+        from cs.operator_health import _ancestry_conflict
+        self.assertTrue(_ancestry_conflict(peer, root))
+        discovery['human_work'] = [{'thread_key':root, 'assignment':peer}]
+        discovery['assignment_incomplete'] = True
+        result = reserve(self.settings, discovery)
+        self.assertEqual(self.selected(result), ['<b@example.test>'])
+        self.assertIn(root, {row['thread_key'] for row in result['held']})
+
+    def test_review_human_hold_covers_task_and_draft_without_slot(self):
+        task = dict(self.task_row('task'), contact_email='human@example.test')
+        draft = dict(thread_key='<draft@example.test>', verdict='overtaken', to='human@example.test')
+        candidates, held = self.human_inventory(self.discovery(), [task], drafts=[draft],
+            escalated=[dict(email='human@example.test', owner='Human', escalated_at='2026-09-10')])
+        self.assertEqual(candidates, {})
+        self.assertEqual({row['thread_key'] for row in held}, {None, task['thread_key'], draft['thread_key']})
+
+    def test_new_inbound_reopens_dated_human_hold(self):
+        discovery = self.discovery('a'); discovery['open'][0]['email'] = 'person@example.test'
+        task = dict(self.task_row('a'), contact_email='person@example.test')
+        old = {'email':'person@example.test','handled_at':'2026-10-09'}
+        new = {**old, 'handled_at':'2026-10-11'}
+        self.assertIn(task['thread_key'], self.human_inventory(discovery, [task], handled_out_of_band=[old])[0])
+        held = self.discovery()
+        held['handled'] = [dict(discovery['open'][0], handled_at=new['handled_at'])]
+        self.assertNotIn(task['thread_key'], self.human_inventory(held, [task], handled_out_of_band=[new])[0])
+        self.assertIn(task['thread_key'], self.human_inventory(discovery, [task], handled_out_of_band=[new])[0])
+        self.assertIn(task['thread_key'], self.human_inventory(self.discovery(), [task], handled_out_of_band=[new])[0])
+        draft = dict(thread_key=task['thread_key'], to='person@example.test', verdict='overtaken', signal_at='2026-10-10')
+        self.assertNotIn(task['thread_key'], self.human_inventory(self.discovery(), [task], drafts=[draft], handled_out_of_band=[new])[0])
+
+    def test_active_takeover_holds_new_inbound_until_release(self):
+        discovery = self.discovery('a'); discovery['open'][0]['email'] = 'person@example.test'
+        takeover = {'email':'person@example.test','owner':'Human','escalated_at':'2026-10-01'}
+        self.assertEqual(self.human_inventory(discovery, [], escalated=[takeover])[0], {})
+        self.assertIn('<a@example.test>', self.human_inventory(discovery, [])[0])
+
+    def test_unverified_human_record_neither_suppresses_nor_authorizes(self):
+        discovery = self.discovery('a'); discovery['open'][0]['email'] = 'person@example.test'
+        task = dict(self.task_row('a'), contact_email='person@example.test')
+        self.assertIn(task['thread_key'], self.human_inventory(discovery, [task],
+            escalated=[dict(email='person@example.test', owner='', escalated_at=None)])[0])
+        with self.assertRaises(ValueError):
+            self.human_inventory(self.discovery(), [task], human_work=[{'thread_key': task['thread_key'],
+                'assignment': {'actor_uid':'foreign', 'source_owner_uid':'foreign', 'hold_auto_reply':True}}])
+        covered = dict(thread_key=task['thread_key'], assignment={'actor_uid':'owner', 'source_owner_uid':'owner', 'hold_auto_reply':True})
+        self.assertEqual(self.human_inventory(self.discovery(), [task], human_work=[covered])[0], {})
+        self.assertIn(task['thread_key'], self.human_inventory(discovery, [task], human_work=[covered])[0])
+
+    def test_report_keeps_covered_human_roots_and_reopens_new_revision(self):
+        from cs.operator_inventory_view import check
+        root = '<a@example.test>'
+        discovery = self.discovery()
+        discovery['handled'] = [{'thread_key':root, 'last_inbound_date':'2026-10-10',
+                                  'handled_at':'2026-10-11', 'handled_reason':'Human answered', 'email':'person@example.test'}]
+        task = self.task_row('a')  # exact root, no contact alias
+        candidates, held = self.human_inventory(discovery, [task])
+        self.assertEqual(candidates, {})
+        self.assertIn({'thread_key':root,'reason':'handled','source':'discovery'}, held)
+        discovery['triage_workset'] = dict(complete=True,limit=4,selected=[],deferred=[],held=held)
+        check(dict(nonce='test', owner_uid='owner', ancestry=[], exit_code=0, output_sha256='a'*64, discovery=discovery))
+        discovery['open'] = [dict(self.discovery('a')['open'][0], email='person@example.test', last_inbound_date='2026-10-12')]
+        self.assertIn(root, self.human_inventory(discovery, [task])[0])
 
     def test_task_source_state_holds_preserve_observation(self):
         from cs.operator_inventory_view import check
@@ -276,16 +558,21 @@ class WorksetTests(unittest.TestCase):
         self.assertTrue(all(item['sources'] == ['discovery'] for item in result['selected']))
 
     def test_task_signal_fresh_slot_and_old_round_robin(self):
+        self.settings = self.settings.model_copy(update={'operator_workset_limit': 2})
         rows = [self.task_row(name, '2026-01-0' + str(index + 1))
                 for index, name in enumerate('abc')]
         self.observe(rows)
         first = self.selected(reserve(self.settings, self.discovery()))
-        self.assertEqual(first, ['<c@example.test>', '<a@example.test>'])
+        self.assertEqual(first, ['<a@example.test>', '<c@example.test>'])
+        for root in first:
+            require_root(self.settings, root)
         self.new_run()
         rows.append(self.task_row('new', '2026-10-19'))
         self.observe(rows)
         second = self.selected(reserve(self.settings, self.discovery()))
-        self.assertEqual(second, ['<new@example.test>', '<b@example.test>'])
+        self.assertEqual(second, ['<b@example.test>', '<new@example.test>'])
+        for root in second:
+            require_root(self.settings, root)
         self.new_run()
         self.observe(rows)
         third = self.selected(reserve(self.settings, self.discovery()))

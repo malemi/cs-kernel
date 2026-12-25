@@ -71,6 +71,7 @@ excluded_campaign = "legacy-campaign"
 
 [knobs]
 cs_triage_mode = "send"
+operator_workset_limit = 6
 """
 
 SECRET_PW = "sandbox-password-do-not-print"
@@ -233,6 +234,8 @@ def main() -> int:
             "provenance must name the file AND the key to edit: "
             f"{f['cs_triage_mode']['origin']}"
         )
+        assert f["operator_workset_limit"]["value"] == 6
+        assert f["operator_workset_limit"]["origin"] == "manifest.toml [knobs].operator_workset_limit"
         assert f["engine_owner_uid"]["origin"] == "manifest.toml [engine].owner_uid"
         assert f["accounts_default"]["origin"] == "manifest.toml [engine.accounts].default"
         assert f["excluded_campaign"]["value"] == "legacy-campaign"
@@ -361,6 +364,8 @@ def main() -> int:
         assert rep6["manifest"] is None
         assert f6["cs_triage_mode"]["value"] == "draft"
         assert f6["cs_triage_mode"]["origin"] == "kernel default"
+        assert f6["operator_workset_limit"]["value"] == 4
+        assert f6["operator_workset_limit"]["origin"] == "kernel default"
 
         # -- 12. the THREE-file chain: a platform env layer, and the prefixed
         # Shopify source that sits above the process environment ------------

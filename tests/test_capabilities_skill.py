@@ -436,10 +436,10 @@ def scheduled_surfaces(old: Path) -> None:
                 if reviewed:
                     RELEASE_RENDERED[(rel, after)] = before
                 if rel.endswith(("cs-operator/SKILL.md", "cs-triage-mail/SKILL.md")):
-                    bound = b"at most two exact" if rel.endswith("cs-operator/SKILL.md") else b"at-most-two-root"
+                    bound = b"up to its configured `limit` exact" if rel.endswith("cs-operator/SKILL.md") else b"bounded reservation"
                     check(f"workset bound mutation remains refused: {rel}",
                           bound in after and not preserves_scheduled_contract(
-                              rel, before, after.replace(bound, bound.replace(b"two", b"twenty"), 1)))
+                              rel, before, after.replace(bound, b"unlimited reservation", 1)))
                 rendered_sets[variant][rel] = after
                 old_hash = hashlib.sha256(before).hexdigest()
                 new_hash = hashlib.sha256(after).hexdigest()

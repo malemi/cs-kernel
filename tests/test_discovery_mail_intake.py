@@ -32,8 +32,8 @@ def run(scheduled, intake):
             raise intake
         return intake
 
-    def sweep(settings, days):
-        order.append(("sweep", days))
+    def sweep(settings, days, *, all_roots=False):
+        order.append(("sweep", days, all_roots))
         return json.loads(json.dumps(DISCOVERY))
 
     out, err = io.StringIO(), io.StringIO()
@@ -53,7 +53,7 @@ def run(scheduled, intake):
 accepted = {"success": True, "scope": "email", "summary": "1 new emails", "errors": [], "busy": False}
 code, order, err = run(True, accepted)
 assert code == 0 and err == "", (code, err)
-assert order == [("sync.run", {"scope": "email", "days_back": 14}), ("sweep", 14)], order
+assert order == [("sync.run", {"scope": "email", "days_back": 14}), ("sweep", 14, True)], order
 
 for refused in ({"success": False, "scope": "email"}, {"success": True, "scope": "all"}, [], ConnectionError("engine away")):
     code, order, err = run(True, refused)
@@ -62,6 +62,6 @@ for refused in ({"success": False, "scope": "email"}, {"success": True, "scope":
     assert err.startswith("unanswered: mail intake before discovery failed ("), err
 
 code, order, err = run(False, accepted)
-assert code == 0 and err == "" and order == [("sweep", 14)], (code, order, err)
+assert code == 0 and err == "" and order == [("sweep", 14, False)], (code, order, err)
 
 print("OK: scheduled discovery syncs mail before the sweep, reports a refused intake and still sweeps")

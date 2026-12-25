@@ -309,7 +309,7 @@ them. Draft for nobody and report the text; a scheduled run already holds every
 conversation as `local_state_unreadable` and is recorded as failed.
 
 In a scheduled run, require typed `triage_workset.complete=true` and use only
-its `selected` exact roots for deep triage. The same at-most-two-root reservation
+its `selected` exact roots for deep triage. The same bounded reservation
 covers inbound candidates, task-only candidates and §4b draft re-decisions.
 Keep all original discovery buckets, held assignments, task identities and
 draft verdicts visible. List unselected roots under deferred work without
@@ -320,16 +320,18 @@ only; all current authority, history, dedup and contextual generation guards
 below remain mandatory for selected roots. Interactive triage keeps its existing
 scope and performs no scheduled reservation.
 
-In scheduled triage, read current assignment authority in the order of
-`triage_workset.selected`. Run the first command when the list has at least one
-entry. Run the second only when it has two entries.
+In scheduled triage, process `triage_workset.selected` one conversation at a time
+in order. Start with its assignment status, then complete its original-mail,
+dossier, history, dedup and disposition steps (draft, verified hold or recorded
+failure) before starting the next root. Never batch assignment reads ahead of
+triage. Replace `N` with the current one-based position, up to the actual count.
+Reuse the verified contact dossier for selected sibling conversations; still
+read each sibling’s own assignment and original message before its disposition.
+Read a separate dossier for a different contact even when their selected
+conversation scopes overlap.
 
 ```bash
-.venv/bin/python -m cs assignment status --selected 1 --json
-```
-
-```bash
-.venv/bin/python -m cs assignment status --selected 2 --json
+.venv/bin/python -m cs assignment status --selected N --json
 ```
 
 Use the exact `thread_key` from each result for that conversation. If a

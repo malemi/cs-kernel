@@ -14,7 +14,7 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## State now
 
-- **Latest release tag: `v0.78.2`; Current HEAD status: untagged.** Both
+- **Latest release tag: `v0.78.2`; Current HEAD status: untagged.** The `v0.79.0` workset candidate passes focused source regressions and retained-inventory replay; the fresh-environment gate stops at dependency retrieval in the restricted sandbox. The tag, clone installation and ordinary cron acceptance remain pending. Both
   maintained clones pin and install the public tag at
   `a2906edb80f4c633f298e41e8742e1217524fe14` since 2026-12-24 23:51 UTC.
   Main also contains nine independent embedded Desktop modules, covered by the
@@ -50,8 +50,8 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
   starts it at 06:50, 10:50, 14:50 and 18:50 UTC. It runs in draft mode on an API
   key with a cap of USD 8 per run. All campaigns are excluded. The signup cron
   line remains commented out.
-- Neither clone has a completed run started by cron as of 2026-12-25 00:30 UTC.
-  Bounded trial results are in the [scheduled operator plan](execution-plans/2026-12-24-cron-survives-claude-updates.md).
+- The first cron-started ticks on 25 December examine two conversations each and create zero drafts; 23 Café and 11 Support conversations are deferred.
+  The [workset delivery plan](execution-plans/2026-12-25-more-customers-per-run.md) owns the candidate and next installed acceptance.
 - The ten-minute problem collector writes the inbox on both clones. The engine log
   backlog can delay engine problems, reported as `collector-lag`.
   [Monitoring contract](operator-observability.md).
@@ -95,7 +95,7 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## Next
 
-- Verify the first cron-started runs of both clones in draft mode.
+- Verify the next cron-started runs of both clones after reviewed v0.79.0 installation.
 - Repair log retention and the outreach scripts under their owning backlogs.
 - On 30 December verify the restored `124-cs` schedule and mail analysis job.
   After that, verify scheduled cross-mailbox drafting with the marked calls and

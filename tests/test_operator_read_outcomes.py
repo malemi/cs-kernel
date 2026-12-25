@@ -28,6 +28,15 @@ def projection(root=ROOT):
 
 
 class ReadOutcomeTests(unittest.TestCase):
+    def test_third_and_fourth_selected_read_receipts(self):
+        from cs import operator_read_notices as notices
+        for position in (3, 4, 8):
+            argv = ['assignment', 'status', '--selected', str(position), '--json']
+            self.assertEqual(outcomes.command_scope('.venv/bin/python -m cs ' + ' '.join(argv))['position'], position)
+            self.assertEqual(notices.conversation(argv), f'selected:{position}')
+            self.assertEqual(notices.target(f'selected:{position}'), f'selected:{position}')
+        self.assertIsNone(outcomes.command_scope('.venv/bin/python -m cs assignment status --selected 9 --json'))
+
     def test_single_quoted_dollar_in_assignment_root(self):
         root = '<first$part@example.test>'
         prefix = '.venv/bin/python -m cs assignment status '
@@ -114,8 +123,8 @@ class ReadOutcomeTests(unittest.TestCase):
         repeat = {'method_refused_twice': 2, 'method_refused_9': 9, 'method_refused_16': 16,
                   'method_refused_17': 17}.get(case, 1)
         repo = Path(__file__).resolve().parents[1]
-        position = {'slot_one': 1, 'slot_two': 2}.get(case)
-        roots = ['<a$root@example.test>', '<b-long-' + 'x' * 64 + '@example.test>']
+        position = {'slot_one': 1, 'slot_two': 2, 'slot_three': 3, 'slot_four': 4}.get(case)
+        roots = ['<a$root@example.test>', '<b-long-' + 'x' * 64 + '@example.test>', '<c@example.test>', '<d@example.test>']
         expected_projection = projection(roots[position - 1]) if position else projection()
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary); root.chmod(0o700)
@@ -205,7 +214,7 @@ with patch.object(assignment_cli.config,'load',return_value=SimpleNamespace(engi
                 reservation = dict(nonce=context['nonce'],owner_uid='owner',**run)
                 for path,value in [(root/'workset-reserved.json',reservation),(state/'operator-workset/cursor.json',dict(version=1,owner=hashed('owner'),order=1,roots={hashed('<selected@example.test>'):dict(revision='c'*64,order=1)},runs={hashed(context['nonce']):run}))]:
                     path.write_text(json.dumps(value));path.chmod(0o600)
-            env = dict(os.environ, CONTROL_STATE=str(root.parent.parent), PYTHONPATH=str(repo), PYTHONHOME=sys.base_prefix,
+            env = dict(os.environ, HOME=str(root), CONTROL_STATE=str(root.parent.parent), PYTHONPATH=str(repo), PYTHONHOME=sys.base_prefix,
                        CS_OPERATOR_HEALTH_CONTEXT=json.dumps(context), CONTROL_VERSION=binary.name,
                        CONTROL_DIGEST=digest, CONTROL_VALUE=json.dumps(expected_projection), CONTROL_WRAPPER=wrapper, CONTROL_CASE=case,
                        CONTROL_REPEAT=str(repeat))
@@ -222,7 +231,7 @@ s=SimpleNamespace(engine_owner_uid='owner',state_dir=os.environ['CONTROL_STATE']
 w.observe(s,'tasks',[])
 w.observe(s,'review',{'drafts':[],'drafts_notes':[]})
 rows=[{'thread_key':root,'email':f'fixture{i}@example.test','last_inbound_date':date,'_workset_revision':w._hash(root)}
-      for i,(root,date) in enumerate(zip(json.loads(os.environ['CONTROL_SELECTION']),('2026-10-19','2026-10-18')))]
+      for i,(root,date) in enumerate(zip(json.loads(os.environ['CONTROL_SELECTION']),('2026-10-17','2026-10-20','2026-10-18','2026-10-19')))]
 d={'open':rows,'resumed':[],'human_work':[],'assignment_audit':[],'escalated':[],'assignment_incomplete':False,'read_incomplete':None}
 d['triage_workset']=w.reserve(s,d)
 sys.argv=['fixture']+h.ARGV
@@ -322,7 +331,7 @@ sys.exit(p.returncode)
                     return
                 self.assertEqual(len(outcomes.join(events,identity,'owner',producer)),1)
                 if position:
-                    cursor_path = state / 'operator-workset' / 'cursor.json'
+                    cursor_path = state / 'operator-workset' / 'cursor-v2.json'
                     raw = cursor_path.read_bytes()
                     cursor = json.loads(raw)
                     next(iter(cursor['runs'].values()))['selected'].reverse()
@@ -331,7 +340,7 @@ sys.exit(p.returncode)
                     cursor_path.write_bytes(raw)
                     original = paths[0].read_bytes()
                     changed = json.loads(original)
-                    other = projection(roots[2-position])
+                    other = projection(roots[position % len(roots)])
                     changed['discovery']['projection'] = other
                     changed['output'] = json.dumps(other, ensure_ascii=False, indent=2) + '\n'
                     changed['output_length'] = len(changed['output'].encode())
@@ -449,7 +458,7 @@ sys.exit(p.returncode)
                 self.assertEqual(outcomes.native_error_content(1, case['stdout'] + case['stderr']), case['content'])
 
     def test_real_private_reads_without_acceptance_environment(self):
-        for case in ('assignment','contacted','history','history_json','deferral','search_deferral','slot_one','slot_two',
+        for case in ('assignment','contacted','history','history_json','deferral','search_deferral','slot_one','slot_two','slot_three','slot_four',
                      'method_refused','method_refused_spelled','method_refused_twice',
                      'method_refused_9','method_refused_16','method_refused_17',
                      'contacted_script_refusal'):

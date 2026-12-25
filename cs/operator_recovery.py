@@ -548,7 +548,8 @@ def _run_executor(denies, *, prompt, allows, model="", budget=0, key="", fallbac
     if not re.fullmatch(r'[a-f0-9]{32}', launch_nonce):
         launch_nonce = secrets.token_hex(16)
     context = dict(directory=str(directory), nonce=launch_nonce, supervisor=supervisor,
-        owner_uid=settings.engine_owner_uid, workset_enabled=prompt.split(maxsplit=1)[0:1] == ['/cs-operator'])
+        owner_uid=settings.engine_owner_uid, workset_enabled=prompt.split(maxsplit=1)[0:1] == ['/cs-operator'],
+        workset_limit=settings.operator_workset_limit)
     launch = _executor_configuration(settings, directory, context, denies, allows, model=model, budget=budget, key=key, job=job, resolution=resolution)
     if key:
         if not fallback_admission:
@@ -706,7 +707,8 @@ def _run(claude_bin: str, denies: list[str], *, prompt: str = "/cs-operator",
     health_context = {"directory": run_directory, "nonce": secrets.token_hex(16),
                       "supervisor": supervisor,
                       "owner_uid": settings.engine_owner_uid,
-                      "workset_enabled": prompt.split(maxsplit=1)[0:1] == ["/cs-operator"]}
+                      "workset_enabled": prompt.split(maxsplit=1)[0:1] == ["/cs-operator"],
+                      "workset_limit": settings.operator_workset_limit}
     env["CS_OPERATOR_HEALTH_CONTEXT"] = json.dumps(health_context)
     if ordinary_native:
         from .operator_context_delivery import overlay, run_settings

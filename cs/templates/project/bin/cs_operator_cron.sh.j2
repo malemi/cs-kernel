@@ -25,6 +25,13 @@ PAUSE="$STATE/CS_PAUSE"
 mkdir -p "$STATE"
 
 ts() { date -u +%FT%TZ; }
+# Non-blocking lock: if the previous tick is still running, skip this one.
+exec 9>"$LOCK" || exit 1
+if ! flock -n 9; then
+  echo "$(ts) {{ company_prog_name }}: previous tick still running — skip" >>"$LOG"
+  exit 0
+fi
+
 diag() { (cd "$ROOT" && "$ROOT/.venv/bin/python" -m cs.observability_producers "$@") || true; }
 export CS_DIAGNOSTIC_CONTEXT="$(diag start)"
 trap 'diagnostic_rc=$?; diag result "$diagnostic_rc" >/dev/null' EXIT
@@ -32,14 +39,6 @@ trap 'diagnostic_rc=$?; diag result "$diagnostic_rc" >/dev/null' EXIT
 if [ -f "$PAUSE" ]; then
   diag paused >/dev/null
   echo "$(ts) {{ company_prog_name }}: paused (CS_PAUSE present) — skip" >>"$LOG"
-  exit 0
-fi
-
-# Non-blocking lock: if the previous tick is still running, skip this one.
-exec 9>"$LOCK"
-if ! flock -n 9; then
-  diag lock-skipped >/dev/null
-  echo "$(ts) {{ company_prog_name }}: previous tick still running — skip" >>"$LOG"
   exit 0
 fi
 

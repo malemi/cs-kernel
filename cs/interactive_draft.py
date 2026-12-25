@@ -153,6 +153,9 @@ def _scheduled_reply(settings, args, mode):
         if args.message:
             params["request_text"] = args.message
         params.update(operator_origin="scheduled_operator", operator_origin_version=1)
+        if not recovery:
+            from .operator_dossier import require_local_effect_allowed
+            require_local_effect_allowed(settings, root, source_id, timeout=args.timeout)
         print(f"Reply request key {key}", file=sys.stderr)
         attempted = not recovery
         result = rpc.call_sync(settings, "drafts.compose_reply", params, timeout=args.timeout)
@@ -172,6 +175,13 @@ def _scheduled_reply(settings, args, mode):
     except Exception as exc:
         result = {"ok": False, "cause": str(exc), "request_key": key,
                   "effect_certainty": "unknown" if attempted else "not-dispatched"}
+    if mode == "draft" and result.get("ok"):
+        state = result.get("state")
+        if (state == "completed" or state in ("answered", "draft_exists")
+                and result.get("effect_certainty") == "not-dispatched"
+                or state == "needs_review" and result.get("operation_id") and result.get("review")):
+            from .operator_workset import complete_root
+            complete_root(settings, root, "draft_prepared" if state == "completed" else state)
     if result.get("ok") and result.get("state") == "completed":
         _prepared(settings, root, generated=True)
     return _report(settings, command, result, root)

@@ -240,7 +240,8 @@ def capture_business(output, value, code, owner, scope):
     from .operator_health import identity, private
     context = decode(os.environ['CS_OPERATOR_HEALTH_CONTEXT'])
     tool = canonical_uuid(os.environ['CS_OPERATOR_EXECUTOR_TOOL_ID'])
-    if context['owner_uid'] != owner or not eligible(value, scope, owner):
+    child = decode(os.environ['CS_OPERATOR_EXECUTOR_IDENTITY']) if 'position' in scope else None
+    if context['owner_uid'] != owner or not eligible(value, scope, owner, run_context=context, child=child):
         raise ValueError('executor_business_read_invalid')
     directory = Path(context['directory']) / 'executor-cli'
     directory.mkdir(mode=0o700, exist_ok=True)
@@ -266,11 +267,15 @@ def known_read(directory, tool_id, argv, code, stdout, owner, nonce, cli=None, s
         context=context or decode(os.environ['CS_OPERATOR_HEALTH_CONTEXT'])
         if stdout or output != workset_deferral_output(scope) or not outside_workset_value(record['value'],scope,owner,context):
             return False
+    child = None
+    if 'position' in scope:
+        context = context or decode(os.environ['CS_OPERATOR_HEALTH_CONTEXT'])
+        child = decode(read_private(Path(directory) / 'discovery.json'))['ancestry'][-2]
     return (record['codec'] == CODEC and record['tool_id'] == tool_id and record['nonce'] == nonce
         and record['owner_uid'] == owner and record['argv'] == argv and record['scope'] == scope
         and record['exit_code'] == code and record['output_bytes'] == len(output)
         and record['output_sha256'] == digest(output) and (cli is None or record['cli_identity'] == cli)
-        and eligible(record['value'], scope, owner))
+        and eligible(record['value'], scope, owner, run_context=context, child=child))
 
 
 def expected_binding(config, child, interpreter):

@@ -109,7 +109,7 @@ mailboxes.inbound_since_across=empty
 mailboxes.close_sessions=lambda:None
 original_call=cli.rpc.call_sync
 def worked_call(settings,method,params=None,**kw):
- if method=='emails.list_by_thread':return dict(emails=[dict(id='71993202-46d4-4431-ac39-43fd0b68b051',message_id=root,body='Fixture full original message body')])
+ if method=='emails.list_by_thread':return dict(emails=[dict(id='71993202-46d4-4431-ac39-43fd0b68b051',message_id=root,body='Fixture full original message body',from_email='contact@fixture.test',date='2026-10-28T00:00:00+00:00')])
  if method=='tasks.create':return dict(ok=True,task_id='fixture-recorded-task',created=True)
  return original_call(settings,method,params,**kw)
 cli.rpc.call_sync=worked_call
@@ -180,7 +180,6 @@ mailboxes.close_sessions=lambda:None
         if case=='repair-mark':
             text=text.replace("campaign.list_campaigns = lambda settings: []","real_campaign_list = campaign.list_campaigns\ncampaign.list_campaigns = lambda settings: []")
             text=text.replace("campaign.pending = lambda settings, **kw: {'campaigns':[]}","real_campaign_pending = campaign.pending\ncampaign.pending = lambda settings, **kw: {'campaigns':[]}")
-            text=text.replace("message_id=root,body='Fixture full original message body'", "message_id=root,body='Fixture full original message body',from_email='contact@fixture.test',date='2026-10-28T00:00:00+00:00'")
             text+='''
 from pathlib import Path
 backend=Path(__BACKEND__)

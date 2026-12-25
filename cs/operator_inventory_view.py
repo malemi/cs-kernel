@@ -2,7 +2,7 @@
 import json, hashlib, os, shlex, stat, tempfile
 from pathlib import Path
 A=['version','actor_uid','space_id','thread_key','authoritative_thread_key','component_thread_keys','component_scope_present','source_owner_uid','complete','authority_complete','state','hold_auto_reply','hold_scope','reason','task','events','current_inbound','covered_inbound','provenance']
-I=['email','name','subject','last_inbound_date','days_waiting','thread_key','state','reason','_workset_revision','escalated_at','escalated_owner','escalated_reason','days_escalated']
+I=['email','name','subject','last_inbound_date','days_waiting','thread_key','state','reason','_workset_revision','escalated_at','escalated_owner','escalated_reason','days_escalated','handled_at','handled_reason']
 O=['version','actor_uid','space_id','source_id','thread_key','complete','judgement','reason']
 S=['actor_uid','mailbox_id','thread_key','observation_only']
 F=['message_id','provider_folder','provider_uid','provider_uidvalidity','owner_uid','body_sha256']

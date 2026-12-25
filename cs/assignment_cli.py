@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 
 from . import config, rpc, task_assignment as authority
+from .manifest import WORKSET_MAX
 
 MAX_BYTES = 256 * 1024
 
@@ -61,6 +62,12 @@ def run(args) -> int:
                     return 3
             if thread_key:
                 result = authority.project(settings, thread_key)
+                if os.environ.get("CS_OPERATOR_HEALTH_CONTEXT") and result.get("hold_auto_reply") is True:
+                    from .operator_read_outcomes import assignment_hold
+                    from .operator_workset import complete_root
+                    if result.get("complete") is True or (result.get("reason") != "RFC_ANCESTRY_CONFLICT"
+                            and assignment_hold(result, settings.engine_owner_uid, thread_key, settings.account_map)):
+                        complete_root(settings, thread_key, "assignment_hold")
                 output = json.dumps(result, ensure_ascii=False, indent=2) if args.json else authority.render(result)
                 code = 0 if result["complete"] else 3
                 if args.json and code == 3:
@@ -108,7 +115,7 @@ def register(sub) -> None:
     status = commands.add_parser("status", help="show authoritative assignment and held work")
     target = status.add_mutually_exclusive_group()
     target.add_argument("thread_key", nargs="?")
-    target.add_argument("--selected", type=int, choices=(1, 2),
+    target.add_argument("--selected", type=int, choices=range(1, WORKSET_MAX + 1),
                         help="read this position in the current scheduled workset (requires --json)")
     status.add_argument("--json", action="store_true")
     status.set_defaults(func=run)

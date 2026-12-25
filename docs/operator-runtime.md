@@ -395,20 +395,16 @@ separate records in that plan. Assignment-specific read bounds are documented in
 are unchanged.
 Exact source, preimages and receipts belong to the respective delivery plans.
 
-## Bounded ordinary triage — installed producer
+## Bounded ordinary triage — source contract
 
 The local [workset candidate](execution-plans/2026-10-18-bounded-triage-workset.md)
 records the actual recurring task and draft-review inventories before discovery,
 without extra upstream reads. Full discovery and every held bucket stay visible.
-A private owner/run-bound cursor reserves at most two exact conversation revisions
-across inbound, task-only requests and draft re-decisions. One slot serves fresh
-newest work and the remaining reservation order rotates older work. Reservations
-never mean handled, answered or closed, and provide no cached action authority.
-New inbound/provider identities change an ordinary conversation revision.
+A private owner/run-bound cursor reserves up to the validated company setting `[knobs] operator_workset_limit` (default four, integer 1–8) across inbound, actionable tasks and draft re-decisions. Untouched reservations resume before new priority work; the service-turn queue rotates attempted roots regardless of success, with one fair place before protected and newest work. Durable per-root starts distinguish interruption from nonexecution; each selected root is triaged through its disposition before the next starts. A verified contact dossier is reused for selected sibling roots; a contact-wide read does not consume their individual attempt priority. Dossier evidence is bound to the contact and exact root, so overlapping contact scopes are read independently. Every attempted dossier covering a root must pass its existing effect guard. An effect attempt rotates that root even after preliminary reads were batched. Verified dispositions are recorded at their producers before retained run evidence can disappear. Waiting age survives metadata and revision changes until service is proven. A reservation, attempt, draft or task never means human handling, closure or cached action authority. The v2 cursor leaves the old v1 cursor readable for rollback.
 
 Scheduled CLI guards refuse unselected deep reads and contextual composition
 before their upstream calls. Selected roots still pass all current assignment,
-dossier, history, dedup and engine guards. Only address takeover blocks an entire
+dossier, history, dedup and engine guards. Immediately before a new scheduled reply dispatch, resolve its exact source sender from a fresh thread read, require that recipient to belong to the verified reservation, and reread local ownership, dated handling and suppression; recovery-only requests retain their existing boundary. Only address takeover blocks an entire
 contact; a held sibling root does not. Deferred roots and draft verdicts remain
 explicit pending work. Native evidence-agent tools are denied for the ordinary
 operator; separate custom prompts do not acquire these scheduling restrictions.
@@ -430,9 +426,10 @@ person is already answering it.
 | The clone's own records in the discovery (`local_state_error`): taken-over contacts, contacts answered elsewhere, contacts that asked for no mail | Selects no conversation: each one is held as `local_state_unreadable`. Nobody is answered, so the run ends as failed (exit 1) with that notice, at every tick until the records can be read. |
 | A part of the mailbox in the discovery (`read_incomplete`) | Publishes no worklist, because a conversation in the missing part could change it. Nobody is answered, so the run ends as failed (exit 1) with the notice `mailbox_read_incomplete`. |
 | Taken-over contacts, in a campaign | Withholds every delivery (`delivery_blocked`), and the senders refuse. Replies stay in the worklist. |
+| Machine-owned task (`action_required` is boolean false) | Keeps the raw task record but contributes no conversation, assignment root or missing-root error. |
 | An open company assignment, of this mailbox or of a colleague | Holds that conversation. |
 | A closed company assignment of a contact that a person took over | Holds that conversation. |
-| A contact that a person took over and who has not written in the last 14 days | Is not held by the code. When it has an open engine task, or a draft whose verdict is not `ready`, the run can select that conversation. `cs dossier` then answers `STOP`, and only the instructions of the skill make the run obey it. |
+| A contact that a person has taken over, including outside the 14-day discovery window | The complete review ledger holds the contact before reservation, including task-only and draft-derived work. Active ownership remains held until released. A dated handled record holds only covered inbound; newer inbound reopens consideration. |
 | Who owns one conversation (state `unknown`) | Holds that conversation and records the notice `assignment_read_incomplete`. The Pydantic executor stops there. |
 | Who owns any conversation (`assignments_unreadable`): the engine, the shared memory or one account of `[engine.accounts]` cannot be asked | Holds every conversation. Nobody is answered, so the run ends as failed (exit 1) with that notice, at every tick until the engine can tell the owner of at least one. |
 | The drafts in the mailbox (`drafts_error`, `drafts_reconcile_error`) | Stops before the discovery with `review_inventory_incomplete`: without that list the run could write a second answer. |
@@ -456,8 +453,7 @@ declaration fails there. A new field inside a draft, a task or an assignment fai
 only when the test data produces it. That data holds one draft with the verdict `ready`
 and one task written by hand, not by the engine.
 
-The workset, foreground/inventory and typed read-outcome repairs are installed
-in both clones. Bounded selection
+The v0.78.2 foreground/inventory and typed read-outcome repairs are installed in both clones; the configurable workset requires v0.79.0 adoption. Bounded selection
 does not bound full discovery/review latency or prove a successful native terminal.
 V18's real Café draft and received MrCall reply passed their provider checks, but
 the Café tick reached 45 minutes without completing. The source composition below supports evidenced automatic-task metadata; actual

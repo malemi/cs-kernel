@@ -38,7 +38,7 @@ def _capture_files(directory):
                 raise ValueError('nested capture inventory exceeds bound')
             for child in children:
                 meta=_safe(child)
-                known=(re.fullmatch(r'\d+-\d+\.json',child.name) is not None if business else child.name in {'request.json','phase.json','result.json','worker-result.json'})
+                known=(re.fullmatch(r'\d+-\d+\.json',child.name) is not None if business else child.name in {'request.json','phase.json','result.json','worker-result.json','report.txt'})
                 files.append((child,meta,known))
         else:
             meta=_safe(path)

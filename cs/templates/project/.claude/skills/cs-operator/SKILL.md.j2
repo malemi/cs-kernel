@@ -253,17 +253,19 @@ before effects or an exhaustive review report. Reuse these same retained inputs
 in triage and step 4c; do not issue duplicate full reads. Missing/incomplete
 inputs remain UNKNOWN. A global assignment warning does not hold every root;
 keep each named exact-root hold and all fresh selected-root checks mandatory.
-Scheduled discovery emits `triage_workset`: at most two exact conversation
-revisions across inbound, task-only work and draft replacements share one
+Scheduled discovery emits `triage_workset`: up to its configured `limit` exact
+conversation revisions across inbound, task-only work and draft replacements share one
 reservation. Deep reads and composition outside it are refused by the CLI.
 Start no evidence subagents and no waiting/poll loops. Preserve full inventories,
 named held work and every deferred root in the final report; reservation and
-deferral do not mean answered, handled or closed. Continue all recurring phases.
+deferral do not mean answered, handled or closed. Report selected roots left unworked
+when the spending or deadline limit ends the run. Continue all recurring phases.
 
 Invoke the `cs-triage-mail` sub-skill using the host's native skill mechanism.
 
 Triage reads the original message, current instructions, dossier and exact
 assignment, Sent and mailbox draft evidence for each selected conversation.
+Complete its disposition or record its failure before starting the next root.
 Keep an existing draft for human review in both modes. Keep an already
 answered inbound held until a newer eligible inbound arrives.
 

@@ -1,5 +1,16 @@
 # Changelog — cs-kernel
 
+## v0.79.0 — 2026-12-25 (MINOR)
+
+**More customers per scheduled run.** `[knobs] operator_workset_limit` defaults to four (integer 1–8).
+The owner-bound queue preserves untouched reservations and rotates attempted work, including interruptions. Triage completes each selected root before starting the next; verified contact dossier evidence is reused without starting untouched sibling roots, overlapping scopes retain independent contact/root evidence, and effect attempts rotate even after batched reads. Verified per-root dispositions survive run cleanup; a draft or task does not mark a conversation human-handled.
+Machine-owned non-actionable tasks contribute no conversation places or missing-root counts. Current human ownership and dated handling hold covered conversations; later inbound reopens dated resolution subject to current authority.
+The wrapper acquires its tick lock before loading Python and refuses a failed lock-file open.
+
+**Migration.** Re-pin and run `cs update`; set `operator_workset_limit = 4` on both maintained clones. The old cursor remains readable on rollback. The original pin remains v0.78.2 until both clones verify the release.
+
+**Re-collaudo tier: FULL on both maintained clones, plus the next ordinary cron tick on each.** The shared scheduled reply path verifies the exact reply source recipient and rechecks current local ownership and suppression immediately before dispatch; permissions and existing engine authority checks stay in force.
+
 ## v0.78.2 — 2026-12-24 (PATCH)
 
 **A refused or failed scheduled read is a run notice.** The supervisor records

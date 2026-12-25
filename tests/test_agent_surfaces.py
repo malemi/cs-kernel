@@ -284,10 +284,9 @@ def main() -> int:
         triage = rendered / ".claude/skills/cs-triage-mail/SKILL.md"
         campaign = rendered / ".claude/skills/cs-campaign-tick/SKILL.md"
         selected_commands = [
-            ".venv/bin/python -m cs assignment status --selected 1 --json",
-            ".venv/bin/python -m cs assignment status --selected 2 --json",
+            ".venv/bin/python -m cs assignment status --selected N --json",
         ]
-        check("scheduled triage reads the two reserved positions in order",
+        check("scheduled triage reads all reserved positions in order",
               [line for line in triage.read_text().splitlines() if "status --selected" in line]
               == selected_commands)
         check("scheduled campaign defers an unmatched reply before deep reads",

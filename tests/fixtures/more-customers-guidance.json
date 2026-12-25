@@ -1,0 +1,8 @@
+{
+  "base_commit": "a2906edb80f4c633f298e41e8742e1217524fe14",
+  "templates": {
+    "cs/templates/project/.claude/skills/cs-operator/SKILL.md.j2": "a2148cd81c80cd4ec7974c0d75013ac48f2ccaf1d2df41c93571683a17a5e76e",
+    "cs/templates/project/.claude/skills/cs-triage-mail/SKILL.md.j2": "32c16a63c5698beab17be98c0650c0294d4b5c0c65d0de143c48db296ce4e98a",
+    "cs/templates/project/bin/cs_operator_cron.sh.j2": "ead050a8286dda782ccf9189340fd9a20cd866c5a1a6453a858898d3e573223b"
+  }
+}

@@ -47,6 +47,7 @@ print(json.dumps({
     "producer_adapter": s.producer_adapter,
     "excluded_campaign": s.excluded_campaign,
     "dedup_days": s.dedup_days,
+    "operator_workset_limit": s.operator_workset_limit,
     "timezone": s.timezone,
     "sms_hour": s.sms_hour,
     "reminder_max": s.reminder_max,
@@ -90,6 +91,7 @@ adapter = "none"
 excluded_campaign = "legacy-campaign"
 
 [knobs]
+operator_workset_limit = 6
 dedup_days = 21
 timezone = "Europe/Madrid"
 sms_hour = 19
@@ -129,7 +131,26 @@ def _dump(repo: Path, env: dict) -> dict:
     return json.loads(proc.stdout)
 
 
+def test_operator_workset_limit_manifest_and_settings_validation():
+    from cs.manifest import Knobs, Manifest, settings_overrides
+    from pydantic import ValidationError
+    assert Settings(_env_file=()).operator_workset_limit == 4
+    assert Knobs().operator_workset_limit == 4
+    for limit in (1, 4, 8):
+        manifest = Manifest(knobs={'operator_workset_limit': limit})
+        assert Settings(_env_file=(), **settings_overrides(manifest)).operator_workset_limit == limit
+    for invalid in (0, 9, True, 4.0, '4'):
+        for model in (Knobs, Settings):
+            try:
+                model(operator_workset_limit=invalid)
+            except ValidationError:
+                pass
+            else:
+                raise AssertionError(f'{model.__name__} accepted {invalid!r}')
+
+
 def main() -> int:
+    test_operator_workset_limit_manifest_and_settings_validation()
     with tempfile.TemporaryDirectory() as td:
         home = Path(td, "home"); home.mkdir()
         repo = Path(td, "repo"); repo.mkdir()
@@ -173,6 +194,7 @@ def main() -> int:
 
         # -- knobs: manifest beats kernel defaults --
         assert d["dedup_days"] == 21
+        assert d["operator_workset_limit"] == 6
         assert d["timezone"] == "Europe/Madrid"
         assert d["sms_hour"] == 19
         assert d["reminder_max"] == 2

@@ -10,6 +10,7 @@ import stat
 import sys
 
 from .observability_causal import decision
+from .manifest import WORKSET_MAX
 
 VERSION = 1
 
@@ -232,10 +233,12 @@ def _workset_failure(context, value, owner, directory):
     try:
         from .operator_workset import _read, _hash
         workset = value.get('triage_workset')
+        limit = context.get('workset_limit', workset.get('limit') if isinstance(workset, dict) else None)
         if (context.get('owner_uid') != owner or not isinstance(workset, dict)
+                or type(limit) is not int or not 1 <= limit <= WORKSET_MAX
                 or workset.get('complete') is not True
-                or type(workset.get('limit')) is not int or workset['limit'] != 2
-                or not isinstance(workset.get('selected'), list) or len(workset['selected']) > 2):
+                or type(workset.get('limit')) is not int or workset['limit'] != limit
+                or not isinstance(workset.get('selected'), list) or len(workset['selected']) > limit):
             return failure
         roots = [row['thread_key'] for row in workset['selected']]
         if any(not isinstance(root, str) for root in roots) or len(set(roots)) != len(roots):

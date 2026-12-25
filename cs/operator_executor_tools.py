@@ -47,7 +47,7 @@ GRAMMAR = {
     ('contacted',): (1, set(), {'--days'}),
     ('history',): (1, {'--json'}, set()),
     ('dossier',): (1, set(), {'--dedup-days'}),
-    ('assignment', 'status'): ((0, 1), {'--json'}, set()),
+    ('assignment', 'status'): ((0, 1), {'--json'}, {'--selected'}),
     ('business',): (1, set(), set()),
     ('plan',): (0, {'--verbose', '-v'}, {'--period'}),
     ('ask',): (1, set(), {'--timeout'}),
@@ -139,6 +139,11 @@ def validate_argv(argv, config):
     for flag in ('--timeout', '--days', '--limit', '--dedup-days'):
         if flag in flags and not re.fullmatch(r'[1-9][0-9]{0,4}', flags[flag]):
             raise Refusal('invalid_bound')
+    if '--selected' in flags:
+        from .manifest import WORKSET_MAX
+        if (flags['--selected'] not in map(str, range(1, WORKSET_MAX + 1))
+                or argv != ['assignment', 'status', '--selected', flags['--selected'], '--json']):
+            raise Refusal('invalid_selected_position')
     if key == ('catchup',) and '--check' not in flags:
         raise Refusal('catchup_requires_check')
     if key == ('tasks', 'create') and not {'--email', '--title', '--event-id'} <= flags.keys():

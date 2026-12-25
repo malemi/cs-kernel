@@ -109,7 +109,12 @@ class Campaigns(_Table):
     excluded_campaign: str = ""
 
 
+WORKSET_DEFAULT = 4
+WORKSET_MAX = 8
+
+
 class Knobs(_Table):
+    operator_workset_limit: int = Field(WORKSET_DEFAULT, strict=True, ge=1, le=WORKSET_MAX)
     dedup_days: int = 30
     cron_fallback_model: str = ""
     cron_fallback_budget_usd: float = 0.0
@@ -367,6 +372,7 @@ def settings_overrides(m: Manifest) -> dict:
 
     put("excluded_campaign", m.campaigns.excluded_campaign)
 
+    put("operator_workset_limit", m.knobs.operator_workset_limit)
     put("dedup_days", m.knobs.dedup_days)
     put("cron_fallback_model", m.knobs.cron_fallback_model)
     put("cron_fallback_budget_usd", m.knobs.cron_fallback_budget_usd)

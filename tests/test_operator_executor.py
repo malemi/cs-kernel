@@ -84,6 +84,17 @@ class ExecutorTests(unittest.TestCase):
         c = self.config.model_copy(update=overrides)
         return ExecutorRuntime(c)
 
+    def test_selected_position_grammar(self):
+        from cs.operator_executor_tools import validate_argv, Refusal
+        for position in (3, 4, 8):
+            command = ['assignment', 'status', '--selected', str(position), '--json']
+            self.assertEqual(validate_argv(command, self.config), (command, False))
+        for position in (0, 9):
+            with self.assertRaises(Refusal):
+                validate_argv(['assignment', 'status', '--selected', str(position), '--json'], self.config)
+        with self.assertRaises(Refusal):
+            validate_argv(['assignment', 'status', '<root@example.test>', '--selected', '3', '--json'], self.config)
+
     def test_permission_equivalence_denied_spellings(self):
         count = 0
         for prefix in ((),) + PREFIXES:

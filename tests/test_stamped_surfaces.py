@@ -116,7 +116,7 @@ BASE = dict(
     platform_env_path="", producer_adapter="none", producer_mrcall_tracking=False,
     crm_adapter="none", crm_shopify=False, drive_scope="",
     cs_triage_mode="draft", dedup_days="30", reminder_max="2",
-    cron_fallback_model="", cron_fallback_budget_usd=0.0,
+    cron_fallback_model="", cron_fallback_budget_usd=0.0, operator_workset_limit=4,
     system_senders="", send_guard_min_chars=40, send_guard_banned_phrases="",
     sms_enabled=False, sms_hour="18", sms_proxy_base="",
     smtp_host="smtp.example.com", smtp_port="587",
@@ -391,7 +391,7 @@ def _update_render() -> None:
             # manifest key existed, exactly like both live clones on the
             # previous tag. Both must come off the manifest, not the freeze.
             frozen = {k: v for k, v in BASE.items()
-                      if k not in ("operator_voice", "local_scripts_cron_denied")}
+                      if k not in ("operator_voice", "local_scripts_cron_denied", "operator_workset_limit")}
             (clone / "template-manifest.json").write_text(json.dumps({
                 "template_version": "1", "init_data": frozen, "file_checksums": {},
             }))

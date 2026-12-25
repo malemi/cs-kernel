@@ -83,6 +83,10 @@ def undo_stage(template, data, stages):
 
 
 def before_mailbox(template, data):
+    queue = json.loads((MANIFEST.parent / "fixtures/more-customers-guidance.json").read_text())
+    if template in queue["templates"]:
+        assert digest(data) == queue["templates"][template], f"workset successor postimage mismatch: {template}"
+        data = subprocess.check_output(["git", "show", queue["base_commit"] + ":" + template], cwd=ROOT)
     packet = json.loads((MANIFEST.parent / "fixtures/mailbox-guidance.json").read_text())
     expected = packet["templates"].get(template)
     if not expected:

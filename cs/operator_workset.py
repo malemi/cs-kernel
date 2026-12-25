@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import fcntl
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from email.utils import getaddresses
 import hashlib
@@ -11,6 +12,7 @@ from pathlib import Path
 import re
 
 from .operator_health import identity, private, LIMIT
+from .manifest import WORKSET_MAX, WORKSET_DEFAULT
 
 
 class WorksetError(RuntimeError):
@@ -40,7 +42,7 @@ def _context(settings, supplied=None):
     try:
         if supplied is None:
             raw = os.environ.get('CS_OPERATOR_HEALTH_CONTEXT')
-            if raw is None:
+            if not raw:
                 return None
             context = json.loads(raw)
         else:
@@ -58,6 +60,9 @@ def _context(settings, supplied=None):
             raise ValueError('missing owner')
         if context.get('owner_uid') != owner:
             raise ValueError('context owner differs')
+        limit = context.get('workset_limit', getattr(settings, 'operator_workset_limit', WORKSET_DEFAULT))
+        if type(limit) is not int or not 1 <= limit <= WORKSET_MAX or limit != getattr(settings, 'operator_workset_limit', WORKSET_DEFAULT):
+            raise ValueError('context limit differs')
         pid = os.getpid()
         for _ in range(32):
             row, pid = identity(pid)
@@ -221,26 +226,50 @@ def _row_addresses(row):
     return addresses
 
 
-def _held_by_company(assignment, owner):
+def _held_by_company(assignment, owner, configured_accounts):
     """A held assignment is this mailbox's own, or its company task names the
     colleague who created it. The engine reports that colleague as the source
     owner, and as the actor once the colleague has closed the task."""
     if not isinstance(assignment, dict):
         return False
     task = assignment.get('task')
-    known = {owner, task.get('creator_uid')} if isinstance(task, dict) else {owner}
+    known = {owner, *configured_accounts.values()}
+    if isinstance(task, dict):
+        known.add(task.get('creator_uid'))
     return all(isinstance(assignment.get(key), str) and assignment[key] in known
                for key in ('actor_uid', 'source_owner_uid'))
 
 
-def _inventory(discovery, observations, owner):
+def _inventory(discovery, observations, owner, configured_accounts=None):
     if (not isinstance(discovery, dict) or 'read_incomplete' not in discovery
             or discovery['read_incomplete'] is not None or type(discovery.get('assignment_incomplete')) is not bool
             or not isinstance(discovery.get('local_state_error'), (str, type(None)))
             or any(not isinstance(discovery.get(key), list) for key in ('open', 'resumed', 'human_work', 'assignment_audit'))):
         raise ValueError('discovery incomplete')
+    configured_accounts = {} if configured_accounts is None else configured_accounts
+    if not isinstance(configured_accounts, dict) or any(not isinstance(value, str) or not value for value in configured_accounts.values()):
+        raise ValueError('invalid configured assignment accounts')
     candidates, held, blocked, addresses = {}, [], set(), set()
-    for bucket in ('human_work', 'assignment_audit', 'escalated'):
+    review = observations['review']
+    fresh = discovery['open'] + discovery['resumed']
+    fresh_roots = {_root(row) for row in fresh}
+    fresh_contacts = {address for row in fresh for address in _row_addresses({'email': row.get('email')})}
+    known, dated, newest, handled, active = set(), set(), {}, {}, set()
+    for bucket in ('open', 'resumed', 'human_work', 'assignment_audit', 'handled', 'escalated', 'automatic', 'courtesy'):
+        for row in discovery.get(bucket, []):
+            root = _root(row)
+            if root:
+                known.add(root)
+                if _timestamp(row.get('last_inbound_date')):
+                    dated.add(root)
+            for address in _row_addresses({'email': row.get('email')}):
+                newest[address] = max(newest.get(address, 0), _timestamp(row.get('last_inbound_date')))
+    for row in _rows('review', review):
+        if row.get('verdict') == 'overtaken' and not row.get('workset_hold_reasons') and _timestamp(row.get('signal_at')):
+            dated.add(_root(row))
+            for address in _row_addresses({'to': row.get('to')}):
+                newest[address] = max(newest.get(address, 0), _timestamp(row['signal_at']))
+    for bucket in ('human_work', 'assignment_audit', 'escalated', 'handled'):
         rows = discovery.get(bucket, [])
         if not isinstance(rows, list):
             raise ValueError('invalid held inventory')
@@ -248,14 +277,57 @@ def _inventory(discovery, observations, owner):
             if not isinstance(row, dict):
                 raise ValueError('invalid held row')
             assignment = row.get('assignment')
-            if assignment is not None and not _held_by_company(assignment, owner):
+            if assignment is not None and not _held_by_company(assignment, owner, configured_accounts):
                 raise ValueError('foreign or malformed held assignment')
             root = _root(row)
+            if bucket == 'handled':
+                moment = _timestamp(row.get('handled_at'))
+                covered = {address: moment for address in _row_addresses({'email': row.get('email')})
+                           if moment and address not in fresh_contacts and root not in fresh_roots}
+                if not covered:
+                    continue
+                handled.update(covered)
             if root:
                 blocked.add(root)
             if bucket == 'escalated':
-                addresses.update(_row_addresses(row))
+                active.update(_row_addresses({'email': row.get('email')}))
             held.append({'thread_key': root, 'reason': bucket, 'source': 'discovery'})
+    # Review also sees task-only/draft-only roots and contact ledger entries beyond
+    # the discovery window. Never replace a fresh discovery projection with review.
+    coverage = review.get('assignment_coverage', {}).get('roots', [])
+    candidate_roots = {_root(row) for row in _rows('tasks', observations['tasks'])
+                       if row.get('action_required') is not False and row.get('status') not in ('completed', 'closed', 'cancelled')}
+    candidate_roots.update(_root(row) for row in _rows('review', review) if row.get('verdict') != 'ready')
+    for bucket, rows in [(name, review.get(name, [])) for name in ('human_work', 'assignment_audit', 'assignments')] + [('coverage', coverage)]:
+        for row in rows:
+            root = _root(row)
+            if bucket == 'coverage' and root not in candidate_roots:
+                continue
+            assignment = row if bucket == 'assignments' else row.get('projection' if bucket == 'coverage' else 'assignment')
+            if root and root not in known and root not in blocked and assignment and assignment.get('hold_auto_reply') is True:
+                if (not _held_by_company(assignment, owner, configured_accounts)
+                        or bucket == 'coverage' and assignment.get('thread_key') != root):
+                    raise ValueError('foreign or malformed held assignment')
+                blocked.add(root)
+                held.append({'thread_key': root, 'reason': 'human_work', 'source': 'review'})
+    for row in review.get('escalated', []):
+        if isinstance(row.get('owner'), str) and _timestamp(row.get('escalated_at')):
+            active.update(_row_addresses({'email': row.get('email')}))
+            held.append({'thread_key': None, 'reason': 'escalated', 'source': 'review'})
+    for row in review.get('handled_out_of_band', []):
+        for address in _row_addresses({'email': row.get('email')}):
+            moment = _timestamp(row.get('handled_at'))
+            if address not in fresh_contacts and newest.get(address, 0) and newest[address] <= moment:
+                handled[address] = moment
+    # A second source for the same root may omit its contact; the verified
+    # hold still covers the conversation, independent of source ordering.
+    for row in discovery['open'] + discovery['resumed'] + _rows('review', review) + _rows('tasks', observations['tasks']):
+        if row.get('action_required') is False:
+            continue
+        root = _root(row)
+        contact = _row_addresses({key: row.get(key) for key in ('email', 'contact_email', 'to', 'to_addresses', 'to_display')})
+        if root and (contact & active or root not in fresh_roots and root in dated and contact & handled.keys()):
+            blocked.add(root)
     def add(row, source, revision):
         root = _root(row)
         if (source == 'tasks' and 'source_root_state' in row
@@ -306,7 +378,7 @@ def _inventory(discovery, observations, owner):
                 continue
             if source == 'review' and row.get('verdict') == 'ready' and _root(row) not in candidates:
                 continue
-            if source == 'tasks' and row.get('status') in ('completed', 'closed', 'cancelled'):
+            if source == 'tasks' and (row.get('action_required') is False or row.get('status') in ('completed', 'closed', 'cancelled')):
                 continue
             add(row, source, _hash(_stable(row, source)))
     if len(candidates) > 10000:
@@ -324,6 +396,106 @@ def _inventory(discovery, observations, owner):
     return candidates, held
 
 
+_DISPOSITIONS = {'assignment_hold', 'draft_prepared', 'task_recorded', 'answered', 'draft_exists', 'needs_review', 'disposition'}
+
+
+def _digest(value):
+    return isinstance(value, str) and re.fullmatch('[0-9a-f]{64}', value) is not None
+
+
+def _digests(values, limit=10000):
+    return isinstance(values, list) and len(values) <= limit and all(map(_digest, values)) and len(set(values)) == len(values)
+
+
+def _validate_cursor(cursor, owner):
+    version = cursor['version']
+    if (set(cursor) != {'version', 'owner', 'order', 'roots', 'runs'} or type(version) is not int or version not in (1, 2)
+            or cursor['owner'] != owner or type(cursor['order']) is not int or cursor['order'] < 0
+            or any(not isinstance(cursor[k], dict) or len(cursor[k]) > 10000 for k in ('roots', 'runs'))):
+        raise ValueError('invalid cursor')
+    for key, row in cursor['roots'].items():
+        if (not _digest(key) or not isinstance(row, dict) or not _digest(row['revision'])
+                or set(row) != ({'revision', 'order', 'age', 'pending'} if version == 2 else {'revision', 'order'})
+                or type(row['order']) is not int or not 0 < row['order'] <= cursor['order']
+                or version == 2 and (type(row['age']) is not int or not 0 <= row['age'] <= cursor['order'] or type(row['pending']) is not bool)):
+            raise ValueError('invalid cursor roots')
+    for key, run in cursor['runs'].items():
+        fields = {'digest', 'selected', 'contacts'}
+        limit = run['limit'] if version == 2 else 2
+        if (not _digest(key) or not isinstance(run, dict) or not _digest(run['digest'])
+                or set(run) != (fields | {'limit', 'bound', 'revisions', 'root_contacts', 'started', 'completed'} if version == 2 else fields)
+                or type(limit) is not int or not 1 <= limit <= WORKSET_MAX or not _digests(run['selected'], limit) or not _digests(run['contacts'])):
+            raise ValueError('invalid cursor runs')
+        if version == 2 and (type(run['bound']) is not bool or set(run['revisions']) != set(run['selected']) or not all(map(_digest, run['revisions'].values()))
+                or set(run['root_contacts']) != set(run['selected']) or not all(map(_digests, run['root_contacts'].values()))
+                or sorted({v for values in run['root_contacts'].values() for v in values}) != sorted(run['contacts'])
+                or not _digests(run['started'], limit) or not set(run['started']) <= set(run['selected'])
+                or not isinstance(run['completed'], dict) or not set(run['completed']) <= set(run['started'])
+                or not all(isinstance(v, str) and v in _DISPOSITIONS for v in run['completed'].values())):
+            raise ValueError('invalid attempt records')
+    return cursor
+
+
+def _cursor_path(directory):
+    path = directory / 'cursor-v2.json'
+    return path if path.exists() or path.is_symlink() else directory / 'cursor.json'
+
+
+@contextmanager
+def _cursor_lock(settings):
+    base = Path(settings.state_dir)
+    base.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if base.is_symlink() or base.resolve() != base or base.stat().st_uid != os.getuid():
+        raise ValueError('unsafe state directory')
+    directory = base / 'operator-workset'
+    directory.mkdir(mode=0o700, exist_ok=True)
+    private(directory, True)
+    lock = directory / 'lock'
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    with os.fdopen(fd, 'r+b') as stream:
+        private(lock)
+        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield directory
+
+
+def _save_cursor(directory, cursor):
+    temporary = directory / ('cursor-' + os.urandom(12).hex())
+    _write_new(temporary, cursor)
+    os.replace(temporary, directory / 'cursor-v2.json')
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _choose(cursor, candidates, protected, limit):
+    """Keep first-wait age independent of metadata and actual service order."""
+    roots = cursor['roots']
+    fresh = {root for root, item in candidates.items() if roots.get(_hash(root), {}).get('revision') != item['revision']}
+    for root in sorted(candidates, key=lambda root: (candidates[root]['date'], root)):
+        key = _hash(root)
+        if key not in roots or roots[key].get('age') == 0:
+            cursor['order'] += 1
+            roots[key] = dict(revision=candidates[root]['revision'], order=cursor['order'], age=cursor['order'], pending=False)
+        roots[key]['revision'] = candidates[root]['revision']
+    queue = sorted(candidates, key=lambda root: (roots[_hash(root)]['order'], root))
+    chosen = []
+    def take(rows, reason, count=1):
+        chosen.extend((root, reason) for root in rows[:min(count, limit - len(chosen))])
+    def remaining():
+        return [root for root in queue if root not in {r for r, _ in chosen}]
+    if limit > 1:
+        take([root for root in queue if roots[_hash(root)]['pending']], 'unworked_reservation', limit)
+        take([root for root in remaining() if root not in protected] or remaining(), 'waiting_order')
+        take([root for root in remaining() if root in protected], 'protected_fixture')
+        take(sorted((root for root in remaining() if root in fresh), key=lambda root: (candidates[root]['date'], root), reverse=True), 'newest_revision')
+    take(remaining(), 'waiting_order', limit)
+    for root, _ in chosen:
+        roots[_hash(root)]['pending'] = True
+    return chosen
+
+
 def reserve(settings, discovery):
     context = _context(settings)
     if context is None:
@@ -337,82 +509,39 @@ def reserve(settings, discovery):
                     or record['source'] != source or record['digest'] != _hash(record['payload'])):
                 raise ValueError('foreign source')
             observations[source] = record['payload']
-        candidates, held = _inventory(discovery, observations, context['owner_uid'])
+        candidates, held = _inventory(discovery, observations, context['owner_uid'], getattr(settings, 'account_map', {}))
         digest = _hash([discovery, observations])
-        base = Path(settings.state_dir)
-        base.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if base.is_symlink() or base.resolve() != base or base.stat().st_uid != os.getuid():
-            raise ValueError('unsafe state directory')
-        cursor_dir = base / 'operator-workset'
-        cursor_dir.mkdir(mode=0o700, exist_ok=True)
-        private(cursor_dir, True)
-        lock = cursor_dir / 'lock'
-        fd = os.open(lock, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
-        with os.fdopen(fd, 'r+b') as stream:
-            private(lock)
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            path = cursor_dir / 'cursor.json'
+        limit = context.get('workset_limit', getattr(settings, 'operator_workset_limit', WORKSET_DEFAULT))
+        with _cursor_lock(settings) as cursor_dir:
+            path = _cursor_path(cursor_dir)
             owner = _hash(context['owner_uid'])
-            if path.exists() or path.is_symlink():
-                cursor = _read(path)
-            else:
-                cursor = {'version': 1, 'owner': owner, 'order': 0, 'roots': {}, 'runs': {}}
-            if (set(cursor) != {'version', 'owner', 'order', 'roots', 'runs'} or cursor['version'] != 1
-                    or cursor['owner'] != owner or type(cursor['order']) is not int or cursor['order'] < 0
-                    or not isinstance(cursor['roots'], dict) or not isinstance(cursor['runs'], dict)
-                    or len(cursor['roots']) > 10000 or len(cursor['runs']) > 10000):
-                raise ValueError('invalid cursor')
-            for key, value in cursor['roots'].items():
-                if (not re.fullmatch('[0-9a-f]{64}', key) or not isinstance(value, dict)
-                        or set(value) != {'revision', 'order'} or not re.fullmatch('[0-9a-f]{64}', str(value['revision']))
-                        or type(value['order']) is not int or not 0 < value['order'] <= cursor['order']):
-                    raise ValueError('invalid cursor roots')
-            for key, value in cursor['runs'].items():
-                if (not re.fullmatch('[0-9a-f]{64}', key) or not isinstance(value, dict)
-                        or set(value) != {'digest', 'selected', 'contacts'} or not re.fullmatch('[0-9a-f]{64}', str(value['digest']))
-                        or not isinstance(value['selected'], list) or len(value['selected']) > 2
-                        or any(not isinstance(item, str) or not re.fullmatch('[0-9a-f]{64}', item) for item in value['selected'])
-                        or len(set(value['selected'])) != len(value['selected'])
-                        or not isinstance(value['contacts'], list)
-                        or any(not isinstance(item, str) or not re.fullmatch('[0-9a-f]{64}', item) for item in value['contacts'])):
-                    raise ValueError('invalid cursor runs')
+            cursor = _validate_cursor(_read(path), owner) if path.exists() or path.is_symlink() else {'version': 2, 'owner': owner, 'order': 0, 'roots': {}, 'runs': {}}
+            if cursor['version'] == 1:
+                cursor.update(version=2, runs={})
+                for row in cursor['roots'].values():
+                    row.update(age=row['order'], pending=False)
             run = _hash(context['nonce'])
             previous = cursor['runs'].get(run)
             if previous is not None:
-                if previous['digest'] != digest:
+                if previous['digest'] != digest or previous['limit'] != limit or previous['bound'] != ('workset_limit' in context):
                     raise ValueError('same-run inventory changed')
                 selected = previous['selected']
-                if not isinstance(selected, list) or len(selected) > 2 or len(set(selected)) != len(selected):
-                    raise ValueError('invalid reservation')
             else:
                 from .operational_fixture import discovered_roots
                 protected = discovered_roots(settings, discovery.get('operational_fixture_discovery', []))
-                hashed = {_hash(root): root for root in candidates}
-                fresh = [root for key, root in hashed.items() if cursor['roots'].get(key, {}).get('revision') != candidates[root]['revision']]
-                chosen = sorted((root for root in candidates if root in protected),
-                                key=lambda root: (cursor['roots'].get(_hash(root), {}).get('order', 0), root))[:2]
-                if len(chosen) < 2:
-                    chosen.extend(sorted((root for root in fresh if root not in chosen),
-                                         key=lambda root: (candidates[root]['date'], root), reverse=True)[:1])
-                remaining = sorted((root for root in candidates if root not in chosen),
-                                   key=lambda root: (cursor['roots'].get(_hash(root), {}).get('order', 0), root))
-                chosen.extend(remaining[:2 - len(chosen)])
+                chosen = [root for root, _ in _choose(cursor, candidates, protected, limit)]
                 selected = [_hash(root) for root in chosen]
-                cursor['order'] += 1
-                for root in chosen:
-                    cursor['roots'][_hash(root)] = {'revision': candidates[root]['revision'], 'order': cursor['order']}
-                cursor['runs'][run] = {'digest': digest, 'selected': selected,
+                cursor['runs'][run] = {'digest': digest, 'selected': selected, 'limit': limit, 'bound': 'workset_limit' in context,
+                    'revisions': {_hash(root): candidates[root]['revision'] for root in chosen}, 'started': [], 'completed': {},
+                    'root_contacts': {_hash(root): sorted(set(candidates[root]['contacts'])) for root in chosen},
                     'contacts': sorted({contact for root in chosen for contact in candidates[root]['contacts']})}
-                if len(cursor['roots']) > 10000 or len(cursor['runs']) > 10000:
-                    raise ValueError('cursor capacity exceeded')
-                temporary = cursor_dir / ('cursor-' + os.urandom(12).hex())
-                _write_new(temporary, cursor)
-                os.replace(temporary, path)
+                _validate_cursor(cursor, owner)
+                _save_cursor(cursor_dir, cursor)
             mapping = {_hash(root): root for root in candidates}
             if any(key not in mapping for key in selected):
                 raise ValueError('reservation inventory differs')
             chosen = [mapping[key] for key in selected]
-            result = {'complete': True, 'limit': 2,
+            result = {'complete': True, 'limit': limit,
                       'selected': [{'thread_key': root, 'revision': candidates[root]['revision'], 'sources': candidates[root]['sources']} for root in chosen],
                       'deferred': [{'thread_key': root, 'reason': 'workset_limit', 'sources': candidates[root]['sources']} for root in sorted(candidates) if root not in chosen],
                       'held': held}
@@ -431,7 +560,7 @@ def reserve(settings, discovery):
             for deferred_row in result['deferred']:
                 diagnostic_emit(settings, 'selection', 'deferred', reason='none', root_id=deferred_row['thread_key'], request_revision=candidates[deferred_row['thread_key']]['revision'])
             for held_row in held:
-                diagnostic_emit(settings, 'authority', 'held', reason='policy-hold' if held_row.get('reason') in {'human_work','escalated','fresh_discovery_hold'} else 'incomplete-input', root_id=held_row.get('thread_key'))
+                diagnostic_emit(settings, 'authority', 'held', reason='policy-hold' if held_row.get('reason') in {'human_work','escalated','handled','fresh_discovery_hold'} else 'incomplete-input', root_id=held_row.get('thread_key'))
             return result
     except Exception as exc:
         raise WorksetError('workset reservation incomplete or unsafe') from exc
@@ -449,12 +578,14 @@ def _reservation(settings, context=None):
             raise ValueError('unsafe state directory')
         directory = base / 'operator-workset'
         private(directory, True)
-        cursor = _read(directory / 'cursor.json')
+        cursor = _validate_cursor(_read(_cursor_path(directory)), _hash(context['owner_uid']))
         run = cursor['runs'][_hash(context['nonce'])]
-        if (cursor['version'] != 1 or cursor['owner'] != _hash(context['owner_uid'])
+        limit = run.get('limit', 2)
+        if (run.get('bound', False) != ('workset_limit' in context)
+                or ('workset_limit' in context and (cursor['version'] != 2 or context['workset_limit'] != limit))
                 or record['nonce'] != context['nonce'] or record['owner_uid'] != context['owner_uid']
                 or any(record[key] != run[key] for key in ('digest', 'selected', 'contacts'))
-                or not isinstance(record['selected'], list) or len(record['selected']) > 2
+                or not isinstance(record['selected'], list) or len(record['selected']) > limit
                 or not isinstance(record['contacts'], list)):
             raise ValueError('foreign reservation')
         return record
@@ -462,12 +593,81 @@ def _reservation(settings, context=None):
         raise WorksetError('scheduled workset reservation missing or unsafe') from exc
 
 
-def require_root(settings, thread_key):
+def _mark(settings, record, *, root=None, contact=None, reason=None, effect=False):
+    if record is None:
+        return
+    try:
+        context = _context(settings)
+        with _cursor_lock(settings) as directory:
+            cursor = _validate_cursor(_read(_cursor_path(directory)), _hash(context['owner_uid']))
+            if cursor['version'] == 1 and 'workset_limit' not in context:
+                return  # Historical receipt verification only.
+            run = cursor['runs'][_hash(context['nonce'])]
+            if any(record[key] != run[key] for key in ('digest', 'selected', 'contacts')):
+                raise ValueError('reservation changed')
+            keys = [_hash(root)] if root is not None else [key for key, values in run['root_contacts'].items() if _hash(contact.lower()) in values]
+            if root is None and len(keys) != 1:
+                return  # Contact-wide evidence does not start individual sibling conversations.
+            changed = False
+            for key in keys:
+                row = cursor['roots'][key]
+                if key not in run['selected'] or row['revision'] != run['revisions'][key]:
+                    raise ValueError('revision changed')
+                if reason is None and (key not in run['started'] or effect):
+                    # Even if the host batches preliminary reads, the root that
+                    # reaches an effect attempt must yield its next fair turn.
+                    cursor['order'] += 1
+                    row.update(order=cursor['order'], pending=False)
+                    if key not in run['started']:
+                        run['started'].append(key)
+                    changed = True
+                elif reason is not None and key not in run['completed']:
+                    if reason not in _DISPOSITIONS or key not in run['started']:
+                        raise ValueError('disposition lacks attempt')
+                    row['age'] = 0
+                    run['completed'][key] = reason
+                    changed = True
+            if changed:
+                _save_cursor(directory, cursor)
+    except Exception as exc:
+        raise WorksetError('scheduled attempt cannot be recorded') from exc
+
+
+def _task_reservation(settings, root):
+    context = _context(settings)
+    if context is None:
+        return None
+    path = Path(context['directory']) / 'workset-reserved.json'
+    if not path.exists() and not path.is_symlink():
+        return None
+    record = _reservation(settings, context)
+    return record if _hash(root) in record['selected'] else None
+
+
+def mark_task(settings, root):
+    _mark(settings, _task_reservation(settings, root), root=root, effect=True)
+
+
+def complete_root(settings, root, reason='disposition', *, source_id=None):
+    """Record independently proven service; never write a human assignment."""
+    record = _task_reservation(settings, root) if reason == 'task_recorded' else _reservation(settings)
+    if reason == 'task_recorded' and record is not None:
+        rows, _ = _verified_selection(settings)
+        discovery = _read(Path(_context(settings)['directory']) / 'discovery.json')['discovery']
+        if root not in {row['thread_key'] for row in rows} or not any(
+                row.get('thread_key') == root and isinstance(row.get('assignment'), dict) and source_id in (row['assignment'].get('current_message_ids') or [])
+                for bucket in ('open', 'resumed') for row in discovery[bucket]):
+            return  # A task receipt alone does not establish current inbound coverage.
+    _mark(settings, record, root=root, reason=reason)
+
+
+def require_root(settings, thread_key, *, effect=False):
     record = _reservation(settings)
     if record is not None and (not isinstance(thread_key, str)
             or re.fullmatch(r'<[^<>\s@]+@[^<>\s@]+>', thread_key) is None
             or _hash(thread_key) not in record['selected']):
         raise WorksetError('conversation is outside the scheduled workset')
+    _mark(settings, record, root=thread_key, effect=effect)
 
 
 class OutsideSelectedWorkset(WorksetError):
@@ -494,9 +694,10 @@ def require_contact(settings, email, *, typed_exclusion=False):
             if outside_workset_value(value, scope, settings.engine_owner_uid, context):
                 raise OutsideSelectedWorkset(value)
         raise WorksetError('contact is outside the scheduled workset')
+    _mark(settings, record, contact=email)
 
 
-def _verified_selection(settings, context=None, child_identity=None):
+def _verified_selection(settings, context=None, child_identity=None, *, evidence=False):
     context = _context(settings, context)
     if context is None:
         raise WorksetError('scheduled reservation required', reason='selection_invalid')
@@ -508,10 +709,9 @@ def _verified_selection(settings, context=None, child_identity=None):
         reservation = _reservation(settings, context)
         if reservation != read(directory / 'workset-reserved.json'):
             raise ValueError('reservation changed')
-        cursor = read(Path(settings.state_dir) / 'operator-workset' / 'cursor.json')
-        if type(cursor.get('version')) is not int or cursor['version'] != 1:
-            raise ValueError('invalid cursor version')
+        cursor = _validate_cursor(read(_cursor_path(Path(settings.state_dir) / 'operator-workset')), _hash(context['owner_uid']))
         run = cursor['runs'][_hash(context['nonce'])]
+        limit = run.get('limit', 2)
         if any(reservation[key] != run[key] for key in ('digest', 'selected', 'contacts')):
             raise ValueError('cursor changed')
         raw = read(directory / 'discovery.json')
@@ -557,20 +757,20 @@ def _verified_selection(settings, context=None, child_identity=None):
         public = original.pop('triage_workset')
         if reservation['digest'] != _hash([original, observations]):
             raise ValueError('discovery revision changed')
-        candidates, held = _inventory(original, observations, context['owner_uid'])
+        candidates, held = _inventory(original, observations, context['owner_uid'], getattr(settings, 'account_map', {}))
         mapping = {_hash(root): root for root in candidates}
         selected = reservation['selected']
-        if (not isinstance(selected, list) or not 1 <= len(selected) <= 2
+        if (not isinstance(selected, list) or not 1 <= len(selected) <= limit
                 or len(set(selected)) != len(selected) or any(key not in mapping for key in selected)):
             raise ValueError('selected roots changed')
         roots = [mapping[key] for key in selected]
-        expected = {'complete': True, 'limit': 2,
+        expected = {'complete': True, 'limit': limit,
             'selected': [{'thread_key': root, 'revision': candidates[root]['revision'],
                           'sources': candidates[root]['sources']} for root in roots],
             'deferred': [{'thread_key': root, 'reason': 'workset_limit', 'sources': candidates[root]['sources']}
                          for root in sorted(candidates) if root not in roots], 'held': held}
         if (not isinstance(public, dict) or public.get('complete') is not True
-                or type(public.get('limit')) is not int or public['limit'] != 2 or public != expected):
+                or type(public.get('limit')) is not int or public['limit'] != limit or public != expected):
             raise ValueError('published selection changed')
         contacts = sorted({contact for root in roots for contact in candidates[root]['contacts']})
         if reservation['contacts'] != contacts:
@@ -578,20 +778,25 @@ def _verified_selection(settings, context=None, child_identity=None):
         for root in roots:
             if cursor['roots'][_hash(root)]['revision'] != candidates[root]['revision']:
                 raise ValueError('cursor revision changed')
+        if evidence:
+            return expected['selected'], candidates, (original, observations)
         return expected['selected'], candidates
     except Exception as exc:
         raise WorksetError('scheduled selection missing or changed', reason='selection_invalid') from exc
 
 
 def selected_root(settings, position, *, context=None, child_identity=None):
-    if type(position) is not int or position not in (1, 2):
+    if type(position) is not int or not 1 <= position <= WORKSET_MAX:
         raise WorksetError('invalid scheduled selection position', reason='selection_invalid')
     if (context is None) != (child_identity is None):
         raise WorksetError('incomplete scheduled selection identity', reason='selection_invalid')
     rows, _ = _verified_selection(settings, context, child_identity)
     if position > len(rows):
         raise WorksetError('scheduled selection position unavailable', reason='selection_invalid')
-    return rows[position - 1]['thread_key']
+    root = rows[position - 1]['thread_key']
+    if context is None:
+        require_root(settings, root)
+    return root
 
 
 def selected_contact_roots(settings, email):

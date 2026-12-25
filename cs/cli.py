@@ -459,7 +459,7 @@ def _scheduled_workset_scope(settings, *, root=None, contact=None, effect=False)
         if contact is not None:
             require_contact(settings, contact)
         else:
-            require_root(settings, root)
+            require_root(settings, root, effect=effect)
         if effect:
             from .operator_dossier import require_effect_allowed
             require_effect_allowed(settings, root)
@@ -497,7 +497,8 @@ def cmd_unanswered(args) -> int:
     settings = config.load()
     from . import unanswered as unanswered_mod
 
-    if args.json and getattr(args, "all_buckets", False) and _scheduled_workset_enabled():
+    scheduled_discovery = args.json and getattr(args, "all_buckets", False) and _scheduled_workset_enabled()
+    if scheduled_discovery:
         # The sweep reads the mailbox live and every later thread read goes
         # through the engine, which holds only what its last sync fetched. The
         # tick syncs once at its start and `cs review` runs for many minutes
@@ -511,7 +512,7 @@ def cmd_unanswered(args) -> int:
             print(f"unanswered: mail intake before discovery failed ({type(exc).__name__})",
                   file=sys.stderr, flush=True)
     from .operator_health import discovery_exit
-    d = unanswered_mod.sweep(settings, days=args.days)
+    d = unanswered_mod.sweep(settings, days=args.days, **({"all_roots": True} if scheduled_discovery else {}))
     rows, held, mine = d["open"], d["handled"], d["escalated"]
     resumed, automatic = d.get("resumed") or [], d.get("automatic") or []
     courtesy = d.get("courtesy") or []
@@ -531,7 +532,7 @@ def cmd_unanswered(args) -> int:
                     d["triage_workset"] = reserve(settings, d)
                 except Exception:
                     d["triage_workset"] = {
-                        "complete": False, "limit": 2, "selected": [],
+                        "complete": False, "limit": settings.operator_workset_limit, "selected": [],
                         "reason": "scheduled_workset_incomplete",
                     }
             code = discovery_exit(d)
@@ -781,7 +782,13 @@ def cmd_tasks_create(args) -> int:
         params["reason"] = args.reason
     if args.suggested_action:
         params["suggested_action"] = args.suggested_action
+    if args.thread_id:
+        from .operator_workset import mark_task
+        mark_task(settings, args.thread_id)
     res = rpc.call_sync(settings, "tasks.create", params, timeout=120)
+    if args.thread_id and isinstance(res, dict) and res.get("ok") is True and isinstance(res.get("task_id"), str) and res["task_id"]:
+        from .operator_workset import complete_root
+        complete_root(settings, args.thread_id, "task_recorded", source_id=args.event_id)
     if args.json:
         _print_json(res)
     else:

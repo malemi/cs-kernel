@@ -389,6 +389,7 @@ class Settings(BaseSettings):
     excluded_campaign: str = ""
 
     # --- behaviour knobs ---
+    operator_workset_limit: int = Field(manifest_mod.WORKSET_DEFAULT, strict=True, ge=1, le=manifest_mod.WORKSET_MAX)
     dedup_days: int = 30
     cron_fallback_model: str = ""
     cron_fallback_budget_usd: float = 0.0
@@ -599,7 +600,7 @@ class Settings(BaseSettings):
         for source in (env_settings, dotenv_settings):
             source.env_vars = {
                 key: value for key, value in source.env_vars.items()
-                if key.lower() not in {"connections", "observability"}
+                if key.lower() not in {"connections", "observability", "operator_workset_limit"}
             }
         return (
             init_settings,

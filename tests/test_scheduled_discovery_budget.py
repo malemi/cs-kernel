@@ -751,7 +751,7 @@ with patch.object(config,'load',return_value=settings), \\
     def test_actual_same_nonce_reservation_reentry_before_parent_publication(self):
         with self.reservation_publication_fixture() as (fixture,discovery,result,workset):
             first=workset.reserve(fixture.settings,discovery)
-            cursor=fixture.settings.state_dir/'operator-workset'/'cursor.json'
+            cursor=fixture.settings.state_dir/'operator-workset'/'cursor-v2.json'
             before=cursor.read_bytes(),cursor.stat().st_mtime_ns
             marker=fixture.directory/'workset-reserved.json'
             marker_before=marker.read_bytes(),marker.stat().st_mtime_ns
@@ -765,10 +765,10 @@ with patch.object(config,'load',return_value=settings), \\
         import copy
         with self.reservation_publication_fixture() as (fixture,discovery,result,workset):
             workset.reserve(fixture.settings,discovery)
-            cursor=fixture.settings.state_dir/'operator-workset'/'cursor.json'
+            cursor=fixture.settings.state_dir/'operator-workset'/'cursor-v2.json'
             foreign=json.loads(cursor.read_text())
             foreign['order']+=1
-            foreign['runs']['f'*64]={'digest':'c'*64,'selected':[],'contacts':[]}
+            foreign['runs']['f'*64]={'digest':'c'*64,'selected':[],'contacts':[],'limit':4,'bound':False,'revisions':{},'root_contacts':{},'started':[],'completed':{}}
             cursor.write_bytes(workset._encode(foreign))
             before=cursor.read_bytes(),cursor.stat().st_mtime_ns
             with patch.object(unanswered,'_scheduled_discovery',return_value=result),contextlib.redirect_stdout(io.StringIO()):
@@ -789,7 +789,7 @@ with patch.object(config,'load',return_value=settings), \\
                  patch.object(operator_health,'capture',side_effect=AssertionError('capture after failed reserve')), \
                  patch.object(unanswered,'_scheduled_discovery',return_value=result),contextlib.redirect_stdout(io.StringIO()) as stdout:
                 self.assertEqual(unanswered.scheduled_command(),3)
-            cursor=fixture.settings.state_dir/'operator-workset'/'cursor.json'
+            cursor=fixture.settings.state_dir/'operator-workset'/'cursor-v2.json'
             self.assertTrue(cursor.exists())
             self.assertIn(workset._hash(fixture.context['nonce']),json.loads(cursor.read_text())['runs'])
             self.assertEqual(writes.count('workset-reserved.json'),1)
@@ -800,12 +800,67 @@ with patch.object(config,'load',return_value=settings), \\
     def test_cleanup_failure_leaves_actual_preexisting_cursor_and_marker_exact(self):
         with self.reservation_publication_fixture() as (fixture,discovery,result,workset):
             workset.reserve(fixture.settings,discovery)
-            paths=[fixture.settings.state_dir/'operator-workset'/'cursor.json',fixture.directory/'workset-reserved.json']
+            paths=[fixture.settings.state_dir/'operator-workset'/'cursor-v2.json',fixture.directory/'workset-reserved.json']
             before={path:(path.read_bytes(),path.stat().st_ino,path.stat().st_mtime_ns) for path in paths}
             result.update(normal=False,cleanup_complete=False)
             with patch.object(unanswered,'_scheduled_discovery',return_value=result),contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(unanswered.scheduled_command(),3)
             self.assertEqual({path:(path.read_bytes(),path.stat().st_ino,path.stat().st_mtime_ns) for path in paths},before)
+
+    def test_scheduled_sweep_keeps_every_reopened_exact_root(self):
+        from datetime import timedelta
+        from assignment_fixture import normal_projection
+        from cs.operator_workset import _inventory
+        settings, inbound, state = self.fixture()
+        now = inbound[0]['date']
+        inbound = [dict(email='person@example.test', name='Person', thread_key='<'+name+'@example.test>',
+                        date=now-timedelta(days=days), subject=name, message_id='<message-'+name+'@example.test>')
+                   for name, days in [('older', 3), ('newer', 1)]]
+        mark = now-timedelta(days=2)
+        state.handled_out_of_band.return_value = {'person@example.test':{'handled_at':mark,'reason':'handled'}}
+        def project(settings, roots, **kwargs):
+            return {root:normal_projection(settings, {'thread_key':root}) for root in roots}
+        with patch.object(gmail_archive,'inbound_recent',return_value=inbound), patch.object(gmail_archive,'sent_recent',return_value=[]), \
+             patch('cs.state.State',return_value=state), patch('cs.operational_fixture.admit_originals',side_effect=lambda s,rows,own,**kw:(rows,own)), \
+             patch.object(engine_view,'classify',return_value=({},None)), patch.object(engine_view,'settled',return_value=({},None)), \
+             patch.object(task_assignment,'projections',side_effect=project):
+            interactive=unanswered.sweep(settings,14)
+            scheduled=unanswered.sweep(settings,14,deadline=time.monotonic()+5,completion_deadline=time.monotonic()+6,checkpoint=lambda *a:None)
+            direct=unanswered.sweep(settings,14,all_roots=True)
+        self.assertEqual(direct['open'], scheduled['open'])
+        self.assertEqual([row['thread_key'] for row in interactive['open']], ['<older@example.test>'])
+        self.assertEqual({row['thread_key'] for row in scheduled['open']}, {'<older@example.test>', '<newer@example.test>'})
+        candidates, _ = _inventory(scheduled, {'tasks':[], 'review':{'drafts':[], 'handled_out_of_band':[{
+            'email':'person@example.test','handled_at':mark.isoformat()}]}}, settings.engine_owner_uid)
+        self.assertEqual(set(candidates), {'<older@example.test>', '<newer@example.test>'})
+
+    def test_scheduled_reopened_assignment_keeps_fresh_local_hold_visible(self):
+        from datetime import timedelta
+        from assignment_fixture import normal_projection
+        from cs.operator_inventory_view import check
+        from cs.operator_workset import _inventory
+        settings, inbound, state = self.fixture()
+        now = inbound[0]['date']
+        root = inbound[0]['thread_key']
+        address = inbound[0]['email']
+        state.handled_out_of_band.return_value = {address:{'handled_at':now+timedelta(days=1),'reason':'handled'}}
+        def project(settings, roots, **kwargs):
+            projections = {key:normal_projection(settings, {'thread_key':key}) for key in roots}
+            projections[root].update(state='later-inbound', source_owner_uid=settings.engine_owner_uid)
+            return projections
+        with patch.object(gmail_archive,'inbound_recent',return_value=inbound), patch.object(gmail_archive,'sent_recent',return_value=[]), \
+             patch('cs.state.State',return_value=state), patch('cs.operational_fixture.admit_originals',side_effect=lambda s,rows,own,**kw:(rows,own)), \
+             patch.object(engine_view,'classify',return_value=({},None)), patch.object(engine_view,'settled',return_value=({},None)), \
+             patch.object(task_assignment,'projections',side_effect=project):
+            discovery=unanswered.sweep(settings,14,deadline=time.monotonic()+5,completion_deadline=time.monotonic()+6,checkpoint=lambda *a:None)
+        self.assertNotIn(root, {row['thread_key'] for row in discovery['open']})
+        self.assertIn(root, {row['thread_key'] for row in discovery['handled']})
+        encoded=json.loads(json.dumps(discovery,default=str))
+        candidates, held = _inventory(encoded, {'tasks':[], 'review':{'drafts':[]}}, settings.engine_owner_uid)
+        self.assertNotIn(root, candidates)
+        self.assertIn(root, {row['thread_key'] for row in held})
+        encoded['triage_workset'] = {'complete':True,'limit':4,'selected':[],'deferred':[],'held':held}
+        check(dict(nonce='test', owner_uid=settings.engine_owner_uid, ancestry=[], exit_code=0, output_sha256='a'*64, discovery=encoded))
 
     def test_rich_bucket_scheduled_and_unscheduled_sweep_are_exactly_equal(self):
         from datetime import timedelta

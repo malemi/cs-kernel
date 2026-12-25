@@ -400,6 +400,15 @@ def validate(value, path, depth=0, counter=None):
     if depth > 64 or counter[0] > 250000:
         raise MaterialValidationError('material_complexity', path, 'material complexity')
     shape = SCHEMA.get(path)
+    if path.endswith('/action_required') and shape == (['bool'], set()) and type(value) is not bool:
+        # A malformed flag is unknown, not authority to exclude work. Validate
+        # finite JSON complexity while retaining the exact value as opaque material.
+        if type(value) in (dict, list):
+            for item in (value.values() if type(value) is dict else value):
+                validate(item, path, depth+1, counter)
+        elif type(value) not in (str, int, float, type(None)):
+            raise MaterialValidationError('material_type_invalid', path, 'invalid action flag material')
+        return
     if shape is None or type(value).__name__ not in shape[0]:
         raise MaterialValidationError('material_type_invalid', path, 'unclassified material type at '+path)
     if type(value) is dict:
@@ -428,7 +437,7 @@ def raw_detail(path):
 def project(records):
     refs = []
     def visit(value, name, path):
-        if raw_detail(path):
+        if raw_detail(path) or (path.endswith('/action_required') and type(value) is not bool):
             refs.append([name, '/'+path, type(value).__name__, len(value) if type(value) in (str,list,dict) else None])
             return {'RAW REF': True}
         if type(value) is dict:

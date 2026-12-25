@@ -27,6 +27,49 @@ assert operator_recovery._fallback_failure_reason(
 ) == "fallback_credit_refusal"
 
 
+def _exercise_lock_boundary(failed_open):
+    import fcntl
+    import subprocess
+    from jinja2 import Environment
+    with tempfile.TemporaryDirectory() as temporary:
+        base = Path(temporary)
+        state = base / '.sample-cs'; state.mkdir()
+        root = base / 'repo'; (root / 'bin').mkdir(parents=True)
+        (root / '.venv/bin').mkdir(parents=True)
+        marker = base / 'python-invoked'
+        python = root / '.venv/bin/python'; python.write_text('#!/bin/sh\ntouch "$HOME/python-invoked"\n'); python.chmod(0o700)
+        raw = Path(__file__).resolve().parents[1] / 'cs/templates/project/bin/cs_operator_cron.sh.j2'
+        script = Environment().from_string(raw.read_text()).render(company_slug='sample', company_prog_name='sample')
+        wrapper = root / 'bin/cs_operator_cron.sh'; wrapper.write_text(script)
+        env = dict(os.environ, HOME=str(base))
+        lock = state / 'cs_operator.lock'
+        if failed_open:
+            lock.mkdir()
+            inherited = base / 'inherited'; inherited.touch()
+            result = subprocess.run(['bash','-c','exec 9>"$1"; exec bash "$2"','fixture',str(inherited),str(wrapper)], env=env, capture_output=True)
+            assert result.returncode != 0 and not marker.exists(), result.stderr
+        else:
+            with lock.open('w') as stream:
+                fcntl.flock(stream, fcntl.LOCK_EX)
+                result = subprocess.run(['bash', str(wrapper)], env=env, capture_output=True)
+                assert result.returncode == 0 and not marker.exists(), result.stderr
+            (state / 'CS_PAUSE').touch()
+            result = subprocess.run(['bash', str(wrapper)], env=env, capture_output=True)
+            assert result.returncode == 0 and marker.exists(), result.stderr
+
+
+def test_cron_lock_precedes_python_and_rechecks_pause():
+    _exercise_lock_boundary(False)
+
+
+def test_cron_failed_lock_open_inherited_fd_refuses():
+    _exercise_lock_boundary(True)
+
+
+test_cron_failed_lock_open_inherited_fd_refuses()
+test_cron_lock_precedes_python_and_rechecks_pause()
+
+
 FAKE_CLAUDE = '''#!/usr/bin/env python3
 import json, os, sys, time, subprocess
 

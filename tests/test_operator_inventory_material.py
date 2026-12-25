@@ -74,6 +74,14 @@ class MaterialTests(unittest.TestCase):
             material.validate({**value,'payload':[{field:'neutral'}]},'workset-tasks.json:')
             material.validate({**value,'payload':[{field:None}]},'workset-tasks.json:')
 
+    def test_invalid_action_flag_keeps_inventory_deliverable(self):
+        for flag in (None, 0, 'false', {'unexpected': [1, False]}):
+            payload = [{'id':'uncertain','action_required':flag}, {'id':'work','action_required':True}]
+            material.validate({'digest':'x','nonce':'n','owner_uid':'o','source':'tasks','payload':payload}, 'workset-tasks.json:')
+            projected = material.project({'workset-tasks.json': {'payload':payload}, 'workset-review.json': {'payload':{}}})
+            self.assertEqual(projected[1], ['uncertain', {'RAW REF':True}])
+            self.assertEqual(projected[2], ['work', True])
+
     def test_material_definitions_are_visible_and_typed(self):
         rows=[{'table':'neutral','columns':['value']},[{'thread_key':'<neutral@example.test>','hold_auto_reply':False}]]*5
         result=material.pack(rows)
@@ -228,7 +236,7 @@ class ProducerTests(unittest.TestCase):
     does not declare, so these tests take every payload from the command itself and
     publish it with the discovery's own code."""
 
-    def scheduled(self, fault=None, collector=False):
+    def scheduled(self, fault=None, collector=False, machine_case=False):
         """`cs tasks --json`, `cs review --json` and the published discovery, with one
         part of the review failing. Returns the review, the published view and the
         discovery that the run reads."""
@@ -248,6 +256,9 @@ class ProducerTests(unittest.TestCase):
                  'created_at': format_datetime(now - timedelta(hours=1)), 'thread_id': WAITING}
         task = {'id': 'task-a', 'contact_email': 'waiting@example.test',
                 'title': 'A request', 'sources': {'thread_id': WAITING}}
+        machine = '<machine@example.test>'
+        tasks = [task] + ([dict(id='program-'+str(i), action_required=False,
+                                sources={'thread_id': machine} if i == 0 else {}) for i in range(28)] if machine_case else [])
         inbound = [{'thread_key': root, 'email': root.strip('<>'), 'date': now - timedelta(hours=2),
                     'subject': 'A request', 'message_id': root}
                    for root in (TAKEN, WAITING, OWN, COLLEAGUE, CLOSED, TAKEN_CLOSED)]
@@ -263,7 +274,7 @@ class ProducerTests(unittest.TestCase):
         def call(settings, method, params=None, **kwargs):
             fails(method)
             if method == 'drafts.list':return [draft]
-            if method == 'tasks.list':return [task]
+            if method == 'tasks.list':return tasks
             if method == 'campaign.list':return campaigns
             if method == 'campaign.contacts':
                 if params['campaign_id'] == 'two':fails('second campaign')
@@ -280,6 +291,8 @@ class ProducerTests(unittest.TestCase):
         sweep = unanswered.sweep
         def swept(*args, **kwargs):
             fails('mail')
+            if machine_case and reviewing:
+                self.assertNotIn(machine, kwargs['listed_roots'])
             return sweep(*args, **kwargs)
         reconcile = draft_state.reconcile
         def reconciled(*args, **kwargs):
@@ -346,6 +359,14 @@ class ProducerTests(unittest.TestCase):
                 payload = json.loads((directory/'workset-review.json').read_text())['payload']
                 discovery = json.loads((directory/'discovery.json').read_text())['discovery']
                 return payload, (directory/'inventory-view.jsonl').read_text(), discovery
+
+    def test_machine_task_root_does_not_expand_assignment_coverage(self):
+        payload, _, discovery = self.scheduled(machine_case=True)
+        self.assertNotIn('assignments_error', payload)
+        self.assertEqual(len(payload['tasks']), 29)
+        held = discovery['triage_workset']['held']
+        self.assertFalse(any(row.get('identity', '').startswith('program-') for row in held))
+        self.assertNotIn('<machine@example.test>', [row['thread_key'] for row in discovery['triage_workset']['selected']])
 
     def held(self, discovery, root):
         return sorted({row['reason'] for row in discovery['triage_workset']['held'] if row['thread_key'] == root})

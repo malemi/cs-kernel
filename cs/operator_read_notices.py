@@ -8,6 +8,7 @@ import shlex
 import sys
 
 from .agent_run import AGENT_METHODS
+from .manifest import WORKSET_MAX
 from .operator_read_outcomes import _PREFIXES, context
 
 READS = {'whoami', 'config', 'unanswered', 'review', 'thread', 'contacted', 'history',
@@ -80,7 +81,7 @@ def unaccount(argv):
 def target(value):
     if isinstance(value, str) and re.fullmatch(r'<[^<>\s@]+@[^<>\s@]+>|[^<>\s@]+@[^<>\s@]+', value):
         return value if value.startswith('<') else value.lower()
-    return value if value in ('selected:1', 'selected:2') else None
+    return value if value in tuple(f'selected:{i}' for i in range(1, WORKSET_MAX + 1)) else None
 
 
 def last_option(argv, flag):
@@ -106,7 +107,7 @@ def conversation(argv):
             slot = int(last_option(argv, '--selected') or 0)
         except ValueError:
             slot = 0
-        return f'selected:{slot}' if slot in (1, 2) else next((target(word) for word in argv[2:] if word.startswith('<')), None)
+        return f'selected:{slot}' if 1 <= slot <= WORKSET_MAX else next((target(word) for word in argv[2:] if word.startswith('<')), None)
     for flag in ('--thread-id', '--email'):
         value = last_option(argv, flag)
         if value is not None:

@@ -40,7 +40,7 @@ BASE = dict(
     platform_env_path="", producer_adapter="none", producer_mrcall_tracking=False,
     crm_adapter="none", crm_shopify=False, drive_scope="",
     cs_triage_mode="draft", dedup_days="30", reminder_max="2",
-    cron_fallback_model="", cron_fallback_budget_usd=0.0,
+    cron_fallback_model="", cron_fallback_budget_usd=0.0, operator_workset_limit=4,
     system_senders="", send_guard_min_chars=40, send_guard_banned_phrases="",
     sms_enabled=False, sms_hour="18", sms_proxy_base="",
     smtp_host="smtp.example.com", smtp_port="587",
@@ -58,7 +58,7 @@ BASE = dict(
     local_scripts_cron_denied=[],
 )
 SINGLE = {**BASE, "accounts": {"support": "UID123"}, "accounts_default": "support"}
-MULTI = {**BASE, "accounts": {"support": "UID123", "founder": "UID999"},
+MULTI = {**BASE, "operator_workset_limit": 6, "accounts": {"support": "UID123", "founder": "UID999"},
          "accounts_default": "support"}
 EMAIL_ACCOUNT = {
     **BASE,
@@ -96,7 +96,9 @@ for label, ctx in (("single-account", SINGLE), ("multi-account", MULTI),
             fails += 1
         if name == "manifest.toml.j2":
             try:
-                tomllib.loads(out)
+                if tomllib.loads(out)["knobs"]["operator_workset_limit"] != ctx["operator_workset_limit"]:
+                    print(f"  FAIL workset limit [{label}] {name}")
+                    fails += 1
             except tomllib.TOMLDecodeError as e:
                 print(f"  FAIL invalid TOML [{label}] {name}: {e}\n--- rendered ---\n{out}")
                 fails += 1

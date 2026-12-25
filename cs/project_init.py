@@ -58,6 +58,7 @@ TEMPLATE_DEFAULTS = {
     "local_scripts_cron_denied": [],
     "cron_fallback_model": "",
     "cron_fallback_budget_usd": 0.0,
+    "operator_workset_limit": manifest_mod.WORKSET_DEFAULT,
 }
 
 
@@ -334,6 +335,7 @@ def load_existing_config(target_dir: Path) -> dict:
         "founder_sweep_enabled": m.engine.founder_sweep.enabled,
         "founder_sweep_account": m.engine.founder_sweep.account,
         "crm_adapter": m.crm.adapter,
+        "operator_workset_limit": m.knobs.operator_workset_limit,
         "dedup_days": m.knobs.dedup_days,
         "cron_fallback_model": m.knobs.cron_fallback_model,
         "cron_fallback_budget_usd": m.knobs.cron_fallback_budget_usd,
@@ -770,6 +772,7 @@ def collect_config(advanced: bool = False, existing: dict | None = None,
     # through `existing` so a re-run of the wizard cannot silently reset an
     # operator's edit.
     _knob_defaults = manifest_mod.Knobs()
+    config["operator_workset_limit"] = _default(existing, "operator_workset_limit", _knob_defaults.operator_workset_limit)
     config["cron_fallback_model"] = _default(
         existing, "cron_fallback_model", _knob_defaults.cron_fallback_model
     )

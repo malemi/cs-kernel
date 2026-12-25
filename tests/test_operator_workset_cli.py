@@ -32,6 +32,22 @@ class CliWorksetTests(unittest.TestCase):
         return {'drafts':[row],'mailbox_drafts':raw,'drafts_inventory':inventory_proof(raw,[row]),
                 'drafts_notes':['A deliberately skipped mailbox remains reported.']}
 
+    def test_four_selected_positions_and_tampered_limit_refused(self):
+        from cs.operator_health import _workset_failure
+        self.settings.operator_workset_limit = 4
+        context = {**self.context, 'workset_limit': 4}
+        discovery = copy.deepcopy(self.discovery)
+        discovery['open'].extend({'thread_key': f'<{key}@example.test>', 'email': f'{key}@example.test>',
+                                  '_workset_revision': key * 64} for key in ('b', 'c', 'd'))
+        with patch.dict(os.environ, {'CS_OPERATOR_HEALTH_CONTEXT': json.dumps(context)}):
+            observe(self.settings, 'tasks', [])
+            observe(self.settings, 'review', {'drafts': []})
+            discovery['triage_workset'] = reserve(self.settings, discovery)
+            self.assertEqual(len(discovery['triage_workset']['selected']), 4)
+            self.assertIsNone(_workset_failure(context, discovery, 'owner', self.directory))
+            discovery['triage_workset']['limit'] = 8
+            self.assertIsNotNone(_workset_failure(context, discovery, 'owner', self.directory))
+
     def test_typed_complete_review_preserves_policy_notes_and_allows_unrelated_work(self):
         payload = self.typed_review(hold=True)
         out = io.StringIO()
@@ -151,11 +167,11 @@ class CliWorksetTests(unittest.TestCase):
         self.directory = self.home / 'run'
         self.directory.mkdir(mode=0o700)
         self.context = {'directory': str(self.directory), 'nonce': 'a' * 32,
-                        'supervisor': identity(os.getpid())[0], 'workset_enabled': True, 'owner_uid': 'owner'}
+                        'supervisor': identity(os.getpid())[0], 'workset_enabled': True, 'owner_uid': 'owner', 'workset_limit': 2}
         self.environment = patch.dict(os.environ, {'HOME': str(self.home),
             'CS_OPERATOR_HEALTH_CONTEXT': json.dumps(self.context)})
         self.environment.start()
-        self.settings = Settings(_env_file=None, slug='workset', engine_owner_uid='owner')
+        self.settings = Settings(_env_file=None, slug='workset', engine_owner_uid='owner', operator_workset_limit=2)
         self.configuration = patch.object(cli.config, 'load', return_value=self.settings)
         self.configuration.start()
         self.discovery = {'open': [{'thread_key': '<a@example.test>', 'email': 'a@example.test',
@@ -270,7 +286,7 @@ import argparse, contextlib, copy, io, json, os, sys
 from unittest.mock import patch
 from cs import cli, operator_health
 from cs.config import Settings
-s=Settings(_env_file=None,slug='workset',engine_owner_uid='owner')
+s=Settings(_env_file=None,slug='workset',engine_owner_uid='owner',operator_workset_limit=2)
 tasks=[{'id':'task','sources':{'thread_id':'<b@example.test>'},'contact_email':'b@example.test','updated_at':'2026-10-17T12:00:00Z'}]
 review={'drafts':[{'id':'draft','thread_key':'<c@example.test>','to':'c@example.test','verdict':'overtaken','composed_at':'2026-10-16T12:00:00Z'}]}
 d=json.loads(os.environ['WORKSET_TEST_DISCOVERY'])

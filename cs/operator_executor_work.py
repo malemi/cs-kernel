@@ -16,11 +16,12 @@ def selected_roots(directory, owner, nonce, results, *, send_mode, final=True, t
     discovery = decode(read_private(Path(directory) / 'discovery.json'))['discovery']
     roots = discovery['triage_workset']['selected']
     outcomes = []
-    for selected in roots:
+    for position, selected in enumerate(roots, 1):
         root = selected['thread_key']
         if target_root is not None and root != target_root:
             continue
-        authorities = [r for r in results if r['argv'] == ['assignment','status',root,'--json']]
+        authorities = [r for r in results if r['argv'] in (['assignment','status',root,'--json'],
+                       ['assignment','status','--selected',str(position),'--json'])]
         if not authorities:
             raise ValueError('selected_root_authority_missing')
         current = authorities[-1]
@@ -60,10 +61,14 @@ def selected_roots(directory, owner, nonce, results, *, send_mode, final=True, t
             if not reads:
                 raise ValueError('selected_root_' + family + '_missing')
             required.append(reads[-1])
-        from .operator_workset import _hash
-        if not (Path(directory)/('dossier-root-'+_hash(root)+'.json')).is_file():
+            if family == 'dossier':
+                dossier_contact = reads[-1]['argv'][1]
+        from .operator_dossier import _marker, require_effect_allowed
+        marker = _marker(directory,root,dossier_contact)
+        if not marker.is_file():
+            marker = _marker(directory,root)  # Historical receipt.
+        if not marker.is_file() or decode(read_private(marker))['contact'].lower() != dossier_contact.lower():
             raise ValueError('selected_root_dossier_guard_missing')
-        from .operator_dossier import require_effect_allowed
         from .config import load
         require_effect_allowed(load(),root)
         if not final:

@@ -328,7 +328,7 @@ def _gather(settings, out, deadline, owned_process_group) -> dict:
             res = rpc.call_sync(settings, "tasks.list", {"limit": 200}, timeout=_remaining(120))
             tasks = res if isinstance(res, list) else res.get("tasks", [])
             out["tasks"] = [_task_row(t) for t in tasks]
-            _record_roots(out, [root for t in tasks if (root := t.get("thread_key") or t.get("thread_id")
+            _record_roots(out, [root for t in tasks if t.get('action_required') is not False and (root := t.get("thread_key") or t.get("thread_id")
                     or (t.get("sources") or {}).get("thread_id"))], "task")
         except Exception as e:  # noqa: BLE001
             out["tasks"] = []

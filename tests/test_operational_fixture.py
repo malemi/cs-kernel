@@ -308,7 +308,7 @@ class ScheduledOriginalTests(unittest.TestCase):
         self.addCleanup(environment.stop)
         self.settings = Settings(_env_file=(), slug="protected-workset", engine_owner_uid="owner1",
                                  email_address=SETTINGS.email_address, self_emails="",
-                                 cs_triage_mode="draft", email_password="synthetic")
+                                 cs_triage_mode="draft", email_password="synthetic", operator_workset_limit=2)
         self.state = State(self.settings.db_path)
         self.addCleanup(self.state.conn.close)
         self.original = message()
@@ -371,9 +371,10 @@ class ScheduledOriginalTests(unittest.TestCase):
                 if ordinal:
                     self.new_run()
                 result = self.reserve(discovery)
-                self.assertEqual(result["selected"][0]["thread_key"], root)
+                self.assertIn(root, [row["thread_key"] for row in result["selected"]])
                 self.assertEqual(len(result["selected"]), 2)
-                require_root(self.settings, root)
+                for row in result["selected"]:
+                    require_root(self.settings, row["thread_key"])
                 from cs.operator_workset import reserve
                 self.assertEqual(reserve(self.settings, discovery), result)
 
@@ -402,11 +403,11 @@ class ScheduledOriginalTests(unittest.TestCase):
                       ({**payload(), "owner_uid": "foreign"}, proof)])
         for registry, selected_proof in cases:
             self.new_run()
-            (self.settings.state_dir / "operator-workset" / "cursor.json").unlink(missing_ok=True)
+            (self.settings.state_dir / "operator-workset" / "cursor-v2.json").unlink(missing_ok=True)
             changed = {**discovery, "operational_fixture_discovery": selected_proof}
             with self.subTest(proof=selected_proof), self.environment(registry=registry):
                 result = self.reserve(changed)
-                self.assertEqual(result["selected"][0]["thread_key"], self.newer["thread_key"])
+                self.assertIn(self.newer["thread_key"], [row["thread_key"] for row in result["selected"]])
 
     def test_verified_original_never_bypasses_current_business_holds(self):
         from cs import engine_view
