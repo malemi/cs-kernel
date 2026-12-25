@@ -140,7 +140,8 @@ class StripeCLI(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(hashlib.sha256(receipt).hexdigest(), record['review_sha256'])
         relative = 'cs/templates/project/.claude/skills/cs-stripe/SKILL.md.j2'
         candidate = (ROOT / relative).read_bytes()
-        baseline = subprocess.check_output(['git', 'show', 'v0.64.0:' + relative], cwd=ROOT)
+        # Both reviewed revisions are immutable commits in main's history.
+        baseline = subprocess.check_output(['git', 'show', record['baseline_source'] + ':' + relative], cwd=ROOT)
         reviewed = subprocess.check_output(['git', 'show', record['candidate_source'] + ':' + relative], cwd=ROOT)
         self.assertEqual(hashlib.sha256(reviewed).hexdigest(), record['candidate_sha256'])
         self.assertEqual(hashlib.sha256(baseline).hexdigest(), record['baseline_sha256'])

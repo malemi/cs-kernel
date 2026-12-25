@@ -2,11 +2,12 @@
   "plan_sha256": "22dd31897f4bb0f474147d149516b343b5c31601ae43e57b92c5e60829a7a644",
   "review_receipt": "reviewed-stripe-recovery-plan.md",
   "review_sha256": "81082a613d3eeeb8066269c5b71d19848b6b5f2f83b4fd233a068d1cbda48f18",
+  "baseline_source": "62160cfe71d646d46130dbaf11e5e90ade968c53",
   "baseline_sha256": "25622bd8181f1352b0f2153fd334cfd8771492853a5d2932c6427e704758a06a",
   "candidate_sha256": "c1673e30c60e659f2c0b13037667488f9682685cfa6e4998d95b8582ecac1c0b",
   "historical_section_source": "b360b47f4921cf217bf4cf50062a9478ef484dc8:cs/templates/project/.claude/skills/cs-stripe/SKILL.md.j2",
   "runtime_capability_supported": false,
-  "candidate_source": "v0.77.0",
+  "candidate_source": "1dfeca586352e60449a9eb658aebbd5aa82e68a5",
   "correction": {
     "commit": "66bd3f74439156192116156e39b20d86b309f0d6",
     "reason": "The engine offers stripe.payment_link_create, so the answer of system.capabilities decides. Nothing else differs from the reviewed text.",
