@@ -138,6 +138,13 @@ create-if-missing, never overwritten, never prompted about (`CLONE_AUTHORED_PREF
 failure it prevents is CHANGELOG `v0.16.0`). Never in this repo in ANY form: `campaigns/` pack content,
 `docs/customers`, `ext/`.
 
+## Mailbox workflow and scheduled selection
+
+[Draft lifecycle](docs/draft-lifecycle.md) owns reply addressing, warnings and
+refusals. [Operator runtime](docs/operator-runtime.md) owns the scheduled
+workset and its fairness rules. [Active context](docs/active-context.md) owns
+installation status and pending live acceptance.
+
 ## Versioning & release
 
 **The executable procedure is [docs/release-procedure.md](docs/release-procedure.md)

@@ -1,6 +1,6 @@
 # Transversal Documentation Index
 
-- [More waiting customers per scheduled run](briefs/2026-12-25-more-customers-per-run.md) — configurable fair workset, machine-task exclusion and human holds; [execution plan](execution-plans/2026-12-25-more-customers-per-run.md).
+- [More waiting customers per scheduled run](briefs/2026-12-25-more-customers-per-run.md) — configurable fair workset, machine-task exclusion and human holds; [installation and ordinary-run acceptance plan](execution-plans/2026-12-25-more-customers-per-run.md).
 
 - [A person's reply is never refused by a source comparison](briefs/2026-12-23-person-reply-never-refused.md) — why the Outlook refusal kept returning and what removes it on both clones; [execution plan](execution-plans/2026-12-23-person-reply-never-refused.md).
 - [Unified main integration](execution-plans/2026-11-25-mailbox-main-integration.md) and [brief](briefs/2026-11-25-mailbox-main-integration.md).

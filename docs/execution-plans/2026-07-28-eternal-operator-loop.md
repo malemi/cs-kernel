@@ -3,7 +3,7 @@ title: "From the Giada campaign loop to an eternal support operator — analysis
 status: superseded
 created: 2026-07-28
 updated: 2026-10-13
-owner: mrcall-cs
+owner: support clone
 decides: nothing yet — this is a proposal, no code is written and no loop is started
 supersedes: nothing
 ---
@@ -27,7 +27,7 @@ historical context, including its original questions and implementation claims.
 
 # 0. What was asked, and what this is
 
-Mario asked to turn `giada.py` — the batch-2 Centralix→Vonage conversational
+The operator asked to turn `giada.py` — the batch-2 legacy-provider→Vonage conversational
 loop — into an **eternal loop, always running**, and named five directions:
 clean up the prompts, use memory heavily, write a good analysis of each email
 back into memory (noting the mrcall-desktop DB holds only ~3 months), move the
@@ -80,7 +80,7 @@ loop's skeleton.
 
 Splitting the file by what survives the campaign:
 
-| Generic — the loop skeleton (kernel candidates) | Campaign-specific — dies with Centralix |
+| Generic — the loop skeleton (kernel candidates) | Campaign-specific — ends with the migration |
 |---|---|
 | `Log`, run lock, `CS_PAUSE` re-check per send, digest mail | `GROUNDING`, `GROUNDING_DONE`, `GROUNDING_PENDING` |
 | `Ctx.may_send_to` (pause / DNC / self / rate cap) and `Ctx.send` | `_forwarded_clause`, `_next_slot`, `MIGRATOR_SLOT_MIN` |
@@ -103,7 +103,7 @@ rather than once per run. Each of those exists because of a specific incident.
 
 ## 1.3 The memory did work, then broke on a specific date — and the corpus still carries it
 
-Mario's recollection is literally correct, and the engine's own source records
+The operator's recollection is literally correct, and the engine's own source records
 the event. The timeline, from `git log` and the rotated engine logs:
 
 | when | what |
@@ -130,18 +130,18 @@ sharing an extracted identifier, plus blobs above a hybrid-similarity threshold
 (0.65) — then asks an LLM, per candidate, "are these the same entity?". When no
 candidate is found, it inserts a new blob. **Nothing anywhere is a key.**
 
-The `ambulatorio cavoretto` duplication of 2026-07-28 00:21 shows each link of
-the chain failing, verbatim in the engine log:
+The medical practice duplication of 2026-07-28 00:21 shows each link of
+the chain failing in the engine log (identifying details anonymized):
 
 1. A blob for this customer **already existed** (since 28 Jun), complete with
    its `email` identifier row — findable by key.
 2. The extractor read the new mail and emitted a stub entity **without the
-   sender's address**: `Name: Ambulatorio Cavoretto | Website: (none) |
+   sender's address**: `Name: the medical practice | Website: (none) |
    Address: (none) | VAT: (none)`. No email extracted → the identifier lookup
    had nothing to key on.
 3. Hybrid search then ranked candidates for that stub — and returned **three
-   unrelated businesses** (`Studio Pusceddu` 0.637, `Into the wild dog village`
-   0.612, `Studio Ruzzon` 0.584), with the real Ambulatorio Cavoretto nowhere:
+   unrelated businesses** (`a professional practice` 0.637, `a dog care business`
+   0.612, `another professional practice` 0.584), with the real medical practice nowhere:
    the text-search terms literally include the scaffolding tokens `entity`,
    `type:`, `company`, `(none)`, which dilute the two tokens that matter.
 4. `Found 0 candidates above threshold 0.65` → **new blob created** — itself
@@ -166,8 +166,7 @@ The state of the corpus (support@ profile DB, re-measured 2026-07-30):
 | blobs describing OUR OWN outbound mail, not a customer | **164 (10%)** |
 | `facts:` blobs | 738, **0** linked to any contact, **243** containing a `+39` number |
 
-The worst cluster is the whole argument in one example. **`Tandoori Villa
-Postipuisto` exists 25 times.** All 25 were created inside two minutes on
+The worst cluster is the whole argument in one example. **One restaurant customer exists 25 times.** All 25 were created inside two minutes on
 2026-06-28, from 25 different inbound emails; **24 carry no identifier at all and
 no `Email:` line**; every one has the byte-identical `Name:` line; and each is a
 slightly different paraphrase of the same fact — *"is a Finnish restaurant
@@ -177,9 +176,9 @@ slightly different paraphrase of the same fact — *"is a Finnish restaurant
 Three consequences worth naming separately:
 
 **(a) The `facts:` namespace is a global keyless bag holding customer-specific
-data.** Verbatim rows: `Category: MrCall setup | Key: Call forwarding number |
-+390289040647`, and `Category: MrCall call forwarding | Key: Call forwarding
-activation code | **004*+390289040645#`. These are facts about *one* customer
+data.** Anonymized rows: `Category: service setup | Key: Call forwarding number |
+<customer number>`, and `Category: service call forwarding | Key: Call forwarding
+activation code | **004*<customer number>#`. These are facts about *one* customer
 stored as facts about *nobody* — 243 of them carry a phone number, and not one of
 the 738 is linked to a contact.
 
@@ -205,7 +204,7 @@ reminder (Italian)"* (×40) or *"number migration notification to subscriber"*
 (×14). They sit in the same retrieval pool as customers and compete for the
 top-k slots.
 
-**So Mario's instinct is right, and it can now be stated as a symmetry: the two
+**So the operator's instinct is right, and it can now be stated as a symmetry: the two
 memory incidents are opposite failures of the same keyless design.** In June the
 merge *judgment* broke open and everything collapsed into one blob; since then
 candidate *recall* breaks closed and everything fragments — the same customer
@@ -281,8 +280,8 @@ guarded `UPDATE … WHERE service_number=<old> RETURNING` pattern stays as it is
 
 | store | what it holds | how it fails |
 |---|---|---|
-| `elenco_migrazione_centralix_TUTTI.csv` | when + conversational state, per business | **tracked in git AND live runtime state** — a `git reset --hard` on 2026-07-28 rewound it three hours before the cutover and made 68 already-migrated rows read as due |
-| `~/.mrcall-cs/giada_state.json` | last inbound seen, last replied msgid, reminder/SMS day, conversation start | a JSON blob keyed by email; not queryable; 68 entries today |
+| the migration schedule CSV | when + conversational state, per business | **tracked in git AND live runtime state** — a `git reset --hard` on 2026-07-28 rewound it three hours before the cutover and made 68 already-migrated rows read as due |
+| `<clone-state>/giada_state.json` | last inbound seen, last replied msgid, reminder/SMS day, conversation start | a JSON blob keyed by email; not queryable; 68 entries today |
 | `cs.db` `sends` | append-only ledger, 748 campaign rows | the only real table, and it is a *log*, not state |
 
 The CSV's fatal property is that it is deliberately both: in git so a human can
@@ -339,7 +338,7 @@ compose turn.
 |---|---|
 | **Trigger** | A tick every 10 minutes, plus the `due_at` gate (§2.3) — *not* a long-lived daemon. Rationale below. |
 | **Goal** | Machine-verifiable: **after a tick, no contact has `state='WAITING_US'` with `due_at <= now`** — i.e. `cs loop status --json` reports `overdue: 0`. Anything the loop cannot answer moves to `ESCALATED`, which is a terminal state *for the loop* and a queue *for the human*, and is counted separately. |
-| **Actions** | Read: Gmail IMAP (read-only), `cs.db`, the engine over RPC with an **empty tool allow-list**, the CRM cache. Write: `cs.db`, the engine memory (`create_memory`/`update_memory` only), outbound mail via cs-SMTP, SMS via the MrCall proxy. **Write perimeter: `~/.mrcall-cs/` and nothing in the repo.** Do-not-touch: prod Postgres (the migrator owns every production write), git, `.env`, the engine profile settings. |
+| **Actions** | Read: Gmail IMAP (read-only), `cs.db`, the engine over RPC with an **empty tool allow-list**, the CRM cache. Write: `cs.db`, the engine memory (`create_memory`/`update_memory` only), outbound mail via cs-SMTP, SMS via the MrCall proxy. **Write perimeter: `<clone-state>/` and nothing in the repo.** Do-not-touch: prod Postgres (the migrator owns every production write), git, `.env`, the engine profile settings. |
 | **Verification** | Deterministic and outside the doer: (1) the sweep itself — a contact we replied to disappears from `unanswered` on the next tick, and if it does not, that is the alarm; (2) `sendable()` grammar guards on every composed reply; (3) the ledger cross-check (`sends`) before any second contact; (4) a nightly reconcile that compares `thread_state` against Gmail and reports every disagreement. The model never reports its own success. |
 | **Memory** | On disk, three layers: `cs.db` `thread_state` (what we owe whom, and when), `sends` (append-only ledger, dedup truth of record), `loop_run` (the resume log — one row per tick with counts and evidence paths). Engine memory holds *customer knowledge*, never loop control state. |
 
@@ -364,7 +363,7 @@ state store replaced, not its control flow.
 
 ## 2.3 The table
 
-One SQLite file, `~/.mrcall-cs/cs.db`, WAL. **Never in git.**
+One SQLite file, `<clone-state>/cs.db`, WAL. **Never in git.**
 
 ```sql
 -- Who. One row per address we have ever dealt with.
@@ -440,7 +439,7 @@ Four properties worth stating, because each one is a lesson already paid for:
    `giada_state.json` survivable, and it should be an explicit, tested property
    (`cs loop rebuild`), not an accident.
 3. **`workstream` is what lets one loop serve support *and* campaigns.** The
-   Centralix roster becomes rows with `workstream='centralix-vonage-migration'`;
+   Migration roster becomes rows with `workstream='provider-migration'`;
    support mail is `workstream='support'`. `CLOSED` on one workstream can no
    longer silence a contact on another — which is the exact defect of §1.1.
 4. **A human override becomes a command, not a file edit.** `cs loop set <email>
@@ -465,7 +464,7 @@ three layers, by whether the thing has a key and whether it has a schema.
 Three consequences, and they are the point of the whole redesign:
 
 - **Similarity search stops deciding identity.** It only ranks episodes *inside*
-  an already-identified contact. `Tandoori Villa` becomes one row because its key
+  an already-identified contact. the restaurant customer becomes one row because its key
   is one key, not because a model was persuaded.
 - **The merge gate keeps its job but loses its power to corrupt.** It still
   reconciles two descriptions, but only when both are already known to be the
@@ -493,7 +492,7 @@ of truth for everything that touches the engine's memory machinery; this plan
 no longer carries it.
 
 **Where the code lives.** Layers 1 and 2 are `cs.db` tables (§2.3), which
-`mrcall-cs` owns and can change this week. Layer 3 is the engine's existing blob
+the support clone owns and can change this week. Layer 3 is the engine's existing blob
 machinery, improved per the doc above — a change to *what we put in it and how
 we ask*, not a rewrite of `mrcall-desktop`. That boundary matters: the engine
 also serves the public desktop product, where there is no CRM and identity
@@ -535,7 +534,7 @@ principle is already in `giada.py` and must survive the rewrite intact.
 
 ## 2.6 Send posture — the one genuinely blocking decision
 
-Giada sends autonomously (Mario's explicit call for that campaign). The general
+Giada sends autonomously (the operator's explicit call for that campaign). The general
 support operator is draft-only by charter, and Phase 2 was always "designed, not
 enabled". An eternal loop cannot be both, and **an eternal loop that drafts
 forever while nobody reviews is worse than no loop** — the drafts pile up and the
@@ -553,7 +552,7 @@ drafts and escalates.** Concretely, `intent` is classified once per thread
 Everything else — billing disputes, cancellations, anything angry, anything
 whose answer is not grounded in thread + memory + CRM — is drafted and escalated.
 This is the "confidence + scope gate" Phase 2 always referred to, made concrete.
-It is Mario's decision, not mine (§4).
+It is the operator's decision, not mine (§4).
 
 ## 2.7 Guardrails
 
@@ -596,11 +595,11 @@ independent of the loop.
 its own workstream).** The dossier table keyed to the CRM and the keyed read
 replacing `_memory()`. The engine-side redesign + corpus cleanup live in
 mrcall-desktop `engine/docs/execution-plans/memory-entity-keys.md` and proceed
-independently — its Goal counts (`Tandoori Villa` = 1, zero new duplicates on
+independently — its Goal counts (the restaurant customer = 1, zero new duplicates on
 re-processing) are the acceptance gate before this loop leans harder on memory.
 
 **Phase 4 — the loop (2–3 days).** Lift the generic half of `giada.py` into the
-kernel as `cs loop`, driven by `unanswered` + `thread_state`; the Centralix
+kernel as `cs loop`, driven by `unanswered` + `thread_state`; the migration
 handlers stay behind as a campaign pack. Ships draft-only regardless of the §2.6
 decision, so it can be watched for a few days before anything sends.
 
@@ -615,7 +614,7 @@ draft-only long enough to read its digests.
 
 ---
 
-# 4. What I need from Mario
+# 4. What I need from the operator
 
 Three questions. The first blocks Phase 7 only; the other two block Phase 1.
 
@@ -634,8 +633,8 @@ Three questions. The first blocks Phase 7 only; the other two block Phase 1.
 # 5. What this proposal deliberately does not do
 
 - **It does not touch the live campaign.** `CS_PAUSE` is set, and
-  `avv.vincenzorusso@gmail.com` still has to migrate on 2026-07-30 19:00 with the
-  Centralix lines dying on the 31st at 09:00. That deadline owns the next two days;
+  one customer still has to migrate on 2026-07-30 19:00 with the
+  legacy provider lines dying on the 31st at 09:00. That deadline owns the next two days;
   none of the work above should start before it is met.
 - **It does not re-derive the reverted `_post_migration` patch.** That fix
   answers migrated customers *within the campaign's shape*. If Phase 4 lands, the

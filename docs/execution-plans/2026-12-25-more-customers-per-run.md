@@ -5,9 +5,28 @@ brief: ../briefs/2026-12-25-more-customers-per-run.md
 ---
 # More waiting customers per scheduled run: execution plan
 
-The lead owns this delivery from main, with both clones installed at v0.78.2 (`a2906edb80f4c633f298e41e8742e1217524fe14`). Review the brief, then this plan
-before implementation; record each approval separately. The named regression tests below are new cases to demonstrate red on v0.78.2 and green on the candidate.
-Existing tests remain gates. Use anonymized complete inventories from the morning diagnosis; no paid probes are needed before installed acceptance.
+## Delivered state
+
+M1–M5 are delivered in the public `v0.79.0` tag
+(`515198fd6ae8024b74fa4c5d00c4521f74752fcc`). Kernel gates pass, both
+clones install it with `operator_workset_limit = 4`, and the installed and
+lock-rebuilt payloads match the 179 package files. Installed FULL passes on
+both clones: all tested read conditions hold, with `unanswered` exiting 3 for
+incomplete assignment authority, four selected positions, unchanged Drafts
+and Sent, and 50 and 45 accepted checks (five existing drafts on the latter).
+
+Release-order exception: the tag precedes FULL so that collaudo runs against
+the exact installed public release, before any scheduled run uses it.
+
+M6 remains active. The first scheduled runs on this release begin at 14:50 UTC
+on 25 December and 06:00 UTC on 26 December; neither has a verdict. The
+rollback target is the verified installation baseline `v0.78.2`
+(`a2906edb80f4c633f298e41e8742e1217524fe14`). A rollback of the initial
+installation restores both clones cleanly; the installed-release recheck
+and ordinary-run acceptance remain separate.
+
+The implementation and acceptance steps below define the delivery. Existing
+tests remain gates. Use anonymized complete inventories for diagnosis.
 
 ## M1. Configurable limit and interruption recovery
 
@@ -26,12 +45,13 @@ Existing tests remain gates. Use anonymized complete inventories from the mornin
   `observability_retention.py` (`operator_recovery.py`, `operator_health.py`, `operator_executor_evidence.py`); superseded proof cannot settle new inbound. Unknown effects
   remain pending, never assume handling from task/draft creation. Keep strict whole-run health checks. Atomic cursor writes, nonce idempotency and recovery
   preserve never-worked priority and avoid replay of verified effects; no new public command.
-- Red/green in `tests/test_operator_workset.py`: `test_default_four_and_configured_bounds`, `test_four_places_protected_fresh_and_waiting_fairness`,
-  `test_interrupted_reservation_preserves_unworked_order`, `test_kill_after_attempt_start_rotates_only_started_root`, `test_failed_roots_rotate_past_third_at_limit_one`,
-  `test_metadata_and_new_inbound_preserve_wait_age`, `test_cursor_upgrade_and_limit_reduction`. In `tests/test_config.py`: `test_operator_workset_limit_manifest_and_settings_validation`. In `tests/test_operator_recovery.py`:
-  `test_budget_and_timeout_keep_verified_partial_progress`, `test_partial_root_evidence_persisted_before_retention`. In `tests/test_operator_workset_cli.py`: `test_four_selected_positions_and_tampered_limit_refused`.
-  In `tests/test_operator_read_outcomes.py` and `tests/test_operator_read_notices.py` (create the latter only if no existing suite owns it):
-  `test_third_and_fourth_selected_read_receipts`. Exercise real subprocess paths and actual exit events, including no final result and invalid position. Extend
+- Red/green in `tests/test_operator_workset.py`: `test_default_four_and_configured_bounds`, `test_task_signal_fresh_slot_and_old_round_robin`,
+  `test_contact_reads_leave_unattempted_siblings_in_front`, `test_kill_after_attempt_start_rotates_only_started_root`, `test_failed_roots_rotate_past_third_at_limit_one`,
+  `test_metadata_and_new_inbound_preserve_wait_age`, `test_cursor_upgrade_and_limit_reduction`,
+  `test_partial_root_evidence_persisted_before_retention`. In `tests/test_config.py`: `test_operator_workset_limit_manifest_and_settings_validation`.
+  In `tests/test_operator_workset_cli.py`: `test_four_selected_positions_and_tampered_limit_refused`.
+  In `tests/test_operator_read_outcomes.py`: `test_third_and_fourth_selected_read_receipts` (also tests the notices).
+  The partial-root test covers retention and restart; a separate budget/timeout-specific partial-progress proof remains unverified. Exercise real subprocess paths and actual exit events, including no final result and invalid position. Extend
   existing default/rotation/idempotence cases and template/default gates in `tests/run.sh`.
 
 ## M2. Machine-owned tasks
@@ -41,8 +61,8 @@ Existing tests remain gates. Use anonymized complete inventories from the mornin
   flags as typed unknown/opaque raw references (no exclusion or authority), preserving raw digests and delivery of other valid rows; `operator_diagnostics.py`
   counts filtered conversation roots only. Preserve strict validation of every other field and existing source/authority guards.
 - Red/green `tests/test_operator_workset.py::test_machine_tasks_without_roots_are_not_held`, `test_machine_tasks_do_not_hide_actionable_same_root`;
-  `tests/test_review_inventory.py::test_machine_task_root_does_not_expand_assignment_coverage`, `tests/test_operator_inventory_material.py::test_invalid_action_flag_keeps_inventory_deliverable`;
-  `tests/test_operator_workset_cli.py::test_complete_inventory_with_28_machine_tasks_has_no_missing_root_holds`. Include false with valid root, missing/invalid
+  `tests/test_operator_inventory_material.py::test_machine_task_root_does_not_expand_assignment_coverage` (28 machine records in the complete inventory),
+  `tests/test_operator_inventory_material.py::test_invalid_action_flag_keeps_inventory_deliverable`. Include false with valid root, missing/invalid
   flags, unresolved actionable task and independently actionable overlapping mail; raw inventory stays complete.
 
 ## M3. Current human holds
@@ -54,7 +74,7 @@ Existing tests remain gates. Use anonymized complete inventories from the mornin
   Unknown newest inbound cannot prove coverage or release; retain exact-root separation, owner scopes, incomplete-read holds and human report/history.
 - Red/green `tests/test_operator_workset.py::test_review_human_hold_covers_task_and_draft_without_slot`, `test_new_inbound_reopens_dated_human_hold`,
   `test_active_takeover_holds_new_inbound_until_release`, `test_unverified_human_record_neither_suppresses_nor_authorizes`;
-  `tests/test_operator_workset_cli.py::test_report_keeps_covered_human_roots_and_reopens_new_revision`. Exercise real discovery and dossier, both dated closure
+  `tests/test_operator_workset.py::test_report_keeps_covered_human_roots_and_reopens_new_revision`. Exercise real discovery and dossier, both dated closure
   and active takeover, mixed sources, same-address separate roots, foreign owner, ledger failure and unchanged effect guards.
 
 ## M4. Integration and release
@@ -69,16 +89,16 @@ in CHANGELOG. Never incorporate unrelated unreviewed main changes in the release
 
 ## M5. Install the exact release on both clones
 
-Use `/tmp/claude-1001/s/225717704713/scratchpad/codex-review/install-kernel.sh --dry-run TAG COMMIT`, then `install-kernel.sh TAG COMMIT` under release
- authorization. Precedent: kernel `a2906ed`, `960c77d`, `fc8bd55`; Café `8db215b`, `be9d13b`; Support `b73a057`, `58a675c`, `da2d380`. Hold both tick locks
- (`~/.124-cs/cs_operator.lock`, `~/.mrcall-cs/cs_operator.lock`) throughout, including recovery. Persist each original Git head, lock digest, original pause
+Use `install-kernel.sh --dry-run TAG COMMIT`, then `install-kernel.sh TAG COMMIT` under release
+ authorization. Precedent: kernel `a2906ed`, `960c77d`, `fc8bd55`; second clone `8db215b`, `be9d13b`; support clone `b73a057`, `58a675c`, `da2d380`. Hold both tick locks
+ (`<clone-state>/cs_operator.lock` for each clone) throughout, including recovery. Persist each original Git head, lock digest, original pause
  state and installer pause token before any pull/change. Establish both pauses, then patch the wrappers under lock before changing the environment: acquire
  lock before Python, move lock block before `diag()`, make `exec 9>"$LOCK" || exit 1`, remove `diag lock-skipped` (keep log); recheck pause. Drain legacy wrapper
  invocations. Review the identical change to `cs/templates/project/bin/cs_operator_cron.sh.j2` under M4,
  with subprocess tests `test_cron_lock_precedes_python_and_rechecks_pause`, `test_cron_failed_lock_open_inherited_fd_refuses` in `tests/test_operator_recovery.py`; preserve all other wrapper and
  settings content. The old-pin rollback keeps this shell-only ordering fix. No changes to cron schedules, auth, mode or campaigns.
 
-On `/home/mal/124/124-cs` and `/home/mal/hb/mrcall-cs`: verify remote tag/commit and baseline, pull fast-forward, set `[knobs] operator_workset_limit = 4`,
+In both clone working directories: verify remote tag/commit and baseline, pull fast-forward, set `[knobs] operator_workset_limit = 4`,
 `cs update --pin TAG`, `uv pip install --python .venv/bin/python -r requirements.txt`, refresh installed `cs update`, regenerate the lock and prove lock-only
 rebuild. `cs verify-install --json` proves actual bytes and commit in both interpreters/rebuilds; check rendered skills/aliases, wrapper lock order, unchanged
 permissions, settings, draft mode, `cs whoami`, architecture and active-context claims and mandatory version sweep. Commit explicit changed paths and push
@@ -87,7 +107,7 @@ retains ownership across kill/failure; any interrupted installation remains paus
 
 ## M6. Proof in use and rollback
 
-Wait for the next ordinary cron-started tick on each clone (Café 06:00 UTC daily until 30 December; Support 06:50/10:50/14:50/18:50 UTC). Capture start/end, tag
+Wait for the next ordinary cron-started tick on each clone (second clone 06:00 UTC daily until 30 December; support clone 06:50/10:50/14:50/18:50 UTC). Capture start/end, tag
 and actual payload, effective limit, full inventory and selected order, independently proven dispositions and draft IDs, unfinished/held/deferred counts and
 reasons, usage/cost and time, unchanged Sent and send receipts. Verify the 28 signup records cause zero conversation holds; covered human records remain
 reported, newer inbound can enter, and any unworked places lead the next eligible run. No manual tick substitutes. A result with no draft requires a verified

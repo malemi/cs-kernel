@@ -293,7 +293,7 @@ rendered instructions are verified on both clones; genuine native conformance
 remains a separate gate in the current release plan. A structured killed/stopped task remains a failure,
 with its upstream cause unknown unless independently evidenced.
 
-The reviewed Desktop acceptance consumer bounds the native MrCall/Café/signup
+The reviewed Desktop acceptance consumer bounds the native support-clone/second-clone/signup
 jobs at 6600/1800/600 seconds and its suite at 10200 seconds. Resume age and
 terminal elapsed validation use that same finite suite envelope; native terminal
 validation also rejects overrun or nonfinite timestamps. The original
@@ -397,7 +397,7 @@ Exact source, preimages and receipts belong to the respective delivery plans.
 
 ## Bounded ordinary triage — source contract
 
-The local [workset candidate](execution-plans/2026-10-18-bounded-triage-workset.md)
+The workset installed on both clones in v0.79.0 ([delivery plan](execution-plans/2026-12-25-more-customers-per-run.md))
 records the actual recurring task and draft-review inventories before discovery,
 without extra upstream reads. Full discovery and every held bucket stay visible.
 A private owner/run-bound cursor reserves up to the validated company setting `[knobs] operator_workset_limit` (default four, integer 1–8) across inbound, actionable tasks and draft re-decisions. Untouched reservations resume before new priority work; the service-turn queue rotates attempted roots regardless of success, with one fair place before protected and newest work. Durable per-root starts distinguish interruption from nonexecution; each selected root is triaged through its disposition before the next starts. A verified contact dossier is reused for selected sibling roots; a contact-wide read does not consume their individual attempt priority. Dossier evidence is bound to the contact and exact root, so overlapping contact scopes are read independently. Every attempted dossier covering a root must pass its existing effect guard. An effect attempt rotates that root even after preliminary reads were batched. Verified dispositions are recorded at their producers before retained run evidence can disappear. Waiting age survives metadata and revision changes until service is proven. A reservation, attempt, draft or task never means human handling, closure or cached action authority. The v2 cursor leaves the old v1 cursor readable for rollback.
@@ -453,10 +453,10 @@ declaration fails there. A new field inside a draft, a task or an assignment fai
 only when the test data produces it. That data holds one draft with the verdict `ready`
 and one task written by hand, not by the engine.
 
-The v0.78.2 foreground/inventory and typed read-outcome repairs are installed in both clones; the configurable workset requires v0.79.0 adoption. Bounded selection
+Both clones run v0.79.0, including the foreground/inventory and typed read-outcome repairs and the configurable workset with four places. Bounded selection
 does not bound full discovery/review latency or prove a successful native terminal.
-V18's real Café draft and received MrCall reply passed their provider checks, but
-the Café tick reached 45 minutes without completing. The source composition below supports evidenced automatic-task metadata; actual
+V18's real second-clone draft and received support-clone reply passed their provider checks, but
+the second-clone tick reached 45 minutes without completing. The source composition below supports evidenced automatic-task metadata; actual
 ordinary native acceptance remains unverified. No paid retry, larger
 budget or deadline, release, or signed PASS follows from this source change.
 
@@ -647,8 +647,8 @@ No single existing control is a global spending or process kill switch.
 
 Genuine r9 (`ecc64a8400e35d6f699a9c193ba5e399`) passes the unchanged strict
 seven-check matrix on the actual installed kernel `9857f1bb…` and repaired
-six engine runtimes. MrCall sends the correct 212 reply; Café creates exact
-engine draft `71589012-ba68-4e7d-8e31-f45df722c349` with result311 and one
+six engine runtimes. The support clone sends the correct 212 reply; the second clone creates the exact
+engine draft with result311 and one
 provider mirror without sending. Both operators terminate naturally with exit0.
 Signup's documented policy passes with legacy exit1, not three zero exits.
 The new Sent source is complete AUTOMATIC, root authority complete NORMAL/unheld,
@@ -806,8 +806,8 @@ otherwise eligible root. Missing source evidence and assignment holds still
 withhold that root.
 
 Source regressions combine real local capture with labelled constructed controls.
-Unchanged genuine V18 MrCall lifecycle passes replay; two other complete streams
-contain killed tasks and refuse. V19 technical review3 and Café's zero-result
+Unchanged genuine V18 support-clone lifecycle passes replay; two other complete streams
+contain killed tasks and refuse. V19 technical review3 and the second clone's zero-result
 stream remain negative. One audited raw snapshot read39/74 engine and3/7 Gmail
 drafts with complete UID/identity coverage; all projected verdicts were explicitly
 unobserved/held. It proves input shape, not reply/draft authority or acceptance.

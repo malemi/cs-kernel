@@ -8,7 +8,7 @@ kind: incident-brief
 
 ## Problem and intent
 
-An interactive, read-only company-context investigation in the Café 124 clone
+An interactive, read-only company-context investigation in a company clone
 found that the normal memory-question path was unavailable on the default
 profile and produced unreliable synthesis on another authorized company profile.
 The operator needs an agent that can learn the company from its records without
@@ -19,9 +19,9 @@ establish corrupted stored memory, prescribe a repair, or authorize implementati
 
 ## Observed evidence — 15 October 2026
 
-Commands ran from `/home/mal/124/124-cs` using `.venv/bin/python -m cs`.
+Commands ran from the clone directory using `.venv/bin/python -m cs`.
 `cs memory` reported engine reachability; `cs whoami` and the equivalent command
-for `mario.alemi@cafe124.it` authenticated both declared profiles. Reachability
+for the secondary account authenticated both declared profiles. Reachability
 and authentication did not establish that memory questions worked.
 
 1. **Default profile questions failed, including a short thematic question.**
@@ -37,7 +37,7 @@ and authentication did not establish that memory questions worked.
    attribution beyond the error strings was not independently diagnosed.
 
 2. **The secondary profile returned an overconfident company reconstruction.**
-   `cs --account mario.alemi@cafe124.it ask '…'` answered questions about
+   `cs --account <secondary-account> ask '…'` answered questions about
    technology, production, people, products and markets. Its synthesis included
    unsupported certification/partnership claims and treated several formats as
    available despite narrower current records. It described the patent as
@@ -45,11 +45,10 @@ and authentication did not establish that memory questions worked.
    accepted as facts. The investigation did not inspect the underlying entity
    blobs, so it cannot locate the error in storage, retrieval or generation.
 
-3. **A focused follow-up recovered a useful original.** It cited Ivan's
+3. **A focused follow-up recovered a useful original.** It cited a colleague's
    4 October email describing cold extraction, two filtration stages and gentle
    pasteurisation of filled cans. The thread was subsequently read through
-   `emails.list_by_thread` and confirmed that statement. Thread:
-   `<CAJ1mzbGNjyvm+m8FyFTiCLO0bnxgwk-w77VvMzLA9Bppiw0SeA@mail.gmail.com>`.
+   `emails.list_by_thread` and confirmed that statement. The thread identifier is omitted for privacy.
    Retrieval therefore worked in at least this bounded case; universal memory
    failure would be an unsupported conclusion.
 
@@ -57,15 +56,14 @@ and authentication did not establish that memory questions worked.
    patent receipt states 25 July 2025, whereas the Drive company summary states
    24 July. The pricing project updated 14 October restricts bought-in
    concentrate products to tests, superseding their commercial presentation in
-   a 5 October business plan. A 14 October Jacobacci email distinguishes the
+   a 5 October business plan. A 14 October patent attorney's email distinguishes the
    international search opinion's findings on process and beverage claims;
    it does not itself establish a granted patent.
 
 5. **Company orientation was also incomplete.** The available clone bootstrap
    was `cs-capabilities`. Its initial procedure load omitted an existing Drive
    company profile and index. Subsequent authorized research read
-   `CAFE124/AGENT/AZIENDA.md` (`1tFXtgFn5I4OSuiJUJeLTMMcM-xZSl-0T`) and
-   `AGENT/index.md` (`1VtCzgXFzE5lYHQMa3sJelNY27tZjiDV3`). Thus an index existed;
+   the company profile and its agent index. Thus an index existed;
    the agent had not discovered it during initial loading. This is a separate
    orientation problem, not proof of an engine-storage defect.
 

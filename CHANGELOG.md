@@ -145,7 +145,7 @@ code does: when the clone cannot read its own records, `cs unanswered --json` en
 `v0.73.1`: only what follows a failure changes.
 
 **A printed next step runs as it is printed.** `cs draft-reply` began its next steps
-with the display name of the clone (`mrcall-cs draft-reply …`), which no shell
+with the display name of the clone (`clone-slug draft-reply …`), which no shell
 knows. Every such line now begins with the program that is running, as the current
 folder reaches it, for example `.venv/bin/cs draft-reply …`. A bare `cs` would not
 do: outside the clone's environment it can be another program. The next steps of
@@ -154,7 +154,7 @@ the same helper, `cs/invocation.py`.
 
 **The ten-minute collector starts again by itself.** It had stopped for good on both
 clones, so a refused reply never reached `cs-diagnose`: `problems.json` was last
-written on 2026-12-19 on the MrCall clone and on 2026-11-24 on Café 124. Three
+written on 2026-12-19 on the support clone and on 2026-11-24 on the second clone. Three
 limits refused instead of making room, and each one hid the next:
 
 - the saved state of a component, 256 KiB, which 164 failures filled on one clone
@@ -173,7 +173,7 @@ seen for 30 days is deleted. A notice about the scheduled run closes the earlier
 and a run that the main service completed leaves none open; until now every notice
 stayed open for ever. A run that completed, but could not tell who owns one
 conversation, now also closes the earlier problems of the scheduled run, except such an
-incomplete read. On Café 124 about every second run is of that kind, and a repaired
+incomplete read. On the second clone about every second run is of that kind, and a repaired
 fault could stay open there. A run that could not read the mailbox completely ends as
 failed, as before, and closes nothing.
 
@@ -225,8 +225,8 @@ for some hours. Nine in ten open problems are one fault, the log cleanup in
 **Proof before publication.** Both real stores were read into memory and went
 through this collector against the engines' real logs, until nothing was left to
 read. That took 123 and 125 runs, and none ended in an error. The first run wrote
-the inbox, and so did the last and the 14 checked between them. The MrCall clone
-then has 7,603 open problems and Café 124 has 5,739; the inbox shows 172 of each and
+the inbox, and so did the last and the 14 checked between them. The support clone
+then has 7,603 open problems and the second clone has 5,739; the inbox shows 172 of each and
 says how many it leaves out. All 65 and 63 kinds are shown, and all 9 and 5 problems
 of `cs draft-reply`. On both clones one printed next step was run exactly as printed.
 
@@ -241,7 +241,7 @@ templates of `cs-stripe` and `docs/ARCHITECTURE.md`.
 `docs/ARCHITECTURE.md`. The store needs no step, and the engine stays as it is.
 
 **Re-collaudo tier: full on BOTH maintained clones.** The release changes `campaign`
-and what a scheduled run reads before it selects mail, and the MrCall clone sends from
+and what a scheduled run reads before it selects mail, and the support clone sends from
 such a run. It changes no mailbox reader, auth boundary or permission rule, and no text
 of a mail or a draft. The checks send nothing and create no draft. On each clone, with
 the candidate before publication and again after the installation, run the installed
@@ -262,17 +262,17 @@ safety suites and the read-only commands, `cs campaign pending` among them, and 
 2. `cs draft-reply --check` on a real conversation, and one next step that it prints.
 3. One run of the collector. `cs monitor status` then reports `stale: false`.
 
-**Current operational pin** (both maintained clones, 2026-12-24): **`v0.78.2`**.
-Both clones install the public tag at `a2906edb`; `cs verify-install` matches all
-179 files. The six safety tests and the three tests of the read notices pass with
-each clone's own dependencies.
+**Current operational pin** (both maintained clones, 2026-12-25): **`v0.79.0`**.
+Both clones install the public tag at `515198fd`; `cs verify-install` matches all
+179 files in installed and lock-rebuilt environments. Both set the workset limit to four.
+Installed FULL acceptance passes; first ordinary cron acceptance is pending.
 
 On `v0.77.1`, the pass with scheduled origin was good on both, on the candidate and on the
 installed package: the review was accepted, the workset complete, and Sent and Drafts held
 no new message. A printed next step ran as printed on each clone. The
 first collection after the installation wrote both inboxes again: `cs monitor status`
-reports `stale: false`. The MrCall clone then has 7,622 open problems and shows 176,
-Café 124 has 5,781 and shows 173. Every kind of open problem is among those shown.
+reports `stale: false`. The support clone then has 7,622 open problems and shows 176,
+the second clone has 5,781 and shows 173. Every kind of open problem is among those shown.
 
 ## v0.77.0 — 2026-12-24 (MINOR)
 
@@ -1405,8 +1405,8 @@ reading the compiled documents instead of `USER_NOTES`) ships separately in
 against a running engine — the kernel-side contract and its tests are ready
 for it.
 
-Re-collaudo **FULL on all three clones** (`mrcall-cs`, `124-cs`,
-`mario124-cs`) once both sides are tagged and deployed together — this
+Re-collaudo **FULL on all three clones** (support, second company,
+and personal-use clones) once both sides are tagged and deployed together — this
 release touches the compose path (charter invariant 4) and the cron deny
 list, both on the FULL list regardless of diff size.
 
@@ -1616,13 +1616,13 @@ as clone-owned and left alone, not one `company/` prompt, and **no
 
 Both clones also had `v0.18.0`'s six dead fields deleted from their own
 `manifest.toml`, with `posture_note` kept as a comment rather than destroyed:
-on `mrcall-cs` that sentence is the only written explanation of why the two
-Centralix campaigns are excluded. `mrcall-cs` keeps its explicit
+on the support clone that sentence is the only written explanation of why the two
+legacy-provider campaigns are excluded. The support clone keeps its explicit
 `[sms].proxy_base` declaration, which now duplicates the kernel default —
 left in place deliberately, since it is the mechanism for pointing one clone
 at a different proxy.
 
-**`mrcall-cs` is PAUSED and the pause was NOT cleared** — `cs config` still
+**The support clone is PAUSED and the pause was NOT cleared** — `cs config` still
 reports `CS_PAUSE PRESENT` after the re-pin. It stopped itself on 2026-08-24
 because `cs chat --allow send_draft` ignored the draft id it was given twice
 and sent a different draft to a different recipient. The content that went out
@@ -3123,10 +3123,9 @@ headers. Two new output sections; rows move between sections; nothing is
 dropped. **Re-collaudo: FULL, both clones** — it touches `gmail_archive`, and
 the failure class either way is a real customer's mail.
 
-**Why.** The operator, on finding a customer's *"Va bene, la ringrazio tanto"*
-raised as work needing an answer: *"guarda che questa cosa è stata risolta in
-Desktop all'inizio… che facciamo, continuiamo con le stesse cazzate?"* He is
-right. The engine has classified auto-replies since the auto-ack incidents of
+**Why.** The operator found a customer's "All right, thank you very much"
+raised as work needing an answer and objected that Desktop had already fixed
+the problem. The engine has classified auto-replies since the auto-ack incidents of
 2026-06/07 — `zylch/utils/auto_reply_detector.py`, and every consumer already
 treats a user-from auto-reply as NOT engagement (`task_creation_email.py`,
 `thread_presenter.py`, `task_hygiene.py`). The kernel was re-deriving that
@@ -5789,7 +5788,7 @@ observed — `docs/ARCHITECTURE.md` applied, `manifest.toml` and
 
 ### Added — deterministic `cs unanswered` sweep (replaces a flaky LLM discovery)
 - **Why:** the triage skill discovered "customer mail still needing a human
-  reply" by asking the engine LLM (`cs ask "elenca la posta … senza risposta"`).
+  reply" by asking the engine LLM (`cs ask "list unanswered mail"`).
   That is NON-DETERMINISTIC — two runs of the same query returned different sets
   and missed real unanswered customer mail 6–13 days old that had no engine task
   (incident 2026-07-16). We need a sweep anchored to the Gmail Sent archive, no

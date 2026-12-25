@@ -1,5 +1,5 @@
 ---
-status: active
+status: completed
 created: 2026-12-23
 brief: ../briefs/2026-12-23-person-reply-never-refused.md
 ---
@@ -7,7 +7,7 @@ brief: ../briefs/2026-12-23-person-reply-never-refused.md
 
 The [brief](../briefs/2026-12-23-person-reply-never-refused.md) is approved. Its table, requirements and acceptance
 items bind this plan. The lead owns the delivery. The operator authorized the code, the releases, both production
-deployments, the restart of the Café 124 production engine and the move of the other five engines on 2026-12-23. No
+deployments, the restart of the second clone production engine and the move of the other five engines on 2026-12-23. No
 mail is sent to customers. Model use for this plan's own work stays under USD 5 in total. The total also names the
 automatic memory pass that the upgrade adds inside the automatic loop `YZNI` and `ZwpL` already run, each bounded by
 its own existing USD 5 daily cap; the upgrade raises neither cap and enables no loop that is off today.
@@ -17,17 +17,17 @@ to `mrcall-desktop/engine/zylch`.
 
 ## 0. Facts measured on 2026-12-23 that shape the work
 
-- **Size refusals are real.** In the latest 50 threads, 1 on Support and 4 on Café 124 exceed the 196,608-byte limit,
+- **Size refusals are real.** In the latest 50 threads, 1 on the support clone and 4 on the second clone exceed the 196,608-byte limit,
   because the limit also counts HTML that the model never sees. No thread in either store has more than 100 rows.
-- 1 stored mail on Support and 6 on Café 124 have HTML and no plain text. The model would receive an empty source for
+- 1 stored mail on the support clone and 6 on the second clone have HTML and no plain text. The model would receive an empty source for
   them.
-- **Certified mail.** Neither store has a row with `pec_markers`. The Café 124 mailbox holds two certified envelopes
+- **Certified mail.** Neither store has a row with `pec_markers`. The second clone mailbox holds two certified envelopes
   stored in September, before the engine could unwrap them (`a89e2619`, 5 October). Their stored sender is the
   provider's `posta-certificata@` address. E1 refuses those envelopes because they lack the original. Repairing
   the two rows is separate work (engine backlog).
-- **The Café 124 telephone listener is parked.** Its command has no `--voice-config` and nothing listens on
+- **The second clone telephone listener is parked.** Its command has no `--voice-config` and nothing listens on
   `127.0.0.1:8787`. The restart interrupts no call.
-- **No generated reply was attempted on Café 124 production in the last 21 days**, and its last model call is from 16
+- **No generated reply was attempted on the second clone production engine in the last 21 days**, and its last model call is from 16
   December. Its automatic preparation is paused, which does not block replies, and its USD 20 daily budget is free. It
   uses OpenRouter, whose table says that the reply model does not publish structured output. D3 must prove this route.
 - The engine baseline for reproduction is `64ea534d`, with the code of `dev83`.
@@ -281,7 +281,7 @@ Files: `services/person_request.py`, `services/operator_reply_generation.py`, `s
   2. `copied()` excludes the primary address and the declared aliases only. Exclude
      `identity.user_addresses(actor.mailbox_address)`, which also covers the profile's other mailboxes.
 - One malformed entry empties the whole Cc list under the strict parser of Python 3.12, without a report (1 stored
-  mail on Support, 7 on Café 124). Parse strictly first. If that yields nothing and the header has an `@`, parse
+  mail on the support clone, 7 on the second clone). Parse strictly first. If that yields nothing and the header has an `@`, parse
   leniently, keep only complete addresses, once each, and warn `cc_read_leniently`. If nothing is readable, warn
   `cc_unreadable`.
 - `_parse_message_bytes` line 486 keeps the first of several Cc headers. Repair it: join all of them. Only mail
@@ -479,27 +479,29 @@ targets are harness gaps. Skipping agent startup for an empty scheduled run is o
 
 ## 5. Release, deployment, verification, rollback
 
-### Delivered state, 2026-12-24
+### Delivered state, 2026-12-25
 
-Kernel `v0.78.1` is tagged at `03785fdc70f57ae7eef19031c88931bbbe92415a`. Kernel `v0.78.2` is tagged at
-`a2906edb80f4c633f298e41e8742e1217524fe14` and runs on both clones (124-cs `8db215b`, mrcall-cs `b73a057`).
-All seven hosted engines run `0.1.57.dev92`, built from `mrcall-desktop`
-`a1014486bc7427059694c40fb7a5e111bc970f82`, since 2026-12-25 02:44 UTC.
+Both clones run the public kernel `v0.79.0` at
+`515198fd6ae8024b74fa4c5d00c4521f74752fcc`.
+All seven hosted engines run `0.1.57.dev94` at
+`cfcb2b4d30fcd8d75dac2d38f62e1e073c9fe94c`.
+Delivered reply acceptance passes on both clones. The separate final review approves all ten
+acceptance points on 2026-12-25 at 13:04 UTC.
 
 D1 to D8 below retain the release and verification instructions. The incident record of the meta-repository,
 `docs/known-issues/2026-12-23-person-reply-refused-by-source-comparison.md`, holds the evidence of both clones.
 
 | Step | State | Evidence and remaining checks |
 |---|---|---|
-| D1 | Done | All seven engines run the dev92 build named above |
-| D2, D3 | Done | Support and Café 124 pass checks and live drafts on `dev86`, with one generated draft each on `dev87`. Certified mail has synthetic coverage only |
+| D1 | Done | All seven engines run the dev94 build named above |
+| D2, D3 | Done | Both clones pass checks and live drafts on `dev86`, with one generated draft each on `dev87`. Certified mail has synthetic coverage only |
 | D4 | Done | `v0.77.0`: public tag `1dfeca58`, gate at the tag, FULL on both clones before publication and on the installed package |
-| D5 | Done | The original measurement and live draft acceptance pass on both clones. The measurement also covers 131 further threads on Support and 158 on Café 124 |
-| D6 | Done, one reading open | All seven engines run dev92. The first day's spending of `YZNI…` and `ZwpL…` is due on 2026-12-25 |
+| D5 | Done | The original measurement and live draft acceptance pass on both clones. The measurement also covers 131 further threads on one clone and 158 on the other |
+| D6 | Done | In the 24 hours after its preparation is on again, `YZNI…` makes 19 paid model requests, against 319 to 362 a day from 17 to 23 December; 12 mails pass extraction and none fails for a missing identity block. `ZwpL…` makes none, before and after: its mailbox refuses the login. The check counts paid requests in the service journal, because no clone can read the USD spending of `YZNI…`; at the USD 0.013 measured for one extraction request, 19 requests are about USD 0.25 |
 | D7 | Done | Merge `62913fd8`, approved. `901be594` and `67192355` contain the release branch corrections. The complete gate at `feafef4a` covers the merge |
-| D8 | Open | Both clones run `v0.78.2`. The proof between our own addresses with a short identifier is complete since 25 December 00:21 UTC (Desktop `docs/execution-plans/2026-12-24-draft-not-sent.md`, section 5). The proof with identifiers as long as Outlook's: complete since 25 December 02:31 UTC on dev92, with two drafts that dev91 had written and one new mail; the readings on the stored mails of both clones are in the incident record. Closure needs acceptance 1 to 10 on both clones, the FULL tier of item 7 included, and the last verdict of the separate final review |
-| D9 | Open | Engine `dev93` repairs what the final review of 25 December reproduced on `dev92`: the recipient in `Reply-To`, text around identifiers, a References header that is too long, and one unreadable draft (brief, requirements 10 to 12) |
-| D10 | Open | Engine `dev94` repairs what the acceptance of `dev93` found on 25 December: the lookup of `Reply-To` left its five seconds on the connection as time limit, and the reading of Drafts after it failed in about 1.5 per cent of the checks on one clone (brief, requirement 13). `dev94` replaces `dev93` on the four engines that run it, the acceptance is repeated for the reading of drafts, and the last three engines go from `dev92` to `dev94` |
+| D8 | Done | On dev94 with kernel `v0.78.2`, the installed commands accept 20/20 and 67/67 stored conversations, including all seven dev93 refusals. Each clone passes real Outlook, older-participant and supplied-text/Cc draft creation, readback and Trash, including explicit replacement of the supplied-text draft, with Sent unchanged. Both pass a controlled foreign Reply-To delivery and task closure; test mails are trashed. Installed FULL on `v0.79.0` also passes on both clones: `unanswered` exits 3 for incomplete assignment authority, with four selected, no new Sent or Drafts, and 50 and 45 accepted checks respectively (five verified existing drafts on the latter). Controlled evidence is in `release94/accept94.txt`, `proof94.txt`, `proof94-clean.txt` and `upgrade-v0.79.0/full-*.txt`. With `v0.79.0` and dev94 each clone also answers a mail that its own mailbox sends to itself with a foreign Reply-To, as a contact form does: draft, delivery and task closure pass and the test mails are trashed (`release94/proof-own94.txt`, `proof-own94-clean.txt`). The separate final review approves the delivery |
+| D9 | Done | Engine dev93 implements foreign Reply-To, identifier extraction, bounded References and tolerance of individually unreadable draft headers (requirements 10 to 12). Dev94 supersedes it and both clones pass the repeated acceptance |
+| D10 | Done | Engine dev94 isolates the short legacy lookup deadline, retries Drafts on fresh connections and warns a person when a new reply may duplicate an unreadable draft. The 80-read live probe improves from 76/80 on dev93 to 80/80 on dev94. Compared with dev93, the complete engine-suite report has 40 additional tests and no newly failing tests, with 411 previously failing/error test names. All seven engines run dev94 and complete 15-minute observations. The first four roll back to dev93, the remaining three to dev92; both rollback paths pass on a throwaway engine. All five branch checks and the main reply-generation check pass. Main workflow-file scanning fails with GitHub Not Found; the Python and JavaScript checks pass |
 
 No restart between 23:30 and 00:15 UTC. The scheduled runs of both clones are on, drafts only; the active context of each clone names their hours. The base checkout
 `/home/mrcalld/mrcall-desktop` must track `main`. After every push
@@ -518,12 +520,12 @@ itself: copy `engine/tests` and `pyproject.toml` to an empty folder, and run `$E
 `PYTHONPATH` on NEW's `site-packages`. Run from the worktree, the tests would import the worktree's code instead
 (verified).
 
-**D2. Support** (`9nXe…`), with `switch_unit.sh UID OLD NEW dev84 EVIDENCE` from the same directory. Verify: unit
+**D2. Support clone** (`9nXe…`), with `switch_unit.sh UID OLD NEW dev84 EVIDENCE` from the same directory. Verify: unit
 active, no automatic restart, `ExecStart` names NEW, `person_reply` 1, other capabilities unchanged, no new kind of
 error in 15 minutes. From the kernel worktree, run inside the clone folder: `--check` on five threads, one generated
 draft and one own-text draft, read back and trashed (section 6).
 
-**D3. Café 124 production** (`Gn9I…`), after D2 passes. Before: confirm no `--voice-config` in `ExecStart` and no
+**D3. Second clone production** (`Gn9I…`), after D2 passes. Before: confirm no `--voice-config` in `ExecStart` and no
 listener on 8787. If a listener exists, require `calls_available: true` from `http://127.0.0.1:8787/healthz`
 immediately before the restart, and the same afterwards. Do not enable it. After the switch, the D2 checks, plus:
 `ws.sock` and `operator-mcp.sock` listen, and `https://desktop.mrcall.ai/operator/<uid>/mcp` answers 401. One
@@ -555,7 +557,7 @@ a clone before its engine, because `v0.77.0` refuses a person's request on an ol
   `~/.local/state/codex-evidence/saved-model-retirement-20261217/model_cleanup.py evaluate`. Use `apply`, which makes
   a backup, only for a profile where a role cannot run.
 - `HxiZ` has no drop-in for the release. Change `INTERPRETER` in
-  `/etc/mrcalld/tenant-exec/HxiZhWEBoRUarPzqX8eRWP21FuJ3` to NEW's `venv/bin/zylch`, run `mrcall-tenant create <uid>`,
+  `/etc/mrcalld/tenant-exec/<uid>` to NEW's `venv/bin/zylch`, run `mrcall-tenant create <uid>`,
   restart. The base checkout must be current first, since `create` can start a reconcile. The rewritten first line
   from D1 is essential here, or it would run `dev81`. Rollback restores the declaration, then the same two commands.
 - Known noise before the change: the `ZwpL` mailbox login is rejected; `YZNI` and `C06x` log budget refusals. Read the
@@ -582,7 +584,7 @@ acceptance 3, 5, 6 and 10.
   failure that `dev92` does not have.
 - The release of an engine moves to one drop-in with a fixed name, because the name that grew with each release has
   reached the limit of the file system. It is the last in the sort order. The way back rewrites the same file.
-- Mario's own two accounts change first, then Café 124 production and Support. The other three follow after acceptance 5, 6,
+- The two personal-use accounts change first, then the second clone production and support engines. The other three follow after acceptance 5, 6,
   7 and 10 on both clones, with the outcome of a scheduled run for a foreign `Reply-To`. Each is watched for 15 minutes, and the release that really runs is read back after each start
   and after the nightly run. `Gn9I…` does not restart between 05:30 and 06:45 UTC, nor any engine between 23:30 and 00:15 UTC.
 - Rollback: `dev92`, with the same script in the other direction.

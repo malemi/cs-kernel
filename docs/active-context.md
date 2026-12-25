@@ -14,13 +14,16 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## State now
 
-- **Latest release tag: `v0.78.2`; Current HEAD status: untagged.** The `v0.79.0` workset candidate passes focused source regressions and retained-inventory replay; the fresh-environment gate stops at dependency retrieval in the restricted sandbox. The tag, clone installation and ordinary cron acceptance remain pending. Both
+- **Latest release tag: `v0.79.0`; Current HEAD status: tagged as `v0.79.0`.** Both
   maintained clones pin and install the public tag at
-  `a2906edb80f4c633f298e41e8742e1217524fe14` since 2026-12-24 23:51 UTC.
+  `515198fd6ae8024b74fa4c5d00c4521f74752fcc`. Both set
+  `operator_workset_limit = 4`; installed FULL acceptance passes with the
+  documented assignment-read qualification. Ordinary cron acceptance is pending.
   Main also contains nine independent embedded Desktop modules, covered by the
   [integration plan](execution-plans/2026-11-25-mailbox-main-integration.md).
-- All seven hosted engines run `0.1.57.dev92` from the `mrcall-desktop` commit
-  `a1014486bc7427059694c40fb7a5e111bc970f82` since 2026-12-25 02:44 UTC.
+- All seven hosted engines run `0.1.57.dev94` from the `mrcall-desktop` commit
+  `cfcb2b4d30fcd8d75dac2d38f62e1e073c9fe94c`. Four roll back to dev93,
+  three to dev92; both rollback paths pass on a throwaway engine.
   A person can answer the selected mail from any mailbox of the profile. The draft
   stays in the primary mailbox. `cs draft-reply` needs `person_reply: 1` and compares
   nothing with Gmail. Upgrade the engine first and roll it back last.
@@ -28,11 +31,10 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 - The engine closes a task because its conversation is answered only in the
   step after mail sync. It requires a verified later reply and leaves the task
   open whenever closure is uncertain. An unsent draft closes nothing.
-- Both clones have live draft acceptance. Support has proof between our own addresses
-  as of 2026-12-25 00:21 UTC. The Outlook-format mail has a reply prepared with
-  `cs draft-reply`, sent with `cs draft-send`, verified in Sent and received. The task
-  closes at the next sync at 00:19:54 UTC. Evidence is in `mrcall-desktop`, main commit
-  `e0d809f0`, `docs/execution-plans/2026-12-24-draft-not-sent.md`.
+- Both clones pass live draft acceptance and real exchanges between controlled
+  addresses with a foreign Reply-To, one from another sender and one from the
+  clone's own mailbox: the draft, delivery and task closure pass. Outlook mail, an older participant and supplied text with Cc pass
+  independent draft readback and Trash checks. [Acceptance](execution-plans/2026-12-23-person-reply-never-refused.md).
 - A refused or failed scheduled read is a notice in `read-notices.json` with its
   reason and conversation when known. An effect on that conversation without a
   proven read fails the run. An effect with an unresolved target can also fail it.
@@ -41,17 +43,16 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 - Each clone's scheduled operator uses its own reviewed Claude Code 2.1.296 copy
   and the settings written by the kernel.
   [Build and settings contract](operator-runtime.md#the-scheduled-run-build-settings-and-engine-methods).
-- The `124-cs` scheduled operator runs on the Claude subscription at 06:00 UTC
-  daily, in draft mode, until 30 December. A one-time cron entry at 06:45 UTC on
-  30 December runs `scripts/after_reset_124.sh` in the `hb` repository. It restores
-  the schedule every two hours from 06:00 to 18:00 UTC and installs the mail
-  analysis job on the subscription.
-- The `mrcall-cs` Support operator is enabled since 2026-12-25 00:26 UTC. Cron
-  starts it at 06:50, 10:50, 14:50 and 18:50 UTC. It runs in draft mode on an API
-  key with a cap of USD 8 per run. All campaigns are excluded. The signup cron
-  line remains commented out.
-- The first cron-started ticks on 25 December examine two conversations each and create zero drafts; 23 Café and 11 Support conversations are deferred.
-  The [workset delivery plan](execution-plans/2026-12-25-more-customers-per-run.md) owns the candidate and next installed acceptance.
+- One maintained clone runs on the Claude subscription at 06:00 UTC daily, in
+  draft mode, until 30 December. A one-time cron entry at 06:45 UTC on 30 December
+  restores its schedule every two hours from 06:00 to 18:00 UTC and installs
+  subscription mail analysis.
+- The other maintained clone runs at 06:50, 10:50, 14:50 and 18:50 UTC in draft
+  mode on an API key with a cap of USD 8 per run. All campaigns are excluded.
+  The signup cron line remains commented out.
+- The [workset delivery plan](execution-plans/2026-12-25-more-customers-per-run.md)
+  owns the first ordinary runs on the installed four-place workset: 14:50 UTC
+  on 25 December and 06:00 UTC on 26 December. Neither has a verdict yet.
 - The ten-minute problem collector writes the inbox on both clones. The engine log
   backlog can delay engine problems, reported as `collector-lag`.
   [Monitoring contract](operator-observability.md).
@@ -66,12 +67,11 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
   `cs unanswered --json` exits 3 when assignment authority is incomplete and lists
   held work under `human_work` in `--all-buckets`.
 - The signup and win-back scripts `ext/signup_outreach.py` and `ext/winback_outreach.py`
-  in `mrcall-cs` import a module removed in kernel `v0.75.0`. Both fail and are off.
+  in the four-run clone import a module removed in kernel `v0.75.0`. Both fail and are off.
   The clone's harness backlog owns their repair and the missing human-takeover check.
-- Support's automatic mail analysis is off.
-- The [reply delivery plan](execution-plans/2026-12-23-person-reply-never-refused.md)
-  still records a pending final review and first-day engine spending check.
-  Real certified-mail preparation remains unverified.
+- Automatic mail analysis is off on that clone.
+- The [reply delivery](execution-plans/2026-12-23-person-reply-never-refused.md) is
+  complete. Real certified-mail preparation remains unverified.
 - The [harness backlog](harness-backlog.md) owns log retention, collector gaps,
   read receipt authentication, idle-run detection, permissions and inventory gaps.
   A fixed-template campaign can still return a previously classified reply.
@@ -95,8 +95,8 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## Next
 
-- Verify the next cron-started runs of both clones after reviewed v0.79.0 installation.
+- Judge the first ordinary cron-started runs of both clones on v0.79.0.
 - Repair log retention and the outreach scripts under their owning backlogs.
-- On 30 December verify the restored `124-cs` schedule and mail analysis job.
+- On 30 December verify the restored two-hourly schedule and mail analysis job.
   After that, verify scheduled cross-mailbox drafting with the marked calls and
   the engine release that reads them before releasing those holds.

@@ -117,6 +117,8 @@ LOCAL_CANDIDATE_TARGETS = {
 }
 
 IMMUTABLE_TAG_TARGETS = {
+    "v0.79.0": "515198fd6ae8024b74fa4c5d00c4521f74752fcc",
+    "v0.78.2": "a2906edb80f4c633f298e41e8742e1217524fe14",
     "v0.78.1": "03785fdc70f57ae7eef19031c88931bbbe92415a",
     "v0.78.0": "b844ddf78f97d75506bfba5b92cfc0bc17bbefaf",
     "v0.77.1": "feafef4a338095e291ae639904f63feb6075c907",

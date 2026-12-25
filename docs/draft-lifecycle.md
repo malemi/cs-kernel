@@ -27,21 +27,31 @@ calls, `system.capabilities` and `drafts.compose_reply`, and needs
 hold, an assignment, a later mail or a do-not-contact entry does not stop the
 draft.
 
-`--thread-id` goes to the engine as typed. The engine reads `<ID>` and its
-HTML-escaped form as one conversation and finds every other form only as it was
-stored. `cs thread ADDRESS` prints the stored IDs. `cs unanswered` prints the key
-that the kernel computes from the headers. That key differs from the stored ID
-when `References` is MIME-encoded, when an escaped ID stands inside brackets
-(`<&lt;ID&gt;>`) or when a line break separates two IDs.
+`--thread-id` goes to the engine as typed. The engine matches exact stored IDs
+and their plain/HTML-escaped equivalents. It also recovers legacy stored forms
+when the extracted identifier agrees with References, In-Reply-To or Message-ID,
+or a nonstandard stored key has matching References. This covers encoded, folded
+and commented identifiers without merging rows solely by surrounding text.
+`cs thread ADDRESS` prints stored IDs; `cs unanswered` prints computed keys.
 
 | Option | Effect |
 |---|---|
-| `--source-id ID` | Answers that mail and its sender from any mailbox of the profile, even if others wrote later. Without it the engine takes the newest answerable mail from outside across the conversation, preferring other correspondents over former mailbox users |
+| `--source-id ID` | Answers that mail from any mailbox of the profile, even if others wrote later. Without it the engine takes the newest answerable mail across the conversation, preferring other correspondents over former mailbox users |
 | `INSTRUCTION` | Guides the generated text. Without it the engine answers the selected mail |
 | `--body-file PATH` | Uses the UTF-8 text unchanged; `-` reads standard input. No model, published instructions or thread context is read. Excludes `INSTRUCTION` |
-| `--cc ADDRESS` | Replaces the customer's Cc. Repeatable. `--cc ''` copies nobody. Without it the customer's Cc is kept once per address, excluding the sender and every current or former address of the profile |
+| `--cc ADDRESS` | Replaces the customer's Cc. Repeatable. `--cc ''` copies nobody. Without it the customer's Cc is kept once per address, excluding the sender, To recipients and every current or former address of the profile |
 | `--replace HANDLE` | Overwrites the whole text and the recipients of that draft. The old draft goes to Trash |
 | `--check` | Runs the same admission, addressing and context code, calls no model and writes nothing |
+
+To contains the usable external addresses in Reply-To, deduplicated and excluding
+the profile's current and former addresses. If none are usable, To falls back to the sender.
+The result warns when To differs from the sender or some Reply-To entries are
+unusable. A mail sent from an own address with an external Reply-To is answerable.
+For a row stored before Reply-To was captured, the engine makes one bounded
+mailbox lookup of the selected mail (five seconds, using a separate connection).
+If no source is named and no other mail is answerable, it checks at most the
+three newest otherwise own-sender candidates. A failed lookup warns the person
+to check the recipient and uses the sender if the mail is answerable.
 
 Except on exit 2, standard output is one JSON object: the engine result plus
 `message` and `next_step`, and standard error says the same in words: the draft
@@ -61,10 +71,30 @@ warning with the matching entry. The person still decides whether to send.
 next steps. A cause outside the list is printed as the engine sent it. Text that
 was written and that no draft holds is returned in `unsaved_body` and printed,
 never stored or logged. A person's draft is never overwritten without
-`--replace`: an existing draft exits 3 and prints the exact command that
+`--replace`: a draft whose threading headers identify that mail exits 3 and prints the exact command that
 replaces it. A printed command begins with the program that is running, as the
 current folder reaches it, for example `.venv/bin/cs draft-reply …`. It runs as
 printed from the same folder.
+
+Reply threading uses identifiers extracted from the headers, skipping comments
+and surrounding words. References are bounded while In-Reply-To retains the
+answered mail. Drafts are matched by these identifiers, including escaped or
+encoded headers. A missing
+individual header produces a warning with the number of unreadable drafts.
+The engine reads the folder up to three times on new connections within about
+15 seconds. If it stays unreadable, a person's new reply can proceed with a
+warning that another draft may answer the same mail. A rejected mailbox login
+still prevents saving. Replacing a draft or recovering an interrupted request
+requires readable Drafts and refuses with `drafts_unreadable` when needed.
+Scheduled runs still require readable Drafts. An APPEND temporarily rejected
+by the server is retried within the same receipt. An uncertain effect retains
+its original receipt and must be reconciled before another attempt.
+
+The engine still refuses an unknown, changed or unanswerable source (including
+an own-only recipient or a certified receipt without the correspondent's mail),
+an invalid request, an inaccessible or mismatched profile, or a generation or
+mailbox write it cannot complete. Replacement also refuses a missing or
+unreadable named draft, a draft answering another mail, or one with attachments.
 
 Some certified mailboxes reject ordinary mail. A reply to a certified mail is
 drafted with a warning and can still fail when it is sent.
