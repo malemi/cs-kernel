@@ -14,9 +14,8 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## State now
 
-- **Latest release tag: `v0.79.0`; Current HEAD status: untagged.** This tree
-  prepares `v0.80.0`. Both
-  maintained clones pin and install the public tag at
+- **Latest release tag: `v0.80.0`; Current HEAD status: tagged as `v0.80.0`.** Both
+  maintained clones still pin and install `v0.79.0` at
   `515198fd6ae8024b74fa4c5d00c4521f74752fcc`. Both set
   `operator_workset_limit = 4`; installed FULL acceptance passes with the
   documented assignment-read qualification. Ordinary cron acceptance is pending.
