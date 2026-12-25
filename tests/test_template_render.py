@@ -58,7 +58,7 @@ BASE = dict(
     local_scripts_cron_denied=[],
 )
 SINGLE = {**BASE, "accounts": {"support": "UID123"}, "accounts_default": "support"}
-MULTI = {**BASE, "operator_workset_limit": 6, "accounts": {"support": "UID123", "founder": "UID999"},
+MULTI = {**BASE, "operator_workset_limit": 6, "colleague_addresses": "peer@example.test, teammate@example.test", "accounts": {"support": "UID123", "founder": "UID999"},
          "accounts_default": "support"}
 EMAIL_ACCOUNT = {
     **BASE,
@@ -96,7 +96,11 @@ for label, ctx in (("single-account", SINGLE), ("multi-account", MULTI),
             fails += 1
         if name == "manifest.toml.j2":
             try:
-                if tomllib.loads(out)["knobs"]["operator_workset_limit"] != ctx["operator_workset_limit"]:
+                knobs = tomllib.loads(out)["knobs"]
+                if knobs.get("colleague_addresses") != ctx.get("colleague_addresses", ""):
+                    print(f"  FAIL colleague addresses [{label}] {name}")
+                    fails += 1
+                if knobs["operator_workset_limit"] != ctx["operator_workset_limit"]:
                     print(f"  FAIL workset limit [{label}] {name}")
                     fails += 1
             except tomllib.TOMLDecodeError as e:

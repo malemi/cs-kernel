@@ -81,7 +81,8 @@ Run after the optional catch-up:
 The first result contains drafts, open engine tasks with their ids/reasons/
 actions/sources, human takeovers, out-of-band closures, campaign state, and the
 last scheduled-run lines. The second contains all conversation buckets —
-`open`, `resumed`, `automatic`, `courtesy`, `handled`, and `escalated` — plus
+`open`, `resumed`, `automatic`, `courtesy`, `handled`, `escalated` and optional
+`colleague_review` — plus
 degradation notes. Do not replace either result with the human renderer.
 
 {% if producer_adapter != 'none' %}
@@ -118,7 +119,8 @@ degradation notes.
 
 Include `open` and `resumed` conversations as attention candidates. Carry
 `automatic`, `courtesy`, `handled`, and human-takeover rows as audit evidence so
-they cannot disappear or be re-raised from memory.
+they cannot disappear or be re-raised from memory. Carry every `colleague_review`
+row into the human report as unresolved colleague mail requiring inspection.
 
 ## 7. Read the current conversation for every candidate
 

@@ -464,6 +464,34 @@ def reconcile(
     return rows, notes
 
 
+def qualify_colleague_answers(originals, drafts, inbound, replies, views, colleagues=()):
+    from .unanswered import colleague_answer
+    for row in drafts:
+        if row.get("verdict") not in ("ready", "overtaken"):
+            continue
+        original = next((o for o in originals if (o["mailbox_id"], o["id"]) == (row["mailbox_id"], row["draft_id"])), None)
+        source_id = normalize_key(original.get("in_reply_to")) if original else ""
+        if not source_id:
+            continue
+        customers = set(row.get("recipients", ())) | set(row.get("cc_recipients", ()))
+        for field in ("to", "cc", "bcc", "to_addresses", "cc_addresses", "bcc_addresses"):
+            customers.update(_recipient_set(original.get(field)))
+        customers.difference_update(colleagues)
+        messages = [m for m in inbound if m.get("thread_key") == row.get("thread_key") and m["email"] in customers]
+        if not customers or not any(normalize_key(m.get("message_id")) == source_id for m in messages):
+            continue
+        answers = {}
+        for customer in sorted(customers):
+            received = [m for m in messages if m["email"] == customer]
+            if not received or not (reply := colleague_answer(max(received, key=lambda m: m["date"]), replies, views, received)):
+                break
+            answers[customer] = reply
+        else:
+            row.update(verdict="superseded", signal="; ".join(
+                f"Answered by {reply['email']} to {customer} at {_iso(reply['date'])}" for customer, reply in answers.items()),
+                signal_at=_iso(max(reply["date"] for reply in answers.values())))
+
+
 def split(rows: list[dict]) -> tuple[list[dict], list[dict]]:
     """`(ready, re_decide)` — the two blocks the review prints."""
     ready = [r for r in rows if r.get("verdict") == "ready"]

@@ -446,7 +446,9 @@ Rules for the report:
   no-op tick is a correct, expected result, not a problem.
 - The escalations list is the union of: triage escalations, campaign
   escalations, every draft step 4c found to re-decide (with its handles and
-  its verdict), and any out-of-scope item from step 5 you declined to do.
+  its verdict), any out-of-scope item from step 5 you declined to do, and
+  every unresolved `colleague_review` row (sender, conversation when known,
+  and subject for human inspection).
   If there are none, omit the `Escalations` section entirely.
 - When the discovery carries `local_state_error`, this clone could not read
   which contacts a person took over, which were answered elsewhere or which

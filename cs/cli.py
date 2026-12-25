@@ -521,6 +521,7 @@ def cmd_unanswered(args) -> int:
     rows, held, mine = d["open"], d["handled"], d["escalated"]
     resumed, automatic = d.get("resumed") or [], d.get("automatic") or []
     courtesy = d.get("courtesy") or []
+    colleague_review = d.get("colleague_review") or []
     crm_note = None
     if getattr(args, "crm", False):
         # One lookup per open sender through the CRM port. Opt-in because it
@@ -608,7 +609,7 @@ def cmd_unanswered(args) -> int:
         # Suppressed entirely when the mailbox read failed: "no unanswered
         # inbound" is a POSITIVE claim about an empty queue, and the `!!` footer
         # below would then be retracting a headline we had no business printing.
-        extra = len(mine) + len(held) + len(resumed) + len(automatic) + len(courtesy)
+        extra = len(mine) + len(held) + len(resumed) + len(automatic) + len(courtesy) + len(colleague_review)
         print(f"no unanswered inbound in the last {args.days} days"
               + (f" beyond the {extra} listed below" if extra else ""))
     elif crm_note is not None or not getattr(args, "crm", False):
@@ -690,19 +691,23 @@ def cmd_unanswered(args) -> int:
         for r in automatic:
             print(f"  {r['email']:38.38} {r['days_waiting']:>4}d  "
                   f"{(r['subject'] or '')[:52]}")
+    if colleague_review:
+        print(f"\ncolleague mail requiring human review ({len(colleague_review)}):")
+        for row in colleague_review:
+            print(f"  {row['email']} | {row['last_inbound_date']} | {row['subject']} | {row['thread_key']}")
     if courtesy:
         # We answered, they said thank you. The ENGINE decided that, per
         # message, and its own words for why ride on the row — so a verdict the
         # operator disagrees with is both VISIBLE and reportable where the
         # judgement lives. Printed last and never dropped: this is the section
         # whose whole purpose is that the queue above it stopped carrying them.
-        print(f"\nclosing courtesy, per the engine — nothing owed "
+        print(f"\n{'settled conversations' if any(r.get('state') == 'answered' for r in courtesy) else 'closing courtesy, per the engine — nothing owed'} "
               f"({len(courtesy)}):")
         for r in courtesy:
             why = (r.get("reason") or "").strip()
             print(f"  {r['email']:38.38} {r['days_waiting']:>4}d  "
                   f"{(r['subject'] or '')[:36]}"
-                  + (f"  — {why[:44]}" if why else ""))
+                  + (f"  — {why if r.get('state') == 'answered' else why[:44]}" if why else ""))
     if d.get("note"):
         # Say it. A sweep whose engine was asleep read every conversation the
         # way it did before it could ask — every message needing a reply, no

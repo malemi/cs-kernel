@@ -18,7 +18,7 @@ from typing import Any
 from . import rpc
 from .observability_causal import ASSIGNMENT_AUTHORITY_REASONS
 
-METHODS = frozenset({"tasks.assignment.project", "emails.list_by_thread"})
+METHODS = frozenset({"tasks.assignment.project", "emails.list_by_thread", "system.capabilities"})
 BATCH_SECONDS = 90
 REQUEST_SECONDS = 60
 ASSIGNMENT_REQUEST_SECONDS = 150
@@ -35,7 +35,7 @@ class ReadOutcome:
     completion: dict | None = None
 
 
-CAUSES = {'remote_invalid_params', 'remote_error', 'SOURCE_UNAVAILABLE', 'request_timeout', 'batch_deadline', 'shared_deadline', 'worker_timeout', 'connection_failure', 'transport_unavailable', 'connection_setup_timeout', 'account_timeout_deferred', 'capacity_timeout_deferred', 'read_deferred_after_failure'} | ASSIGNMENT_AUTHORITY_REASONS
+CAUSES = {'remote_invalid_params', 'remote_error', 'SOURCE_UNAVAILABLE', 'request_timeout', 'batch_deadline', 'shared_deadline', 'worker_timeout', 'connection_failure', 'transport_unavailable', 'connection_setup_timeout', 'account_timeout_deferred', 'capacity_timeout_deferred', 'read_deferred_after_failure', 'parallel_capability_unavailable', 'parallel_token_unavailable'} | ASSIGNMENT_AUTHORITY_REASONS
 BOUND_ORIGINS = {'request_timeout', 'batch_deadline', 'shared_deadline', 'not_attempted'}
 
 
@@ -98,7 +98,13 @@ async def _close(client):
             await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), CLOSE_SECONDS)
 
 
-async def _read(settings, method, requests, request_timeout, batch_timeout, deadline, token_cache=None, deadline_origin='shared_deadline'):
+def parallel_capable(value):
+    return (isinstance(value, dict) and type(value.get("scheduled_copy_reads")) is int
+            and value["scheduled_copy_reads"] == 1 and type(value.get("scheduled_projection_parallelism")) is int
+            and value["scheduled_projection_parallelism"] == 4)
+
+
+async def _read(settings, method, requests, request_timeout, batch_timeout, deadline, token_cache=None, deadline_origin='shared_deadline', *, require_parallel=False):
     started = time.monotonic()
     batch_limit = started + batch_timeout
     limit = min(batch_limit, deadline - 2 * CLOSE_SECONDS) if deadline is not None else batch_limit
@@ -139,14 +145,32 @@ async def _read(settings, method, requests, request_timeout, batch_timeout, dead
                     fatal.set()
                     return
 
+    def reject_parallel(cause):
+        return {key: ReadOutcome(error=RuntimeError("parallel read admission unavailable"),
+            diagnostic=diagnostic(cause, started, limit-started, limit-time.monotonic(), bound_origin=origin))
+            for key in requests}
+
     try:
         token = (token_cache or {}).get(settings.engine_owner_uid)
         if not _cacheable(token, limit - time.monotonic() + 2 * CLOSE_SECONDS):
+            if require_parallel:
+                return reject_parallel('parallel_token_unavailable')
             token = rpc.auth.get_id_token(settings)
             if token_cache is not None:
                 token_cache[settings.engine_owner_uid] = token
         client = rpc.EngineClient(settings, id_token=token, scheduled_reads=True)
         await asyncio.wait_for(client.__aenter__(), max(0.001, limit - time.monotonic()))
+        if require_parallel:
+            from .interactive_draft import scheduled
+            if method != "tasks.assignment.project" or not scheduled() or settings.cs_triage_mode != "draft":
+                return reject_parallel('parallel_capability_unavailable')
+            try:
+                bound = min(2, max(0.001, limit - time.monotonic()))
+                caps = await asyncio.wait_for(client.call("system.capabilities", {}, timeout=bound), bound)
+            except Exception:
+                return reject_parallel('parallel_capability_unavailable')
+            if not parallel_capable(caps):
+                return reject_parallel('parallel_capability_unavailable')
         if time.monotonic() < limit:
             workers = [asyncio.create_task(worker()) for _ in range(min(CONCURRENCY, len(requests)))]
             finished = asyncio.gather(*workers)
@@ -229,12 +253,12 @@ def _cleanup_process(process, limit, owned_process_group, worker_start_ticks=Non
 
 def read_many(settings, method: str, requests: dict, *, request_timeout: float = REQUEST_SECONDS,
               batch_timeout: float = BATCH_SECONDS, deadline: float | None = None,
-              token_cache: dict | None = None, owned_process_group: int | None = None) -> dict:
+              token_cache: dict | None = None, owned_process_group: int | None = None, require_parallel: bool = False) -> dict:
     """Read each key once; failures never imply absence or authorize action."""
     if owned_process_group is not None and (type(owned_process_group) is not int
             or owned_process_group != os.getpid() or os.getpgrp() != owned_process_group):
         raise ValueError('read worker group is not owned')
-    if method not in METHODS:
+    if method not in METHODS or type(require_parallel) is not bool or (require_parallel and method != "tasks.assignment.project"):
         raise ValueError("method is not an allowed batch read")
     if any(not math.isfinite(value) or value <= 0 for value in (request_timeout, batch_timeout)):
         raise ValueError("read timeouts must be finite and positive")
@@ -259,7 +283,8 @@ def read_many(settings, method: str, requests: dict, *, request_timeout: float =
         payload = json.dumps({"settings": settings.model_dump(mode="json"), "method": method,
             "requests": requests, "request_timeout": request_timeout, "batch_timeout": batch_timeout,
             "deadline": limit - 2 * CLOSE_SECONDS, "token": token if _cacheable(token, limit - time.monotonic()) else None,
-            "close_seconds": CLOSE_SECONDS, "request_seconds": request_timeout, "deadline_origin": origin}).encode()
+            "close_seconds": CLOSE_SECONDS, "request_seconds": request_timeout, "deadline_origin": origin,
+            **({"require_parallel": True} if require_parallel else {})}).encode()
         process = subprocess.Popen(READ_COMMAND, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, start_new_session=owned_process_group is None,
             env=dict(os.environ, CS_DIAGNOSTIC_CONTEXT=json.dumps(observability.current_context())))
@@ -305,7 +330,8 @@ def read_many(settings, method: str, requests: dict, *, request_timeout: float =
 def _isolated_main():
     from .config import Settings
     payload = json.load(sys.stdin)
-    if payload["method"] not in METHODS:
+    if (payload["method"] not in METHODS or type(payload.get("require_parallel", False)) is not bool
+            or (payload.get("require_parallel") and payload["method"] != "tasks.assignment.project")):
         raise ValueError("method is not an allowed batch read")
     global CLOSE_SECONDS, REQUEST_SECONDS
     CLOSE_SECONDS = payload["close_seconds"]
@@ -319,7 +345,8 @@ def _isolated_main():
     with (observability.context({**diagnostic_context, "parent_span_id": diagnostic_context.get("span_id"), "span_id": None})
           if diagnostic_context else nullcontext()):
         outcomes = asyncio.run(_read(selected, payload["method"], payload["requests"], payload["request_timeout"],
-            payload["batch_timeout"], payload["deadline"], cache, payload.get("deadline_origin", "shared_deadline")))
+            payload["batch_timeout"], payload["deadline"], cache, payload.get("deadline_origin", "shared_deadline"),
+            require_parallel=payload.get("require_parallel", False)))
     rows = {key: {"value": outcome.value, "error": "timeout" if isinstance(outcome.error, TimeoutError)
         else "connection" if isinstance(outcome.error, ConnectionError) else "unavailable" if outcome.error is not None else None, "diagnostic": outcome.diagnostic}
         for key, outcome in outcomes.items()}

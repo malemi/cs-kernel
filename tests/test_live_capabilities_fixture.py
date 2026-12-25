@@ -25,7 +25,19 @@ from capabilities_events import (audit_tools, final_text, loaded, read_coverage,
 
 class CodexConfigTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        # A test runner may use a temporary directory inside a Git checkout.
+        # Private snapshot fixtures need a real location outside every checkout.
+        for directory in (Path(tempfile.gettempdir()), Path('/dev/shm'), Path('/var/tmp')):
+            directory = directory.resolve()
+            if any((parent / '.git').exists() for parent in (directory, *directory.parents)):
+                continue
+            try:
+                self.tmp = tempfile.TemporaryDirectory(dir=directory)
+                break
+            except OSError:
+                continue
+        else:
+            self.fail('Codex snapshot tests require a writable temporary directory outside Git')
         self.root = Path(self.tmp.name)
         self.clone = self.root / 'clone'
         self.clone.mkdir()

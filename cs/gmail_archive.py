@@ -30,7 +30,7 @@ from html.parser import HTMLParser
 
 from .config import Settings
 from .imap_connection import _imap
-from .thread_key import thread_key
+from .thread_key import normalize_key, thread_key
 
 
 def _parse_date(raw):
@@ -71,19 +71,23 @@ class SearchFailed(Exception):
     """A header SEARCH was refused, so matching messages could not be read."""
 
 
-def _fetch_headers(M, ids, chunk: int = 200, *, provider_identity: bool = False):
+def _fetch_headers(M, ids, chunk: int = 200, *, provider_identity: bool = False, colleague_sweep=False):
     """Batch BODY.PEEK header FETCH over a list of UID byte-strings, yielding
     parsed email.message objects. One FETCH per `chunk` UIDs (not one per UID) —
     the bulk path. Read-only (PEEK).
 
     Raises `ChunkFetchFailed` if any chunk comes back non-OK."""
     out = []
+    if colleague_sweep and (len(set(ids)) != len(ids) or any(not uid.isdigit() for uid in ids)):
+        raise ChunkFetchFailed("invalid sweep UID inventory")
     for i in range(0, len(ids), chunk):
         batch = ids[i : i + chunk]
         typ, data = M.uid(
             "FETCH",
             b",".join(batch),
-            ("(UID " if provider_identity else "(") + "BODY.PEEK[HEADER.FIELDS (DATE FROM TO CC BCC SUBJECT MESSAGE-ID REFERENCES IN-REPLY-TO)])",
+            ("(UID X-GM-LABELS " if colleague_sweep else "(UID " if provider_identity else "(")
+            + "BODY.PEEK[HEADER.FIELDS (DATE FROM TO CC BCC SUBJECT MESSAGE-ID REFERENCES IN-REPLY-TO"
+            + (" AUTO-SUBMITTED X-AUTOREPLY X-AUTORESPOND X-AUTO-RESPONSE-SUPPRESS PRECEDENCE RETURN-PATH X-FAILED-RECIPIENTS CONTENT-TYPE X-MS-EXCHANGE-GENERATED-MESSAGE-SOURCE" if colleague_sweep else "") + ")])",
         )
         if typ != "OK" or not data:
             raise ChunkFetchFailed(
@@ -93,11 +97,19 @@ def _fetch_headers(M, ids, chunk: int = 200, *, provider_identity: bool = False)
         for part in data:
             if isinstance(part, tuple) and part[1]:
                 header = email.message_from_bytes(part[1], policy=policy.default)
-                if provider_identity:
-                    uids = re.findall(rb"\bUID\s+(\d+)\b", part[0] or b"", re.I)
+                metadata = part[0] or b""
+                if colleague_sweep:
+                    labels = re.search(rb'\bX-GM-LABELS\s+\((?:[^"()]|"[^"\\]*(?:\\.[^"\\]*)*")*\)\s', metadata, re.I)
+                    header._delivered = bool(labels) and not re.search(rb"\\(?:Draft|Spam|Trash)\b", labels[0], re.I)
+                    if labels:
+                        metadata = metadata[:labels.start()] + b" " + metadata[labels.end():]
+                if provider_identity or colleague_sweep:
+                    uids = re.findall(rb"\bUID\s+(\d+)\b", metadata, re.I)
                     header._provider_uid = (uids[0].decode() if len(uids) == 1
                                             and uids[0] in batch else None)
                 out.append(header)
+    if colleague_sweep and (len(out) != len(ids) or {h._provider_uid for h in out} != {uid.decode() for uid in ids}):
+        raise ChunkFetchFailed("sweep header UID coverage is incomplete or ambiguous")
     return out
 
 
@@ -484,10 +496,13 @@ def inbound_recent(settings: Settings, days: int) -> list[dict]:
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(days=days)
     self_addr = (settings.email_address or "").strip().lower()
+    colleagues = getattr(settings, "colleague_address_set", set())
     M = _imap(settings)
     try:
         allm = _find_folder(M, "\\all", "[Gmail]/All Mail")
-        M.select(f'"{allm}"', readonly=True)
+        selected = M.select(f'"{allm}"', readonly=True)
+        if colleagues and (not selected or selected[0] != "OK"):
+            raise ChunkFetchFailed("All Mail SELECT failed")
         try:
             validity_type, validity_data = M.response("UIDVALIDITY")
             validity = (validity_data[0].decode() if isinstance(validity_data[0], bytes)
@@ -497,9 +512,11 @@ def inbound_recent(settings: Settings, days: int) -> list[dict]:
         except (AttributeError, TypeError, ValueError, IndexError):
             validity = None
         typ, d = M.uid("SEARCH", None, "SINCE", _imap_since(cutoff - timedelta(days=3)))
+        if colleagues and (typ != "OK" or not d or len(d) != 1 or not isinstance(d[0], bytes)):
+            raise ChunkFetchFailed("All Mail SEARCH failed or malformed")
         ids = d[0].split() if d and d[0] else []
         out = []
-        for h in _fetch_headers(M, ids, provider_identity=True):
+        for h in _fetch_headers(M, ids, provider_identity=True, colleague_sweep=bool(colleagues)):
             dt = _parse_date(h.get("Date"))
             if dt is None or dt < cutoff:
                 continue
@@ -520,6 +537,17 @@ def inbound_recent(settings: Settings, days: int) -> list[dict]:
                     "thread_key": thread_key(
                         h.get("Message-ID"), h.get("References"), h.get("In-Reply-To")
                     ),
+                    **({"in_reply_to": normalize_key(h.get("In-Reply-To")), "references": normalize_key(h.get("References")),
+                        "identity_clear": not _identity_header_issues(h)} if colleagues else {}),
+                    **({"is_colleague": True, "to": [a.strip().lower() for _, a in
+                        getaddresses(h.get_all("To", []) + h.get_all("Cc", [])) if a.strip()]}
+                       if addr in colleagues and h._delivered and h.get("Message-ID")
+                       and (h.get("References") or h.get("In-Reply-To")) and not _identity_header_issues(h)
+                       and all(str(v).strip().lower() == "no" for v in h.get_all("Auto-Submitted", []))
+                       and not any(h.get(k) for k in ("X-Autoreply", "X-Autorespond", "X-Auto-Response-Suppress",
+                                   "Precedence", "X-Failed-Recipients", "X-MS-Exchange-Generated-Message-Source"))
+                       and str(h.get("Return-Path", "unknown")).strip() not in ("", "<>")
+                       and h.get_content_type() != "multipart/report" else {}),
                 }
             )
         return out
@@ -872,14 +900,21 @@ def sent_recent(settings: Settings, days: int) -> list[dict]:
     for the colleague who was only in Cc."""
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(days=days)
+    colleagues = getattr(settings, "colleague_address_set", set())
     M = _imap(settings)
     try:
         sent = _find_folder(M, "\\sent", "[Gmail]/Sent Mail")
-        M.select(f'"{sent}"', readonly=True)
+        selected = M.select(f'"{sent}"', readonly=True)
+        if colleagues and (not selected or selected[0] != "OK"):
+            raise ChunkFetchFailed("Sent SELECT failed")
         typ, d = M.uid("SEARCH", None, "SINCE", _imap_since(cutoff - timedelta(days=3)))
+        if colleagues and (typ != "OK" or not d or len(d) != 1 or not isinstance(d[0], bytes)):
+            raise ChunkFetchFailed("Sent SEARCH failed or malformed")
         ids = d[0].split() if d and d[0] else []
         out = []
-        for h in _fetch_headers(M, ids):
+        for h in _fetch_headers(M, ids, colleague_sweep=bool(colleagues)):
+            if colleagues and parseaddr(h.get("From") or "")[1].strip().lower() in colleagues:
+                continue
             dt = _parse_date(h.get("Date"))
             if dt is None or dt < cutoff:
                 continue

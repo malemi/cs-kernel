@@ -72,6 +72,7 @@ excluded_campaign = "legacy-campaign"
 [knobs]
 cs_triage_mode = "send"
 operator_workset_limit = 6
+colleague_addresses = "peer@example.test, teammate@example.test"
 """
 
 SECRET_PW = "sandbox-password-do-not-print"
@@ -236,6 +237,8 @@ def main() -> int:
         )
         assert f["operator_workset_limit"]["value"] == 6
         assert f["operator_workset_limit"]["origin"] == "manifest.toml [knobs].operator_workset_limit"
+        assert f["colleague_addresses"]["value"] == "peer@example.test, teammate@example.test"
+        assert f["colleague_addresses"]["origin"] == "manifest.toml [knobs].colleague_addresses"
         assert f["engine_owner_uid"]["origin"] == "manifest.toml [engine].owner_uid"
         assert f["accounts_default"]["origin"] == "manifest.toml [engine.accounts].default"
         assert f["excluded_campaign"]["value"] == "legacy-campaign"

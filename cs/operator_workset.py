@@ -240,7 +240,7 @@ def _held_by_company(assignment, owner, configured_accounts):
                for key in ('actor_uid', 'source_owner_uid'))
 
 
-def _inventory(discovery, observations, owner, configured_accounts=None):
+def _inventory(discovery, observations, owner, configured_accounts=None, colleagues=()):
     if (not isinstance(discovery, dict) or 'read_incomplete' not in discovery
             or discovery['read_incomplete'] is not None or type(discovery.get('assignment_incomplete')) is not bool
             or not isinstance(discovery.get('local_state_error'), (str, type(None)))
@@ -250,7 +250,9 @@ def _inventory(discovery, observations, owner, configured_accounts=None):
     if not isinstance(configured_accounts, dict) or any(not isinstance(value, str) or not value for value in configured_accounts.values()):
         raise ValueError('invalid configured assignment accounts')
     candidates, held, blocked, addresses = {}, [], set(), set()
+    colleagues = set(colleagues)
     review = observations['review']
+    answered = {(_root(row), row.get('email')) for row in discovery.get('courtesy', []) if row.get('state') == 'answered'}
     fresh = discovery['open'] + discovery['resumed']
     fresh_roots = {_root(row) for row in fresh}
     fresh_contacts = {address for row in fresh for address in _row_addresses({'email': row.get('email')})}
@@ -339,7 +341,19 @@ def _inventory(discovery, observations, owner, configured_accounts=None):
             held.append({'thread_key': None, 'reason': 'missing_exact_root', 'source': source,
                          'identity': str(row.get('id') or row.get('uid') or row.get('task_id') or '')})
             return
-        if root in blocked or _row_addresses(row) & addresses:
+        contacts = _row_addresses(row)
+        reply_contacts = _row_addresses({key: row.get(key) for key in ('email', 'contact_email', 'to', 'to_addresses', 'to_display')}) or contacts
+        if reply_contacts and reply_contacts <= colleagues:
+            held.append({'thread_key': root, 'reason': 'colleague_contact', 'source': source})
+            return
+        if source == 'review' and answered:
+            original = next((item for item in review.get('mailbox_drafts', []) if (item.get('mailbox_id'), item.get('id'))
+                             == (row.get('mailbox_id'), row.get('draft_id'))), {})
+            contacts.update(_row_addresses(original))
+        contacts.difference_update(colleagues)
+        if source != 'discovery' and contacts and all((root, a) in answered for a in contacts):
+            return
+        if root in blocked or contacts & addresses:
             held.append({'thread_key': root, 'reason': 'fresh_discovery_hold', 'source': source})
             return
         item = candidates.setdefault(root, {'revisions': [], 'sources': [], 'date': 0.0, 'contacts': []})
@@ -347,7 +361,7 @@ def _inventory(discovery, observations, owner, configured_accounts=None):
             raw = row.get(field)
             values = raw if isinstance(raw, list) else [raw]
             for _, address in getaddresses([value for value in values if isinstance(value, str)]):
-                if re.fullmatch(r'[^\s@<>]+@[^\s@<>]+', address):
+                if re.fullmatch(r'[^\s@<>]+@[^\s@<>]+', address) and address.lower() not in colleagues:
                     item['contacts'].append(_hash(address.lower()))
         item['revisions'].append(revision)
         if source not in item['sources']:
@@ -509,7 +523,7 @@ def reserve(settings, discovery):
                     or record['source'] != source or record['digest'] != _hash(record['payload'])):
                 raise ValueError('foreign source')
             observations[source] = record['payload']
-        candidates, held = _inventory(discovery, observations, context['owner_uid'], getattr(settings, 'account_map', {}))
+        candidates, held = _inventory(discovery, observations, context['owner_uid'], getattr(settings, 'account_map', {}), getattr(settings, 'colleague_address_set', set()))
         digest = _hash([discovery, observations])
         limit = context.get('workset_limit', getattr(settings, 'operator_workset_limit', WORKSET_DEFAULT))
         with _cursor_lock(settings) as cursor_dir:
@@ -560,7 +574,7 @@ def reserve(settings, discovery):
             for deferred_row in result['deferred']:
                 diagnostic_emit(settings, 'selection', 'deferred', reason='none', root_id=deferred_row['thread_key'], request_revision=candidates[deferred_row['thread_key']]['revision'])
             for held_row in held:
-                diagnostic_emit(settings, 'authority', 'held', reason='policy-hold' if held_row.get('reason') in {'human_work','escalated','handled','fresh_discovery_hold'} else 'incomplete-input', root_id=held_row.get('thread_key'))
+                diagnostic_emit(settings, 'authority', 'held', reason='policy-hold' if held_row.get('reason') in {'human_work','escalated','handled','fresh_discovery_hold','colleague_contact'} else 'incomplete-input', root_id=held_row.get('thread_key'))
             return result
     except Exception as exc:
         raise WorksetError('workset reservation incomplete or unsafe') from exc
@@ -757,7 +771,7 @@ def _verified_selection(settings, context=None, child_identity=None, *, evidence
         public = original.pop('triage_workset')
         if reservation['digest'] != _hash([original, observations]):
             raise ValueError('discovery revision changed')
-        candidates, held = _inventory(original, observations, context['owner_uid'], getattr(settings, 'account_map', {}))
+        candidates, held = _inventory(original, observations, context['owner_uid'], getattr(settings, 'account_map', {}), getattr(settings, 'colleague_address_set', set()))
         mapping = {_hash(root): root for root in candidates}
         selected = reservation['selected']
         if (not isinstance(selected, list) or not 1 <= len(selected) <= limit

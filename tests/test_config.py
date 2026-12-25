@@ -48,6 +48,7 @@ print(json.dumps({
     "excluded_campaign": s.excluded_campaign,
     "dedup_days": s.dedup_days,
     "operator_workset_limit": s.operator_workset_limit,
+    "colleague_addresses": sorted(s.colleague_address_set),
     "timezone": s.timezone,
     "sms_hour": s.sms_hour,
     "reminder_max": s.reminder_max,
@@ -92,6 +93,7 @@ excluded_campaign = "legacy-campaign"
 
 [knobs]
 operator_workset_limit = 6
+colleague_addresses = "  Peer@Example.test, , peer@example.test, team@elsewhere.test "
 dedup_days = 21
 timezone = "Europe/Madrid"
 sms_hour = 19
@@ -151,6 +153,7 @@ def test_operator_workset_limit_manifest_and_settings_validation():
 
 def main() -> int:
     test_operator_workset_limit_manifest_and_settings_validation()
+    assert Settings(_env_file=()).colleague_address_set == set()
     with tempfile.TemporaryDirectory() as td:
         home = Path(td, "home"); home.mkdir()
         repo = Path(td, "repo"); repo.mkdir()
@@ -169,6 +172,11 @@ def main() -> int:
 
         env = _clean_env(home)
         d = _dump(repo, env)
+        assert d["colleague_addresses"] == ["peer@example.test", "team@elsewhere.test"]
+        assert _dump(repo, {**env, "CS_COLLEAGUE_ADDRESSES": "new@example.test"})["colleague_addresses"] == ["new@example.test"]
+        assert _dump(repo, {**env, "CS_COLLEAGUE_ADDRESSES": ""})["colleague_addresses"] == []
+        from cs.project_init import load_existing_config
+        assert load_existing_config(repo)["colleague_addresses"].strip() == "Peer@Example.test, , peer@example.test, team@elsewhere.test"
 
         # -- derived paths, all under the sandbox HOME's ~/.<slug>-cs --
         assert d["state_dir"] == str(state), d["state_dir"]

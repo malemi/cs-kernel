@@ -81,6 +81,8 @@ reminder_max = {{ reminder_max }}
 # address emits a new sender name every time. Write them as narrowly as the
 # noise allows; this list decides who is never a customer.
 system_senders = {{ system_senders | toml_quote }}
+# Exact comma-separated colleague sender addresses; mirror in engine settings.
+colleague_addresses = {{ colleague_addresses | default("") | toml_quote }}
 # The model-output send guard (cs/send_guard.py). These two are the only part
 # of it that is per-company: how short a composed body may be before the guard
 # refuses it, and extra phrases this company never wants to send. The banned

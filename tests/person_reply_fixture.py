@@ -117,11 +117,12 @@ class Engine:
 
 
 def settings(**changes):
-    return config.Settings(_env_file=(), email_address=OWN, engine_owner_uid='fixture-owner', slug='fixture',
-                           engine_ws_url='wss://engine.example', cs_triage_mode='draft', **changes)
+    return config.Settings(_env_file=(), **(dict(email_address=OWN, engine_owner_uid='fixture-owner', slug='fixture',
+                           engine_ws_url='wss://engine.example', cs_triage_mode='draft') | changes))
 
 
-def run(engine, *arguments, home=None, changes=None, messages=(), env=None, stdin=None, gmail_reader=None):
+def run(engine, *arguments, home=None, changes=None, messages=(), env=None, stdin=None, gmail_reader=None,
+        command='draft-reply'):
     """Run the real command line; return its exit code, JSON object and spoken text.
 
     Every path of the clone derives from HOME, so a test never touches a real one.
@@ -129,7 +130,7 @@ def run(engine, *arguments, home=None, changes=None, messages=(), env=None, stdi
     if home is None:
         with tempfile.TemporaryDirectory() as home:
             return run(engine, *arguments, home=home, changes=changes, messages=messages, env=env, stdin=stdin,
-                       gmail_reader=gmail_reader)
+                       gmail_reader=gmail_reader, command=command)
 
     def read(chosen, address, **options):
         options['observation']['inventory_complete'] = True
@@ -147,7 +148,7 @@ def run(engine, *arguments, home=None, changes=None, messages=(), env=None, stdi
         stack.enter_context(contextlib.redirect_stdout(out))
         stack.enter_context(contextlib.redirect_stderr(err))
         try:
-            code = cli.main(['draft-reply', *arguments])
+            code = cli.main([command, *arguments])
         except SystemExit as stop:
             code = stop.code
     text = out.getvalue()

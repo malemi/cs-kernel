@@ -66,14 +66,14 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # v0.23.0 an entry may be an fnmatch PATTERN, so one line can hide a whole
     # domain, and the verb whose entire job is "the settings actually in force"
     # was silent about it: an invisible filter is indistinguishable from a bug.
-    ("Never a customer", ("system_senders",)),
+    ("Never a customer", ("system_senders", "colleague_addresses")),
 )
 
 # Comma-separated settings. Printed with a space after each comma so several
 # values stay readable on one line — a reader scanning for "is batch2 excluded?"
 # must not have to parse `a,b` by eye. The stored value is untouched.
 LIST_FIELDS: frozenset[str] = frozenset(
-    {"excluded_campaign", "system_senders", "read_mailboxes"}
+    {"excluded_campaign", "system_senders", "read_mailboxes", "colleague_addresses"}
 )
 
 # Never print the value of these — presence only. `firebase_web_api_key` is a
@@ -154,6 +154,7 @@ MANIFEST_KEYS: dict[str, tuple[str, ...]] = {
     "sms_hour": ("knobs", "sms_hour"),
     "reminder_max": ("knobs", "reminder_max"),
     "system_senders": ("knobs", "system_senders"),
+    "colleague_addresses": ("knobs", "colleague_addresses"),
     "send_guard_min_chars": ("knobs", "send_guard_min_chars"),
     "send_guard_banned_phrases": ("knobs", "send_guard_banned_phrases"),
     "sms_enabled": ("sms", "enabled"),

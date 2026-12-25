@@ -59,6 +59,7 @@ TEMPLATE_DEFAULTS = {
     "cron_fallback_model": "",
     "cron_fallback_budget_usd": 0.0,
     "operator_workset_limit": manifest_mod.WORKSET_DEFAULT,
+    "colleague_addresses": "",
 }
 
 
@@ -344,6 +345,7 @@ def load_existing_config(target_dir: Path) -> dict:
         "sms_hour": m.knobs.sms_hour,
         "reminder_max": m.knobs.reminder_max,
         "system_senders": m.knobs.system_senders,
+        "colleague_addresses": m.knobs.colleague_addresses,
         "send_guard_min_chars": m.knobs.send_guard_min_chars,
         "send_guard_banned_phrases": m.knobs.send_guard_banned_phrases,
         "sms_enabled": m.sms.enabled,
@@ -782,6 +784,7 @@ def collect_config(advanced: bool = False, existing: dict | None = None,
     config["system_senders"] = _default(
         existing, "system_senders", _knob_defaults.system_senders
     )
+    config["colleague_addresses"] = _default(existing, "colleague_addresses", "")
     config["send_guard_min_chars"] = _default(
         existing, "send_guard_min_chars", _knob_defaults.send_guard_min_chars
     )

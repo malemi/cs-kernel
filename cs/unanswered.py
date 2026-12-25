@@ -104,6 +104,7 @@ from contextlib import nullcontext
 
 import hashlib
 import json
+import re
 import time
 from datetime import datetime, timezone
 
@@ -563,7 +564,39 @@ def _local_records(settings) -> tuple[set, dict, dict, str | None]:
     return (*values, "; ".join(missing) or None)
 
 
-def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=None, progress=None, listed_roots=None, projection_observer=None, checkpoint=None, completion_deadline=None, all_roots=False) -> dict:
+def colleague_answer(message, replies, views, inbound=(), proved=None):
+    from .thread_key import normalize_key
+    root = message.get("thread_key")
+    source_id = normalize_key(message.get("message_id"))
+    rfc_id = r"<[^<>\s@]+@[^<>\s@]+>"
+    if not all(re.fullmatch(rfc_id, value or "") for value in (root, source_id)):
+        return None
+    refs = (message.get("references") or "").split()
+    parent = message.get("in_reply_to") or ""
+    if (not message.get("identity_clear", True) or source_id in refs or source_id == parent
+            or any(not re.fullmatch(rfc_id, item) for item in refs + ([parent] if parent else []))
+            or len(set(refs)) != len(refs) or (refs and parent and refs[-1] != parent)
+            or (refs or [parent or source_id])[0] != root):
+        return None
+    if any(row["email"] == message["email"] and row["date"] >= message["date"]
+           and normalize_key(row.get("message_id")) != source_id for row in inbound):
+        return None
+    view = views.get(root)
+    matches = [reply for reply in replies if reply.get("thread_key") == root
+                and re.fullmatch(rfc_id, normalize_key(reply.get("message_id")))
+                and normalize_key(reply.get("message_id")) != source_id
+                and reply.get("in_reply_to") == source_id
+                and ((not reply.get("references") and source_id == root)
+                     or ((reply.get("references") or "").split()[:1] == [root]
+                         and (reply.get("references") or "").split()[-1:] == [source_id]))
+                and message["email"] in reply.get("to", ()) and reply["date"] > message["date"]
+                and not (view and view.is_auto(reply["date"]))]
+    if proved is not None:
+        proved.update((reply["email"], reply["message_id"], root) for reply in matches)
+    return max(matches, key=lambda row: row["date"], default=None)
+
+
+def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=None, progress=None, listed_roots=None, projection_observer=None, checkpoint=None, completion_deadline=None, all_roots=False, colleague_observer=None) -> dict:
     """IMAP-backed sweep: {"open", "handled", "escalated", "resumed",
     "automatic", "courtesy", "note", "read_incomplete", "local_state_error"}.
     `handled` rows carry `handled_at` + `handled_reason`; `escalated` rows carry
@@ -613,12 +646,17 @@ def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=N
         if checkpoint is not None and deadline is not None and time.monotonic() >= deadline:
             raise TimeoutError("discovery observation deadline")
     read_incomplete = None
-    inbound, sent = [], []
+    colleagues = getattr(settings, "colleague_address_set", set())
+    inbound, sent, replies, colleague_mail = [], [], [], []
     check_time()
     retained("inbound discovery")
     try:
         with _stage("inbound discovery"):
             inbound = gmail_archive.inbound_recent(settings, days)
+            if colleagues:
+                colleague_mail = [m for m in inbound if m.get("email") in colleagues]
+                replies = [m for m in colleague_mail if m.get("is_colleague")]
+                inbound = [m for m in inbound if m.get("email") not in colleagues]
             retained("inbound discovered", inbound=inbound, inbound_complete=True)
             observed("inbound discovered", inbound)
         check_time()
@@ -638,7 +676,7 @@ def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=N
         # waiting, so we say that, rather than printing a confidently empty
         # queue.
         read_incomplete = str(e)
-        inbound, sent = [], []
+        inbound, sent, replies = [], [], []
 
     check_time()
     retained("local state")
@@ -719,9 +757,22 @@ def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=N
         key = (message.get("thread_key") or "").strip()
         if key in outbound and message.get("date") is not None:
             outbound[key].append(message)
+    covered, proved_replies = {}, set()
+    if replies:
+        for key, rows in messages.items():
+            latest_by_customer = {m["email"]: m for m in sorted(rows, key=lambda m: m["date"])}
+            for customer, latest_mail in latest_by_customer.items():
+                if reply := colleague_answer(latest_mail, replies, views, rows, proved_replies):
+                    covered[key, customer] = dict(email=customer, thread_key=key, state="answered",
+                        name=latest_mail.get("name", ""), subject=latest_mail.get("subject", ""),
+                        last_inbound_date=latest_mail["date"], days_waiting=(datetime.now(timezone.utc)-latest_mail["date"]).days,
+                        reason=f"Answered by {reply['email']} at {reply['date'].isoformat()}")
+        if colleague_observer is not None:
+            colleague_observer(inbound, replies, views)
     useful = {}
     for key in ordered:
-        state = _thread_state(messages[key], outbound[key], views.get(key), settled.get(key))
+        awaiting = [m for m in messages[key] if (key, m["email"]) not in covered]
+        state = _thread_state(awaiting, outbound[key], views.get(key), settled.get(key))
         useful[key] = state is not None and state[0] in {"open", "resumed"}
     ordered.sort(key=lambda key: not useful[key])
     observed("eligible inbound roots", [{"thread_key": key} for key in ordered])
@@ -748,6 +799,9 @@ def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=N
         inbound, assignment, taken, self_lc, ignore, datetime.now(timezone.utc),
         owner_uid=settings.engine_owner_uid
     )
+    if covered:
+        normal_inbound = [m for m in normal_inbound if (m.get("thread_key"), m["email"]) not in covered]
+        reopened = [m for m in reopened if (m.get("thread_key"), m["email"]) not in covered]
     all_roots = all_roots or checkpoint is not None
     open_rows, held, mine, resumed, automatic, courtesy = _partition(
         normal_inbound,
@@ -764,6 +818,14 @@ def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=N
     )
     if not all_roots:
         open_rows.extend(reopened)
+    courtesy.extend(covered.values())
+    colleague_review = {}
+    for message in sorted(colleague_mail, key=lambda row: row["date"]):
+        email, root = message["email"], message.get("thread_key") or ""
+        if (email, message.get("message_id"), root) not in proved_replies:
+            colleague_review[email, root or message.get("message_id")] = dict(email=email, thread_key=root, state="colleague_review",
+                name=message.get("name") or "", subject=message.get("subject") or "",
+                last_inbound_date=message["date"], days_waiting=(datetime.now(timezone.utc)-message["date"]).days)
     open_rows.sort(key=lambda row: row["last_inbound_date"])
     # Scheduling revisions identify current work; they never cache permission
     # to answer it. Every selected root still passes the ordinary action guards.
@@ -789,6 +851,7 @@ def sweep(settings: Settings, days: int, *, deadline=None, owned_process_group=N
                 not row["assignment"]["complete"] for row in human_work),
             "assignments_unreadable": "unknown" in owners and owners <= {"unknown", "conflict"},
             "resumed": resumed, "automatic": automatic, "courtesy": courtesy,
+            **({"colleague_review": list(colleague_review.values())} if colleague_review else {}),
             "note": note, "read_incomplete": read_incomplete,
             "local_state_error": local_state_error}
 

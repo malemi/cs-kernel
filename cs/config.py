@@ -443,6 +443,7 @@ class Settings(BaseSettings):
     system_senders: str = Field(
         default="", validation_alias=AliasChoices("CS_SYSTEM_SENDERS")
     )
+    colleague_addresses: str = Field(default="", validation_alias=AliasChoices("CS_COLLEAGUE_ADDRESSES"))
 
     # --- Google Drive scope (read-only operator Drive access, cs/drive.py).
     # `cs drive search` defaults to THIS company's Shared Drive ONLY; explicit
@@ -548,6 +549,10 @@ class Settings(BaseSettings):
     @property
     def self_email_set(self) -> set[str]:
         return {e.strip().lower() for e in self.self_emails.split(",") if e.strip()}
+
+    @property
+    def colleague_address_set(self) -> set[str]:
+        return {e.strip().lower() for e in self.colleague_addresses.split(",") if e.strip()}
 
     @property
     def system_sender_set(self) -> set[str]:

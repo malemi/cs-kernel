@@ -236,7 +236,7 @@ class ProducerTests(unittest.TestCase):
     does not declare, so these tests take every payload from the command itself and
     publish it with the discovery's own code."""
 
-    def scheduled(self, fault=None, collector=False, machine_case=False, plain_draft=True):
+    def scheduled(self, fault=None, collector=False, machine_case=False, plain_draft=True, colleague_case=None):
         """`cs tasks --json`, `cs review --json` and the published discovery, with one
         part of the review failing. Returns the review, the published view and the
         discovery that the run reads."""
@@ -264,6 +264,18 @@ class ProducerTests(unittest.TestCase):
         inbound = [{'thread_key': root, 'email': root.strip('<>'), 'date': now - timedelta(hours=2),
                     'subject': 'A request', 'message_id': root}
                    for root in (TAKEN, WAITING, OWN, COLLEAGUE, CLOSED, TAKEN_CLOSED)]
+        if colleague_case == 'covered':
+            second = '<copy-customer@example.test>'
+            draft.update(in_reply_to=WAITING, cc_addresses=['copy-customer@example.test', 'helper@example.test'])
+            inbound.append(dict(thread_key=WAITING, email='copy-customer@example.test', date=now-timedelta(hours=2),
+                                subject='A request', message_id=second, references=WAITING))
+            for index, (customer, source) in enumerate((('waiting@example.test', WAITING), ('copy-customer@example.test', second))):
+                inbound.append(dict(thread_key=WAITING, email='helper@example.test', date=now-timedelta(minutes=30-index),
+                                    subject='An answer', message_id=f'<answer-{index}@example.test>', is_colleague=True,
+                                    to=[customer], in_reply_to=source, references=WAITING if source == WAITING else f'{WAITING} {source}'))
+        elif colleague_case:
+            inbound.append({'thread_key':'<forward@example.test>', 'email':'helper@example.test',
+                            'date':now, 'subject':'Forwarded request', 'message_id':'<forward@example.test>'})
         campaigns = [{'id': 'one', 'name': 'first', 'contacts_by_state': {'approved': 1, 'a new state': 2}},
                      {'id': 'two', 'name': 'second', 'contacts_by_state': None}]
         contacts = [{'email': 'flagged@example.test', 'state': 'sent',
@@ -300,6 +312,10 @@ class ProducerTests(unittest.TestCase):
         def reconciled(*args, **kwargs):
             fails('draft check')
             return reconcile(*args, **kwargs)
+        def sent(*args, **kwargs):
+            if colleague_case == 'partial' and reviewing:
+                raise gmail_archive.ChunkFetchFailed('partial colleague sweep')
+            return []
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp).resolve();directory = home/'run';directory.mkdir(mode=0o700)
             child, parent = identity(os.getpid())
@@ -310,6 +326,8 @@ class ProducerTests(unittest.TestCase):
                 settings = Settings(_env_file=(), slug='example', engine_owner_uid='owner',
                                     accounts='' if fault == 'colleague' else 'second:colleague',
                                     email_address='owner@example.test', db_path=str(home/'state.db'))
+                if colleague_case:
+                    settings.colleague_addresses = 'helper@example.test'
                 for email in ('taken@example.test', 'taken-closed@example.test'):
                     State(settings.db_path).mark_escalated(email, owner='human', reason='answers in person')
                 State(settings.db_path).mark_handled('called@example.test', reason='solved by telephone')
@@ -331,7 +349,7 @@ class ProducerTests(unittest.TestCase):
                      patch.object(review.rpc, 'call_sync', side_effect=call), \
                      patch.object(unanswered, 'sweep', side_effect=swept), \
                      patch.object(gmail_archive, 'inbound_recent', return_value=inbound), \
-                     patch.object(gmail_archive, 'sent_recent', return_value=[]), \
+                     patch.object(gmail_archive, 'sent_recent', side_effect=sent), \
                      patch.object(gmail_archive, 'sent_body_match', return_value=(None, None)), \
                      patch.object(draft_state, '_bulk_across', lambda *args: lambda settings, addrs, since: ({}, {})), \
                      patch.object(draft_state, 'reconcile', side_effect=reconciled), \
@@ -426,8 +444,31 @@ class ProducerTests(unittest.TestCase):
                 spoken, text, discovery = self.scheduled(fault)
                 self.assertIsNone(discovery)
                 self.assertIn('review_inventory_incomplete', spoken)
+        payload, text, discovery = self.scheduled(colleague_case='forward')
+        seen |= set(payload)
+        self.assertEqual(payload['colleague_review'][0]['subject'], 'Forwarded request')
+        self.assertEqual(discovery['colleague_review'][0]['email'], 'helper@example.test')
+        self.assertIn('workset-review.json:colleague_review', text)
+        self.assertIn('inventory:colleague_review', text)
+        self.assertNotIn('<forward@example.test>', [r['thread_key'] for r in discovery['triage_workset']['selected']])
         self.assertEqual(seen | REFUSED_WITH_THE_DRAFT_LIST, review_fields(),
                          'a review field needs a failing part above that produces it')
+
+    def test_partial_colleague_sweep_qualifies_ready_draft_and_holds_work(self):
+        from cs import review
+        payload, _, discovery = self.scheduled(colleague_case='partial')
+        self.assertIn('Colleague reply evidence is incomplete', payload['drafts'][0]['evidence_incomplete'])
+        self.assertIn('Colleague reply evidence is incomplete', review.render(payload))
+        self.assertIn('review_evidence_incomplete', self.held(discovery, WAITING))
+
+    def test_colleague_replies_cover_all_customer_recipients_in_review(self):
+        from cs import review
+        payload, _, discovery = self.scheduled(colleague_case='covered')
+        self.assertEqual(payload['drafts'][0]['verdict'], 'superseded')
+        self.assertIn('Drafts ready to send (0)', review.render(payload))
+        self.assertEqual({row['email'] for row in discovery['courtesy'] if row['state'] == 'answered'},
+                         {'waiting@example.test', 'copy-customer@example.test'})
+        self.assertEqual(discovery['triage_workset']['selected'], [])
 
     def test_unverified_authored_draft_is_published_as_a_named_hold(self):
         payload, _, discovery = self.scheduled(plain_draft=False)

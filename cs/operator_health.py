@@ -215,9 +215,9 @@ def assess(context, child, owner):
         if failure:
             check, cause = failure
             raise ValueError('workset differs')
-        if not value['open'] and not value['human_work']:
+        if not value['open'] and not value['human_work'] and not value.get('colleague_review'):
             decision('ordinary_health_result', 'complete_empty', outcome='accepted', phase='discovery', command='unanswered', method='operator.health.assess')
-        elif not value['open'] and value['human_work'] and all(row['assignment']['hold_auto_reply'] is True for row in value['human_work']):
+        elif not value['open'] and all(row['assignment']['hold_auto_reply'] is True for row in value['human_work']):
             decision('ordinary_health_result', 'legitimate_hold', outcome='accepted', phase='discovery', command='unanswered', method='operator.health.assess')
         return ''
     except Exception:

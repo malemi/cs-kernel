@@ -54,14 +54,19 @@ def scheduled():
         "CS_OPERATOR_HEADLESS", "CS_HEADLESS_SEND", "CS_OPERATOR_HEALTH_CONTEXT"))
 
 
-def _capability(settings, capability, timeout):
-    caps = rpc.call_sync(settings, "system.capabilities", {}, timeout=timeout)
+def _supports(caps, capability):
     return isinstance(caps, dict) and type(caps.get(capability)) is int and caps[capability] == 1
 
 
+def _capability(settings, capability, timeout):
+    return _supports(rpc.call_sync(settings, "system.capabilities", {}, timeout=timeout), capability)
+
+
 def _require(settings, capability, timeout):
-    if not _capability(settings, capability, timeout):
+    caps = rpc.call_sync(settings, "system.capabilities", {}, timeout=timeout)
+    if not _supports(caps, capability):
         raise ValueError(f"engine capability {capability} version 1 required")
+    return caps
 
 
 def _key(args, mode, identity):
@@ -144,7 +149,7 @@ def _scheduled_reply(settings, args, mode):
             recovery = True
         if not source_id:
             raise ValueError("a scheduled reply requires --source-id")
-        _require(settings, "mailbox_reply", args.timeout)
+        caps = _require(settings, "mailbox_reply", args.timeout)
         if str(UUID(source_id)) != source_id:
             raise ValueError("exact source email ID required")
         params = {"thread_key": root, "source_email_id": source_id, "request_key": key, "mode": mode}
@@ -156,6 +161,12 @@ def _scheduled_reply(settings, args, mode):
         if not recovery:
             from .operator_dossier import require_local_effect_allowed
             require_local_effect_allowed(settings, root, source_id, timeout=args.timeout)
+            roster = getattr(settings, 'colleague_address_set', set())
+            if roster:
+                if not _supports(caps, "scheduled_colleague_answers"):
+                    raise ValueError("engine capability scheduled_colleague_answers version 1 required with colleague addresses")
+                canonical = json.dumps(sorted(roster), separators=(",", ":"), ensure_ascii=True)
+                params["colleague_roster_sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
         print(f"Reply request key {key}", file=sys.stderr)
         attempted = not recovery
         result = rpc.call_sync(settings, "drafts.compose_reply", params, timeout=args.timeout)

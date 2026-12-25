@@ -303,9 +303,12 @@ Protected fixture authority still expires at 5400 seconds; a longer test window
 never extends that authority or waives expiry refusal.
 
 The sizing uses partial measured per-account read work with explicit headroom,
-not a guaranteed completion time. One active read per account, four globally,
-150-second assignment requests, 180-second batches, the 120-second backend bound,
-three-hour ordinary watchdog and financial controls remain unchanged. A timeout
+not a guaranteed completion time. Legacy and unmarked work retains one active read
+per account and four globally. Scheduled draft reads negotiate up to four independent
+roots on each supporting engine, at most eight globally. Parallel reads confirm the
+capability on their own connection; account token refresh and fallback reads serialize. The 150-second assignment
+requests, 180-second batches, 120-second backend bound, three-hour ordinary watchdog
+and financial controls remain unchanged. A timeout
 or invalid input stays incomplete and held; the larger envelope grants no replay,
 assignment or send permission. The existing release plan owns adoption and
 unchanged strict BOTH-clone acceptance.
@@ -401,6 +404,10 @@ The workset installed on both clones in v0.79.0 ([delivery plan](execution-plans
 records the actual recurring task and draft-review inventories before discovery,
 without extra upstream reads. Full discovery and every held bucket stay visible.
 A private owner/run-bound cursor reserves up to the validated company setting `[knobs] operator_workset_limit` (default four, integer 1–8) across inbound, actionable tasks and draft re-decisions. Untouched reservations resume before new priority work; the service-turn queue rotates attempted roots regardless of success, with one fair place before protected and newest work. Durable per-root starts distinguish interruption from nonexecution; each selected root is triaged through its disposition before the next starts. A verified contact dossier is reused for selected sibling roots; a contact-wide read does not consume their individual attempt priority. Dossier evidence is bound to the contact and exact root, so overlapping contact scopes are read independently. Every attempted dossier covering a root must pass its existing effect guard. An effect attempt rotates that root even after preliminary reads were batched. Verified dispositions are recorded at their producers before retained run evidence can disappear. Waiting age survives metadata and revision changes until service is proven. A reservation, attempt, draft or task never means human handling, closure or cached action authority. The v2 cursor leaves the old v1 cursor readable for rollback.
+
+Set `[knobs].colleague_addresses` in `manifest.toml` to a comma-separated list of exact sender addresses (for example `helper@example.test, team@example.test`). `CS_COLLEAGUE_ADDRESSES` overrides it; `cs config` reports the effective list. Mirror that value interactively on every configured engine account with `cs rpc settings.update '{"updates":{"COLLEAGUE_ADDRESSES":"helper@example.test, team@example.test"}}'` for the default account and `cs --account NAME rpc settings.update` with the same argument for each peer. An empty list retains the ordinary sweep and is the default.
+Pause and drain scheduled runs before enabling the roster. Install the supporting engine first, then the new kernel. The effective roster must agree across the clone and its configured engine accounts before resuming; verify the values with `cs config`, `settings.get` and the engine's `scheduled_colleague_answers: 1` capability. On rollback, pause and clear the roster before reversing the upgrade order. With an active roster, a new scheduled reply holds without dispatch if the selected engine lacks that capability. Each new scheduled request with an active roster carries the normalized roster's SHA-256 binding. The engine verifies agreement at admission and before the mailbox effect; `colleague_roster_mismatch` names a hold without dispatch.
+Discovery excludes these senders from customers. Complete All Mail header evidence of a later nonautomatic reply to the customer in To or Cc on the exact RFC conversation, directly referencing the latest customer Message-ID, yields an `answered` row under `courtesy`, with author and date. Later customer mail reopens consideration. For those exact customer/root pairs, fully covered actionable tasks and draft re-decisions take no scheduled place. Assignment projections read unanswered work first and retain their authority audit for covered conversations. Unproved colleague mail appears under `colleague_review` for human inspection and is included in daily escalations; listed contacts are excluded from workset reply selection and the final scheduled source check. Tasks and drafts remain available to people. The sweep uses existing mailbox reads; copies outside them establish no answer.
 
 In draft-only scheduled runs, discovery, selected source reads and assignment guards can use the
 engine's negotiated `scheduled_copy_reads: 1` capability. The caller verifies support per engine and

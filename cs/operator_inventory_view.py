@@ -11,7 +11,7 @@ SR=['message_id','provider','route_digest','raw_header_digest','target_header_di
 # Company assignment detail: empty here, or present and shown as a RAW REF.
 TASK_DETAIL=['task','events','current_inbound','covered_inbound']
 SCALARS=['assignment_incomplete','assignments_unreadable','note','read_incomplete','crm_note','local_state_error']
-GROUPS=['open','handled','escalated','operational_fixture_discovery','human_work','assignment_audit','assignment_incomplete','assignments_unreadable','resumed','automatic','courtesy','note','read_incomplete','crm_note','local_state_error','triage_workset']
+GROUPS=['open','handled','escalated','operational_fixture_discovery','human_work','assignment_audit','assignment_incomplete','assignments_unreadable','resumed','automatic','courtesy','colleague_review','note','read_incomplete','crm_note','local_state_error','triage_workset']
 def allowed(d,keys):
  if not isinstance(d,dict) or set(d)-set(keys):raise ValueError('REFUSE unknown object fields '+repr(d))
 def validate_types(value,path=()):
