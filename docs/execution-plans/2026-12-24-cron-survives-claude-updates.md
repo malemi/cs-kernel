@@ -245,8 +245,9 @@ incomplete read, with two notes of failed captures beside its receipts.
 The trial of mrcall-cs does not pass (2026-12-24, three runs, 7.92 USD). Two runs refuse every attempt, write nothing
 and end with 0, and prove no read. The third names a conversation outside the selected workset to read: `cs rpc
 emails.list_by_thread` refuses it with exit 3 and records no proof, unlike `emails.search`, so the run ends with exit 1
-(`execution_read_failed`). A deep read that an agent attempts on its own fails any clone's run in the same way. The
-operator cron of mrcall-cs stays off.
+(`execution_read_failed`). On v0.78.1 an unproved deep read can fail either clone's run in the same way.
+On v0.78.2 a refused or failed read is a notice, subject to the existing effect and required-read checks. Both clones
+now schedule draft-only runs. The first run started by cron on either clone has yet to complete.
 
 ## Rollback
 

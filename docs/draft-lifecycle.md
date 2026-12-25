@@ -36,10 +36,10 @@ when `References` is MIME-encoded, when an escaped ID stands inside brackets
 
 | Option | Effect |
 |---|---|
-| `--source-id ID` | Answers that mail and its sender, even if others wrote later. Without it the engine takes the newest mail from outside that can be answered |
+| `--source-id ID` | Answers that mail and its sender from any mailbox of the profile, even if others wrote later. Without it the engine takes the newest answerable mail from outside across the conversation, preferring other correspondents over former mailbox users |
 | `INSTRUCTION` | Guides the generated text. Without it the engine answers the selected mail |
 | `--body-file PATH` | Uses the UTF-8 text unchanged; `-` reads standard input. No model, published instructions or thread context is read. Excludes `INSTRUCTION` |
-| `--cc ADDRESS` | Replaces the customer's Cc; repeatable. `--cc ''` copies nobody. Without it the customer's Cc is kept |
+| `--cc ADDRESS` | Replaces the customer's Cc. Repeatable. `--cc ''` copies nobody. Without it the customer's Cc is kept once per address, excluding the sender and every current or former address of the profile |
 | `--replace HANDLE` | Overwrites the whole text and the recipients of that draft. The old draft goes to Trash |
 | `--check` | Runs the same admission, addressing and context code, calls no model and writes nothing |
 
@@ -105,8 +105,10 @@ When the assignment check fails and the request names both `--source-id` and
 
 Both verbs print the request key they use and accept `--operation-id KEY`
 (`--request-key` is the same option). The same key with the same arguments
-returns the stored outcome, a stored refusal included; different arguments are
-refused. A next step that tries again therefore leaves the key out. When the
+returns the stored outcome, including a stored refusal. For a person's reply the
+same request key through another copy of the same selected mail returns the same
+draft. Reusing the key for a different request is refused. A next step that tries
+again therefore leaves the key out. When the
 draft of a stored outcome has left Drafts, a person's request exits 3 and offers
 a new one. An uncertain send
 stays unconfirmed until exact Sent proof is available. Recovery reads the

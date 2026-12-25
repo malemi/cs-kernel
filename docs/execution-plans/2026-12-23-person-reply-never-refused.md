@@ -455,14 +455,14 @@ rules of section 2. `services/person_reply_operations.py` recognises the same re
 receipt establishes the MCP send source, and the foreign-reference and ambiguity checks remain.
 `tests/assignments/test_person_reply_every_mailbox.py` exercises these cases.
 
-`workers/task_answered.py::close_answered_tasks` is the only closing step for an answered conversation. It runs after
+`workers/task_answered.py::close_answered_tasks` closes the tasks of provably answered conversations. It runs after
 mail sync in `services/sync_service.py` without a model call. It judges all open ordinary tasks using valid thread IDs,
 Message-IDs and In-Reply-To links from active mailboxes. A nonautomatic own reply to someone outside the profile must
 be newer than the task's creation, last reopening and all stored mail requiring an answer. Missing or switched-off
 source mail, unusable dates, unresolved malformed identifiers and different senders under the same Message-ID leave
 closure unproven. Removed mailboxes supply collision evidence. The guarded write rejects intervening stored changes.
 Only mailboxes successfully synced can supply closure evidence. The paid detection retains its recipient fallback for
-standalone mail. An answered task that stays open is an accepted limit, and sending never waits for closure.
+standalone mail, and the paid reanalysis may close a task that the model judges answered. An answered task that stays open is an accepted limit, and sending never waits for closure.
 `tests/workers/test_task_answered.py` covers the closure and refusal cases.
 
 ### R3. Scheduled read outcomes (kernel, v0.78.2)
@@ -478,24 +478,24 @@ targets are harness gaps. Skipping agent startup for an empty scheduled run is o
 ### Delivered state, 2026-12-24
 
 Kernel `v0.78.1` is tagged at `03785fdc70f57ae7eef19031c88931bbbe92415a`. Kernel `v0.78.2` is tagged at
-`@@KERNEL_COMMIT@@` and runs on both clones (@@CLONES@@).
-All seven hosted engines run `0.1.57.dev91`, built from `mrcall-desktop`
-`3cb3e0d67a3f211e866059946bda953f067be836`, since @@ENGINES_AT@@.
+`a2906edb80f4c633f298e41e8742e1217524fe14` and runs on both clones (124-cs `8db215b`, mrcall-cs `b73a057`).
+All seven hosted engines run `0.1.57.dev92`, built from `mrcall-desktop`
+`a1014486bc7427059694c40fb7a5e111bc970f82`, since 2026-12-25 02:44 UTC.
 
 D1 to D8 below retain the release and verification instructions. The incident record of the meta-repository,
 `docs/known-issues/2026-12-23-person-reply-refused-by-source-comparison.md`, holds the evidence of both clones.
 
 | Step | State | Evidence and remaining checks |
 |---|---|---|
-| D1 | Done | All seven engines run the dev91 build named above |
+| D1 | Done | All seven engines run the dev92 build named above |
 | D2, D3 | Done | Support and Café 124 pass checks and live drafts on `dev86`, with one generated draft each on `dev87`. Certified mail has synthetic coverage only |
 | D4 | Done | `v0.77.0`: public tag `1dfeca58`, gate at the tag, FULL on both clones before publication and on the installed package |
 | D5 | Done | The original measurement and live draft acceptance pass on both clones. The measurement also covers 131 further threads on Support and 158 on Café 124 |
-| D6 | Done, one reading open | All seven engines run dev91. The first day's spending of `YZNI…` and `ZwpL…` is due on 2026-12-25 |
+| D6 | Done, one reading open | All seven engines run dev92. The first day's spending of `YZNI…` and `ZwpL…` is due on 2026-12-25 |
 | D7 | Done | Merge `62913fd8`, approved. `901be594` and `67192355` contain the release branch corrections. The complete gate at `feafef4a` covers the merge |
-| D8 | Open | Both clones run `v0.78.2`. The separate final review remains open. The proof between our own addresses needs its evidence |
+| D8 | Open | Both clones run `v0.78.2`. The proof between our own addresses with a short identifier is complete since 25 December 00:21 UTC (Desktop `docs/execution-plans/2026-12-24-draft-not-sent.md`, section 5). The proof with identifiers as long as Outlook's: complete since 25 December 02:31 UTC on dev92, with two drafts that dev91 had written and one new mail; the readings on the stored mails of both clones are in the incident record. The separate final review remains open |
 
-No restart between 23:30 and 00:15 UTC. `CS_PAUSE` is present in both clones; leave it as found. The base checkout
+No restart between 23:30 and 00:15 UTC. The scheduled runs of both clones are on, drafts only; the active context of each clone names their hours. The base checkout
 `/home/mrcalld/mrcall-desktop` must track `main`. After every push
 to `mrcall-desktop` main, fast-forward the base checkout — `sudo -u mrcalld git -C /home/mrcalld/mrcall-desktop pull
 --ff-only` — before the next 00:00 UTC reconcile, or all seven engines restart onto it anyway. A missed pull does not

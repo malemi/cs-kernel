@@ -20,7 +20,7 @@ available. Logging does not establish current customer-mail reliability.
 
 | Execution path | Model/auth owner | Budget boundary | Pause boundary |
 |---|---|---|---|
-| Claude Code operator reasoning/tool selection | Primary: Claude login. Optional fallback: explicit manifest model and saved OpenRouter key supplied to that process | Primary account limits or fallback key limit; the engine ledger does not cover either | Wrapper checks `~/.<slug>-cs/CS_PAUSE`; the local supervisor checks before/after intake and before fallback; does not terminate a running process |
+| Claude Code operator reasoning/tool selection | Primary authentication uses the Claude subscription or an API key. Optional fallback: explicit manifest model and saved OpenRouter key supplied to that process | Primary account limits or fallback key limit; the engine ledger does not cover either | Wrapper checks `~/.<slug>-cs/CS_PAUSE`; the local supervisor checks before/after intake and before fallback; does not terminate a running process |
 | Pydantic scheduled reasoning/tool selection | Explicit executor API provider/model/key binding; Anthropic or the existing OpenRouter Anthropic Messages route; no reuse of a Claude subscription login | Separate soft target and supervisor-admitted ceiling, conservative request reservations and retained uncertainty; neither the engine ledger nor session quota covers it | Same wrapper and supervisor pause boundaries; timeout/cancellation cleanup revalidates owned process identities |
 | Engine analysis, memory, task judgement and contextual generation | Active engine profile `LLM_PROVIDER`, model preset/role overrides and personal key or MrCall credits | Engine profile's daily reservation ledger | Preparation pause/automatic-update settings govern processing; budget zero refuses new paid engine requests |
 | Kernel direct classification | Clone/provider env and `model_config.py`, independent of engine profile | Direct provider billing; no engine reservation or daily cap | Not disabled globally by `CS_LLM_ROUTE=engine`; caller-specific guards apply |
@@ -517,8 +517,8 @@ Sent source now verifies as complete AUTOMATIC with NORMAL/unheld root authority
 This read-only recovery proves the repair, not complete operational acceptance.
 Both ACTOR engines advertise integer capability 1. R9 verified both ordinary
 clone interpreters on the approved 116-file workflow/provenance base `9857f1bb…`.
-Both maintained clones run clean immutable local release packages; the living
-context records their exact version and pending FULL/public provenance. Earlier scoped hosted acceptance
+Both maintained clones run clean immutable public release packages. The living
+context records the current version and outstanding acceptance. Earlier scoped hosted acceptance
 is retained below. Activation and adoption evidence live
 under `/tmp/operator-operational-evidence/full-completion-plan/postterminal-authority-observer/activation/`
 and `/tmp/mrcall-ai-kit/exact-draft-live/scheduled-reply-provenance/`.
@@ -681,9 +681,9 @@ binds ordinary scheduled task metadata to the known prelaunch-pinned executable
 and actual child. Direct launches resolve the executable before launch. An
 explicit CS_OPERATOR_NATIVE_BINARY separately identifies the emitter behind an
 exec launcher; the launcher, its arguments and its authentication/budget behavior
-remain intact. The MrCall clone's one-line primary-branch emitter export remains
-active with the clean immutable kernel package. Its existing budget wrapper is preserved;
-public-tag provenance and current whole-workflow acceptance remain pending.
+remain intact. Both clones use the reviewed build copy for their ordinary scheduled
+operator. Public-tag provenance is verified for both clones. Current whole-workflow
+acceptance remains pending.
 
 Version2 preserves every original init and result in order, strict indexed
 successful terminals and actual callback origins. Complete foreground, explicit

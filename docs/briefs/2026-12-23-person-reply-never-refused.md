@@ -124,8 +124,9 @@ next step is the own-text route below. Except for `--check`, exit zero requires 
 7. **A refusal of a person's request is visible.** It is logged as an error with
    its cause from the table, so `cs-diagnose` reports the next one before the
    operator does.
-8. **Task closure after mail sync.** Only the engine's `close_answered_tasks`
-   closes a task because its conversation is answered. It requires a stored reply
+8. **Task closure after mail sync.** The engine's `close_answered_tasks` closes a
+   task whose conversation is provably answered, without a model call. The paid
+   analysis keeps its own ways of closing a task. The step requires a stored reply
    later than the task's creation, last reopening and every mail requiring an
    answer. Unusable dates, unresolved malformed identifiers, a concurrent stored
    change, a source mail missing or in a switched-off mailbox, and Message-ID

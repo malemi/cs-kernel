@@ -14,100 +14,89 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## State now
 
-- **Latest release tag: `v0.78.1`; Current HEAD status: untagged.** The tag is public and immutable at `03785fdc`, a commit of `main`. `main` holds nine embedded Desktop modules, which no `cs` command imports; the [main integration plan](execution-plans/2026-11-25-mailbox-main-integration.md) owns their verification.
-- **From `v0.78.0` the scheduled run does not depend on what the operator's Claude Code account holds or updates.** Each clone runs its own copy of the reviewed build with the settings the kernel writes. No clone schedules such a run again before `cs cron install --copy-only` and the trial of the [delivery plan](execution-plans/2026-12-24-cron-survives-claude-updates.md). [Contract](operator-runtime.md#the-scheduled-run-build-settings-and-engine-methods).
-- **A person's reply is not compared with Gmail any more.** `cs draft-reply` sends one request to the engine and needs `person_reply: 1`, so the engine of a clone is upgraded before the clone and rolled back after it. It has `--body-file`, `--cc`, `--replace` and `--check`; scheduled replies must name `--source-id` and keep every check. From `v0.77.1` each next step it prints runs as printed, and from `v0.78.1` the thread ID goes to the engine as typed. [Contract](draft-lifecycle.md), [incident](known-issues-and-solutions.md), [delivery plan](execution-plans/2026-12-23-person-reply-never-refused.md). A person's reply is proven from both clones. The incident stays open until the final review of the delivery plan.
-- **The ten-minute collector starts again by itself since `v0.77.1`.** Three limits had stopped it for good. [Contract](operator-observability.md), [incident](known-issues-and-solutions.md). Both clones write their inbox again since 2026-12-24 18:20 UTC, their own refused replies among the shown problems. The engine's problems follow over about 125 runs, which is 21 hours; until then the inbox reports `collector-lag`.
-- **A scheduled run goes on when a part of the review cannot be read.** It still stops without the list of drafts. Without the clone's own records it answers nobody and ends as failed until it can read them. [What the run does for each part](operator-runtime.md#when-a-part-cannot-be-read).
-- Both maintained clones pin and install the public `v0.78.1` at `03785fdc`. Hosted engines are released and restarted independently of the clone version; the two engines the clones compose with report `person_reply: 1`.
-
-The mailbox delivery is complete with explicit qualifications. Gmail acceptance
-covers saved-body public-MCP send, recoverable unflagged Trash and external send
-followed by old-handle refusal without recreation. Recipient/body verification
-is approved composed evidence with an engine recipient correction; uninterrupted
-Gmail-recipient-edit-to-SMTP remains unestablished. Browser actions are
-operator-reported. The ordinary send on dev16 has semantic approval, one
-Sent, zero drafts and stable same-key accounting; its recipient is unobserved.
-The absent original generated draft is not recreated. Packaged Linux Desktop
-opening proof uses a separate manual fixture and does not establish recovery of
-that original. [Mailbox delivery](execution-plans/2026-11-23-mailbox-drafts.md).
-
-Public Desktop `v0.1.57` is immutable at `50ee8316`; its documentation main and
-service checkout are `03175949`. All four tag jobs, full archive checks and public
-installer download pass. Runner signing is established. Apple agreement HTTP 403
-leaves the package unnotarized; native Mac/Windows execution and independent Mac
-signature inspection remain unverified. Qualified terminal evidence remains in
-`mailbox-final-delivery-20261125/{final-state.json,report.md}` under the November 24
-private evidence root.
-
-Recurring operators remain paused with exact cron, pause permissions and send
-fences preserved. Ordinary launchers use Claude Code 2.1.296 and an 8 USD cap;
-signup onboarding uses no model. Earlier paid cohorts remain stopped with their
-aggregate ceiling and uncertain charges retained. Mailbox acceptance does not
-certify the separate protected executor workstream.
-
-Durable contracts are the [kernel charter](kernel-charter.md),
-[operator runtime](operator-runtime.md), [log diagnosis](log-diagnosis-workflow.md),
-[assignments](task-assignment.md) and [draft lifecycle](draft-lifecycle.md).
-Historical deployment observations and verification sequences remain archived.
+- **Latest release tag: `v0.78.2`; Current HEAD status: untagged.** Both
+  maintained clones pin and install the public tag at
+  `a2906edb80f4c633f298e41e8742e1217524fe14` since 2026-12-24 23:51 UTC.
+  Main also contains nine independent embedded Desktop modules, covered by the
+  [integration plan](execution-plans/2026-11-25-mailbox-main-integration.md).
+- All seven hosted engines run `0.1.57.dev92` from the `mrcall-desktop` commit
+  `a1014486bc7427059694c40fb7a5e111bc970f82` since 2026-12-25 02:44 UTC.
+  A person can answer the selected mail from any mailbox of the profile. The draft
+  stays in the primary mailbox. `cs draft-reply` needs `person_reply: 1` and compares
+  nothing with Gmail. Upgrade the engine first and roll it back last.
+  [Draft contract](draft-lifecycle.md).
+- The engine closes a task because its conversation is answered only in the
+  step after mail sync. It requires a verified later reply and leaves the task
+  open whenever closure is uncertain. An unsent draft closes nothing.
+- Both clones have live draft acceptance. Support has proof between our own addresses
+  as of 2026-12-25 00:21 UTC. The Outlook-format mail has a reply prepared with
+  `cs draft-reply`, sent with `cs draft-send`, verified in Sent and received. The task
+  closes at the next sync at 00:19:54 UTC. Evidence is in `mrcall-desktop`, main commit
+  `e0d809f0`, `docs/execution-plans/2026-12-24-draft-not-sent.md`.
+- A refused or failed scheduled read is a notice in `read-notices.json` with its
+  reason and conversation when known. An effect on that conversation without a
+  proven read fails the run. An effect with an unresolved target can also fail it.
+  Required discovery, inventory and other checks still apply. Scheduled replies require
+  `--source-id`. [Runtime contract](operator-runtime.md#source-bound-business-read-outcomes).
+- Each clone's scheduled operator uses its own reviewed Claude Code 2.1.296 copy
+  and the settings written by the kernel.
+  [Build and settings contract](operator-runtime.md#the-scheduled-run-build-settings-and-engine-methods).
+- The `124-cs` scheduled operator runs on the Claude subscription at 06:00 UTC
+  daily, in draft mode, until 30 December. A one-time cron entry at 06:45 UTC on
+  30 December runs `scripts/after_reset_124.sh` in the `hb` repository. It restores
+  the schedule every two hours from 06:00 to 18:00 UTC and installs the mail
+  analysis job on the subscription.
+- The `mrcall-cs` Support operator is enabled since 2026-12-25 00:26 UTC. Cron
+  starts it at 06:50, 10:50, 14:50 and 18:50 UTC. It runs in draft mode on an API
+  key with a cap of USD 8 per run. All campaigns are excluded. The signup cron
+  line remains commented out.
+- Neither clone has a completed run started by cron as of 2026-12-25 00:30 UTC.
+  Bounded trial results are in the [scheduled operator plan](execution-plans/2026-12-24-cron-survives-claude-updates.md).
+- The ten-minute problem collector writes the inbox on both clones. The engine log
+  backlog can delay engine problems, reported as `collector-lag`.
+  [Monitoring contract](operator-observability.md).
 
 ## Unresolved
 
-- `cs unanswered --json` exits 3 on both clones while the engine cannot establish
-  the assignment of some threads. It still prints the list; the held threads are
-  in `--all-buckets` under `human_work`. `v0.76.1` does the same.
-- A fixed-template campaign can keep returning a previously classified reply. The untagged 0.78.2 candidate records individual failed or refused reads as notices. Effects on the same conversation still require another proven read. Idle-run detection remains open. The source candidate instructs scheduled operators to defer pending items that lack an exact selected match. Campaign state and read authority are unchanged.
-
-- The Pydantic executor's OpenRouter route refuses a cached run with
-  `wire_usage_bucket_binding_differs` when the package is installed in a fresh
-  environment. No test covers that route's cache accounting. No maintained clone
-  selects the Pydantic executor.
-- The pinned native validator can reject a whole result when a required task failed. The retained stream is needed to distinguish a literal identifier from an unrelated lifecycle failure. A completed incomplete read exits 0 when it is the only defect. A second failure remains visible in the tick log.
-- The inventory delivery hook has 64 slots and a 60-second timeout. Remaining coverage gaps include fallback with incomplete reads, conflicting launcher budget flags and invalid budget configuration at tick startup.
-- Earlier releases and the protected-surface ledger retain the review limitations in their release records.
-
-- The pinned external R7 checker accepts only disabled/5m and hardcodes60USD.
-  It cannot accept the reviewed1h/95USD correction through a new artifact index.
-  Free private release/adoption may proceed; the new paid cohort is held until
-  a supported reviewed acceptance path resolves this contract and interface.
-  No checker/service/index mutation or legacy goal completion is performed.
-- Protected goal-client inspect exceeds its4MiB response bound; the service has
-  no compact inspect request. A stale generation prevents reporting with the old
-  token. Final protected acceptance remains unverified; client/service guards
-  are unchanged. The earlier cohort retains historical
-  legacy-or-foreign CLAUDE evidence. Current mailbox adoption preserves both v9
-  native entries and retires Café’s exact generated bootstrap; that separate
-  repair does not establish the earlier cohort’s protected acceptance. No baseline
-  advancement is claimed for that earlier protected candidate.
-- The earlier private executor workstream retains its own strict BOTH-clone FULL,
-  signup and publication obligations. Mailbox delivery has current operator
-  authorization and its own reviews and installed acceptance requirements. Failed runs
-  and uncertain charges/effects remain retained; a component read certifies no FULL.
-- Recurring peer ingestion history and mutable scheduling remain unknown.
-  E13 repairs one exact source counterpart; it grants no automatic business
-  authority or recurring scheduling change.
-- Historical SELECT, empty-fixture and discarded helper exceptions remain
-  UNKNOWN. Later success and controlled reproductions cannot recover missing
-  production observations. Time ceilings and economic quotas are separate.
-- [Assignment recovery](execution-plans/2026-10-15-ordinary-assignment-recovery.md)
-  retains failed V27 and separate permission/ordinary acceptance. Earlier V14,
-  scoped Café draft and R9 proofs certify only their respective cases.
-- OpenCode diagnosis selection and conditional-instruction reading have qualified
-  native coverage. Native Gmail edits, wide dossier latency and live unanswered
-  parity retain their owners; incomplete authority continues to hold named roots.
-- The [contextual-email guard](execution-plans/2026-10-08-contextual-email-assignment-guard.md)
-  remains undeployed; newer explicit bindings require stronger policy, while
-  compatible released workflows retain current guards and separate launch limits.
-- Engine/classifier failover, SIP/customer trunks, PBX, secondary-account onboarding
-  and factory update/help debt remain separate work.
+- Scheduled drafting across two mailboxes needs a scope marker in the kernel's
+  calls and a later engine release, after 30 December. The owner is the
+  `mrcall-desktop` brief `docs/briefs/2026-12-24-scheduled-mailbox-scope.md`.
+  Scheduled operators hold these conversations. The daily watch mail names them.
+  A person can answer them.
+  `cs unanswered --json` exits 3 when assignment authority is incomplete and lists
+  held work under `human_work` in `--all-buckets`.
+- The signup and win-back scripts `ext/signup_outreach.py` and `ext/winback_outreach.py`
+  in `mrcall-cs` import a module removed in kernel `v0.75.0`. Both fail and are off.
+  The clone's harness backlog owns their repair and the missing human-takeover check.
+- Support's automatic mail analysis is off.
+- The [reply delivery plan](execution-plans/2026-12-23-person-reply-never-refused.md)
+  still records a pending final review and first-day engine spending check.
+  Real certified-mail preparation remains unverified.
+- The [harness backlog](harness-backlog.md) owns log retention, collector gaps,
+  read receipt authentication, idle-run detection, permissions and inventory gaps.
+  A fixed-template campaign can still return a previously classified reply.
+  The inventory delivery hook has 64 slots and a 60-second timeout. Coverage is incomplete
+  for fallback with incomplete reads, conflicting budget flags and invalid startup budgets.
+- Neither clone selects the Pydantic executor. Its OpenRouter cache accounting can
+  fail with `wire_usage_bucket_binding_differs`. [Private adoption](execution-plans/2026-11-01-private-fp-adoption.md)
+  and [long-cache acceptance](execution-plans/2026-11-01-executor-long-cache.md) are open,
+  including full acceptance on both clones, signup and publication. The external checker cannot accept the reviewed 1-hour cache and USD 95 ceiling.
+  Protected inspect exceeds its 4 MiB bound. The earlier generation token is stale.
+  Prior paid cohorts remain stopped.
+- The [mailbox delivery](execution-plans/2026-11-23-mailbox-drafts.md) retains
+  acceptance limits for uninterrupted Gmail recipient editing through SMTP, recipient
+  readback of its original ordinary send, and native Mac/Windows execution and independent
+  Mac signature inspection for public Desktop `v0.1.57`. The Apple agreement prevents notarization.
+- The [assignment recovery plan](execution-plans/2026-10-15-ordinary-assignment-recovery.md)
+  retains ordinary and permission acceptance. The [contextual-email guard](execution-plans/2026-10-08-contextual-email-assignment-guard.md)
+  remains undeployed. Recurring peer evidence, native Gmail edits, wide dossier latency,
+  live unanswered parity, engine and classifier failover, SIP and PBX, secondary-account
+  onboarding and factory update/help debt retain their separate owners.
 
 ## Next
 
-Preserve recurring pauses, exact cron, spending controls and uncertain receipts.
-Continue unrelated kernel work only under its existing owner and acceptance.
-
-1. Repair the log cleanup, which refuses every old operator run
-   ([harness backlog](harness-backlog.md)). It causes nine in ten of the open problems
-   on both clones.
-2. Finish the reply that a person asks for: the proof between our own addresses, then
-   the final review of its [delivery plan](execution-plans/2026-12-23-person-reply-never-refused.md).
+- Verify the first cron-started runs of both clones in draft mode.
+- Repair log retention and the outreach scripts under their owning backlogs.
+- On 30 December verify the restored `124-cs` schedule and mail analysis job.
+  After that, verify scheduled cross-mailbox drafting with the marked calls and
+  the engine release that reads them before releasing those holds.
