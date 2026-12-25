@@ -19,7 +19,7 @@ RE_DECIDE = ("duplicate", "overtaken", "superseded", "settled")
 
 WORKSET_HOLD_REASONS = frozenset({"identity_conflict", "body_unavailable",
     "uidvalidity_unknown", "root_missing", "recipient_missing", "date_missing",
-    "verdict_unavailable", "mailbox_unreadable", "sent_body_unavailable"})
+    "verdict_unavailable", "mailbox_unreadable", "sent_body_unavailable", "authored_text_unverified"})
 
 #: Shortest body the duplicate check will compare. A one-line courtesy
 #: ("Grazie!") repeats honestly across unrelated conversations, so matching it
@@ -243,8 +243,9 @@ def reconcile(
 
     rows = [mailbox_row(draft) for draft in mailbox_drafts]
     notes = []
-    for row in rows:
+    for row, original in zip(rows, mailbox_drafts, strict=True):
         row["workset_hold_reasons"] = [reason for missing, reason in (
+            (row["body"] and (original.get("body_format") != "plain" or original.get("body_editable") is not True), "authored_text_unverified"),
             (not row["body"], "body_unavailable"),
             (not row["thread_key"], "root_missing"),
             (not row["to"], "recipient_missing"),
@@ -330,7 +331,10 @@ def reconcile(
         # this text again". No date bound — a copy of something delivered is
         # a copy whenever it was delivered.
         from .authored_mail import authored_plain
-        body, body_note = authored_plain(row.get("body") or "")
+        if "authored_text_unverified" in row["workset_hold_reasons"]:
+            body, body_note = "", None
+        else:
+            body, body_note = authored_plain(row.get("body") or "")
         if body_note or row.get("body_note"):
             body = ""
             row["workset_hold_reasons"].append("body_unavailable")

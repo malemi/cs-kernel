@@ -81,7 +81,7 @@ class Consumer(unittest.TestCase):
         selected = settings().model_copy(update={"accounts": "peer:peer"})
         for failed_uid in ("operator", "peer"):
             for mode in ("SOURCE_UNAVAILABLE", "REPLY_SOURCE_UNAVAILABLE", "SOURCE_OWNER_REQUIRED",
-                         "unknown", "transport", "invalid", "remote"):
+                         "AMBIGUOUS_RFC_ANCESTOR_IDENTITY", "unknown", "transport", "invalid", "remote"):
                 calls, events = [], []
                 def call(account, method, params, timeout=60):
                     uid = account.engine_owner_uid
@@ -122,10 +122,12 @@ class Consumer(unittest.TestCase):
                         self.assertIn(cause, actual["reason"])
                         self.assertNotIn("PRIVATE_", actual["reason"])
                         self.assertIn(cause, assignment.render(actual))
-                        expected_reads = 2 if batched and mode == "SOURCE_UNAVAILABLE" else 1
+                        expected_reads = 2 if batched and mode in {"SOURCE_UNAVAILABLE", "AMBIGUOUS_RFC_ANCESTOR_IDENTITY"} else 1
                         self.assertEqual(calls.count(failed_uid), expected_reads)
                         observations = [event for event in events if event.get("causal", {}).get("check") == "assignment_peer_projection"]
                         self.assertEqual(len(observations), expected_reads)
+                        if mode == "AMBIGUOUS_RFC_ANCESTOR_IDENTITY":
+                            self.assertTrue(all(event["causal"]["cause"] == mode for event in observations))
 
     def test_render_reuses_safe_root_fingerprint_and_only_existing_valid_references(self):
         from cs import observability, observability_producers
@@ -156,6 +158,9 @@ class Consumer(unittest.TestCase):
         from cs import observability, observability_producers
         for error, expected in ((rpc.EngineError(-32602, "PRIVATE_MESSAGE", {"secret": "PRIVATE_DATA"}), "remote_invalid_params"),
                                 (rpc.EngineError(-32001, "PRIVATE_MESSAGE", {"secret": "PRIVATE_DATA"}), "remote_error"),
+                                (rpc.EngineError(-32001, "PRIVATE_MESSAGE", {"reason": "SOURCE_UNAVAILABLE"}), "SOURCE_UNAVAILABLE"),
+                                (rpc.EngineError(-32001, "PRIVATE_MESSAGE", {"reason": "AMBIGUOUS_RFC_ANCESTOR_IDENTITY"}), "AMBIGUOUS_RFC_ANCESTOR_IDENTITY"),
+                                (rpc.EngineError(-32001, "PRIVATE_MESSAGE", {"reason": "PRIVATE_REASON"}), "remote_error"),
                                 (ConnectionError("PRIVATE_MESSAGE"), "transport_unavailable")):
             events = []
             with self.subTest(expected=expected), patch.object(rpc, "call_sync", side_effect=error) as called, patch.object(observability_producers, "emit", side_effect=lambda *args, **kw: events.append(observability.safe_metadata(kw))):

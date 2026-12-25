@@ -236,7 +236,7 @@ class ProducerTests(unittest.TestCase):
     does not declare, so these tests take every payload from the command itself and
     publish it with the discovery's own code."""
 
-    def scheduled(self, fault=None, collector=False, machine_case=False):
+    def scheduled(self, fault=None, collector=False, machine_case=False, plain_draft=True):
         """`cs tasks --json`, `cs review --json` and the published discovery, with one
         part of the review failing. Returns the review, the published view and the
         discovery that the run reads."""
@@ -254,6 +254,8 @@ class ProducerTests(unittest.TestCase):
         draft = {'id': 'draft-a', 'mailbox_id': 'box', 'owner_id': 'owner@example.test', 'status': 'draft',
                  'to_addresses': ['waiting@example.test'], 'subject': 're: a request', 'body': 'Short reply',
                  'created_at': format_datetime(now - timedelta(hours=1)), 'thread_id': WAITING}
+        if plain_draft:
+            draft.update(body_format='plain', body_editable=True)
         task = {'id': 'task-a', 'contact_email': 'waiting@example.test',
                 'title': 'A request', 'sources': {'thread_id': WAITING}}
         machine = '<machine@example.test>'
@@ -426,6 +428,13 @@ class ProducerTests(unittest.TestCase):
                 self.assertIn('review_inventory_incomplete', spoken)
         self.assertEqual(seen | REFUSED_WITH_THE_DRAFT_LIST, review_fields(),
                          'a review field needs a failing part above that produces it')
+
+    def test_unverified_authored_draft_is_published_as_a_named_hold(self):
+        payload, _, discovery = self.scheduled(plain_draft=False)
+        self.assertIn('authored_text_unverified', payload['drafts'][0]['workset_hold_reasons'])
+        self.assertIn('review_evidence_incomplete', self.held(discovery, WAITING))
+        self.assertTrue(discovery['triage_workset']['complete'])
+        self.assertEqual(discovery['triage_workset']['selected'], [])
 
     def test_a_colleague_that_cannot_be_read_holds_only_that_conversation(self):
         # Who owns the closed conversations is unknown. The gap is reported, and it

@@ -65,11 +65,19 @@ def run(args) -> int:
                 if os.environ.get("CS_OPERATOR_HEALTH_CONTEXT") and result.get("hold_auto_reply") is True:
                     from .operator_read_outcomes import assignment_hold
                     from .operator_workset import complete_root
-                    if result.get("complete") is True or (result.get("reason") != "RFC_ANCESTRY_CONFLICT"
-                            and assignment_hold(result, settings.engine_owner_uid, thread_key, settings.account_map)):
+                    from .operator_read_notices import cli_hold
+                    confirmed = result.get("complete") is True or assignment_hold(
+                        result, settings.engine_owner_uid, thread_key, getattr(settings, "account_map", {}))
+                    if confirmed:
+                        cli_hold(thread_key, result, settings.engine_owner_uid)
+                    if confirmed and (result.get("complete") is True or result.get("reason") != "RFC_ANCESTRY_CONFLICT"):
                         complete_root(settings, thread_key, "assignment_hold")
                 output = json.dumps(result, ensure_ascii=False, indent=2) if args.json else authority.render(result)
                 code = 0 if result["complete"] else 3
+                if code == 3:
+                    from .operator_read_notices import cli_failure, projection_reason
+                    from .observability_causal import selected
+                    cli_failure(sys.argv[1:], code, projection_reason(result) or (selected() or {}).get('cause'))
                 if args.json and code == 3:
                     from .operator_read_outcomes import capture
                     try:

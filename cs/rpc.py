@@ -37,6 +37,8 @@ NotifyHandler = Callable[[str, Any], Optional[Awaitable[None]]]
 # because the close is what stops the turn on the other side.
 WS_PING_INTERVAL_SECONDS = 20
 WS_PING_TIMEOUT_SECONDS = 40
+SCHEDULED_COPY_READS = frozenset({"emails.list_by_thread", "emails.needs_reply", "tasks.assignment.project"})
+ORIGIN_FIELDS = {"operator_origin": "scheduled_operator", "operator_origin_version": 1}
 
 
 class EngineError(RuntimeError):
@@ -49,12 +51,21 @@ class EngineError(RuntimeError):
         self.data = data
 
 
+def refusal_reason(error):
+    """Keep the one finite reason returned by marked dispatcher failures."""
+    from .observability_causal import ASSIGNMENT_AUTHORITY_REASONS
+    data = error.data if isinstance(error, EngineError) else None
+    reason = data.get('reason') if isinstance(data, dict) else None
+    return reason if isinstance(reason, str) and reason in ASSIGNMENT_AUTHORITY_REASONS | {'SOURCE_UNAVAILABLE'} else None
+
+
 class EngineClient:
     def __init__(
         self,
         settings: Settings,
         on_notification: NotifyHandler | None = None,
         id_token: str | None = None,
+        scheduled_reads: bool = False,
     ):
         self.settings = settings
         self.on_notification = on_notification
@@ -64,6 +75,7 @@ class EngineClient:
         # and no state dir written yet, and a wizard the operator may still
         # cancel must not leave a session file behind.
         self._id_token = id_token
+        self._scheduled_reads = scheduled_reads
         self.notifications: list[dict] = []
         self._ws = None
         self._recv_task: asyncio.Task | None = None
@@ -71,6 +83,7 @@ class EngineClient:
         self._handlers: set[asyncio.Task] = set()
         self._ids = itertools.count(1)
         self._observability = False
+        self._copy_reads = False
         self._observability_negotiated = False
         self._observability_probe: asyncio.Task | None = None
 
@@ -195,12 +208,20 @@ class EngineClient:
             async with asyncio.timeout(min(1.0, max(.001, timeout/10))):
                 await self._ws.send(json.dumps({"jsonrpc":"2.0","id":probe_id,"method":"system.capabilities","params":{}}))
                 caps = await probe
-                self._observability = isinstance(caps, dict) and type(caps.get('observability')) is int and caps['observability'] == 1
+                self._record_capabilities(caps)
         except Exception:
             self._observability = False
+            self._copy_reads = False
         finally:
             self._pending.pop(probe_id, None)
             self._observability_negotiated = True
+
+    def _record_capabilities(self, result):
+        def version_one(key):
+            value = result.get(key) if isinstance(result, dict) else None
+            return type(value) is int and value == 1
+        self._observability = version_one('observability')
+        self._copy_reads = version_one('scheduled_copy_reads')
 
     async def call(self, method: str, params: dict | None = None, timeout: float = 60) -> Any:
         """Issue one JSON-RPC call and wait for its response.
@@ -215,7 +236,13 @@ class EngineClient:
         """
         from .observability import current_context, store_for
         deadline = time.monotonic() + timeout
-        if current_context() and not self._observability_negotiated and method != "system.capabilities" and not method.startswith("diagnostics."):
+        copy_read = False
+        if method in SCHEDULED_COPY_READS:
+            if isinstance(params, dict) and any(key in params for key in ORIGIN_FIELDS):
+                raise ValueError("Read origin is assigned by the scheduled caller")
+            from .interactive_draft import scheduled
+            copy_read = (self._scheduled_reads and getattr(self.settings, 'cs_triage_mode', '') == 'draft' and scheduled())
+        if (current_context() or copy_read) and not self._observability_negotiated and method != "system.capabilities" and not method.startswith("diagnostics."):
             if self._observability_probe is None:
                 self._observability_probe = asyncio.create_task(self._negotiate_observability(timeout))
             try:
@@ -223,6 +250,8 @@ class EngineClient:
                     timeout=min(1.0, max(.001, timeout/10), max(.001, deadline-time.monotonic())))
             except asyncio.TimeoutError:
                 pass
+        if copy_read and self._copy_reads and isinstance(params, dict):
+            params = {**params, **ORIGIN_FIELDS}
         store = None
         diagnostic = bool(current_context()) and not method.startswith('diagnostics.')
         if diagnostic:
@@ -244,8 +273,7 @@ class EngineClient:
             await self._ws.send(json.dumps(frame))
             result = await asyncio.wait_for(fut, timeout=max(.001, deadline-time.monotonic()))
             if method == "system.capabilities":
-                version = result.get("observability") if isinstance(result, dict) else None
-                self._observability = type(version) is int and version == 1
+                self._record_capabilities(result)
                 self._observability_negotiated = True
             if diagnostic:
                 store.emit('rpc', 'result', method=method, rpc_id=rid, reason='none' if self._observability else 'unsupported')
@@ -286,7 +314,7 @@ def call_sync(
     """One-shot convenience for CLI verbs: connect, call, disconnect."""
 
     async def _run():
-        async with EngineClient(settings, id_token=id_token) as c:
+        async with EngineClient(settings, id_token=id_token, scheduled_reads=True) as c:
             return await c.call(method, params, timeout=timeout)
 
     return asyncio.run(_run())

@@ -647,6 +647,37 @@ class Semantics(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate({**observation, 'timing': invalid})
         print('CLEANUP_MEASUREMENTS ' + json.dumps({'confirmed': value, 'unconfirmed': missing}, sort_keys=True), file=sys.stderr)
+    def test_cleanup_reaps_within_both_reserved_close_intervals(self):
+        clock = [10.0]
+
+        class DelayedExit:
+            pid = 123
+            returncode = None
+            stdin = stdout = None
+
+            def poll(self):
+                return self.returncode
+
+            def kill(self):
+                pass
+
+            def communicate(self, *, timeout):
+                self.wait(timeout=timeout)
+                return b'', b''
+
+            def wait(self, *, timeout):
+                clock[0] = min(10.015, clock[0] + timeout)
+                if clock[0] < 10.015:
+                    raise subprocess.TimeoutExpired('controlled', timeout)
+                self.returncode = -9
+                return self.returncode
+
+        with patch.object(rpc_reads.time, 'monotonic', side_effect=lambda: clock[0]), patch.object(rpc_reads, 'CLOSE_SECONDS', .01):
+            value = rpc_reads._cleanup_process(DelayedExit(), 10.02, 123)
+        self.assertTrue(value['reap_confirmed'])
+        self.assertEqual(value['cleanup_allowance_us'], 20000)
+        self.assertLessEqual(value['cleanup_elapsed_us'], 20000)
+
     def test_mutations_rejected_before_client_or_authentication(self):
         with patch.object(rpc, "EngineClient") as client:
             for method in ("chat.send", "tasks.assignment.commit", "drafts.send", "emails.needs_reply"):

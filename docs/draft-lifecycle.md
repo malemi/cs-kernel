@@ -122,6 +122,11 @@ and existing drafts before it generates. Both modes preserve a draft already
 present and hold a human-answered thread until another inbound arrives. Direct
 send returns the verified Sent message ID without creating a draft.
 
+For scheduled drafting, engines advertising `scheduled_copy_reads: 1` accept the marked
+discovery and selected-source reads. The primary source must still be verified before composition,
+and independent peer observations must be complete. Older engines retain their unmarked read
+contract. An existing draft with unverified authored text remains held for review.
+
 A scheduled result can exit 0 without a draft: `needs_review` keeps the operation
 and its review. Only `completed` with `current_draft.exists` and a `draft_id`
 names a draft to read, edit or send. An uncertain generation without a mailbox

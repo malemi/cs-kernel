@@ -72,6 +72,7 @@ def engine(id="eng-1", to="cust@example.test", subject="Re: invoice",
     return {"id": id, "mailbox_id":"box", "owner_id":"owner", "status":"draft", "to_addresses": [to], "subject": subject,
             "created_at": hdr(when or at(6)),
             "thread_id": key, "in_reply_to": key, "references": [key],
+            "body_format": "plain", "body_editable": True,
             "body": body if body is not None else BODY}
 
 
@@ -319,6 +320,20 @@ def _review_surface() -> None:
     for italian in ("Bozze", "servono te", "Campagne", "Ultimo tick"):
         check(italian not in out, f"the kernel digest is English, found {italian!r}")
 
+
+def _authored_text_proof():
+    for fields in ({"body_format":"html", "body_editable":False},
+                   {"body_format":"plain", "body_editable":False},
+                   {"body_format":None, "body_editable":None}):
+        row=engine(); row.update(fields)
+        called=[]
+        rows, _=run([], [row], delivered=lambda *args: (called.append(args) or {"date":hdr(NOW)}, None))
+        check(not called and "authored_text_unverified" in rows[0]["workset_hold_reasons"],
+              "unproven authored text must remain held without duplicate comparison")
+        rows, _=run([], [row], inbound=lambda *a, **k: [{"date":hdr(at(1))}])
+        check(rows[0]["verdict"]=="overtaken", "independent later-inbound evidence remains effective")
+
+_authored_text_proof()
 
 _verdicts()
 _duplicates()

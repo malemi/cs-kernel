@@ -11,16 +11,27 @@ import uuid
 
 from .reply_refusals import CAUSES as REPLY_CAUSES
 
+ASSIGNMENT_AUTHORITY_REASONS = frozenset({
+    "AMBIGUOUS_RFC_ANCESTOR_IDENTITY", "AMBIGUOUS_SCOPED_RFC_IDENTITY", "AMBIGUOUS_SENT_RFC_IDENTITY",
+    "CONFLICTING_ASSIGNMENTS_IN_RFC_COMPONENT", "CONFLICTING_PROVIDER_COMPONENT_IDENTITY",
+    "CONFLICTING_RFC_COMPONENT_IDENTITY", "CONFLICTING_RFC_SOURCE_IDENTITY", "CONFLICTING_RFC_REPLY_TARGET",
+    "RFC_ANCESTOR_BELONGS_TO_ANOTHER_MAILBOX", "RFC_PROOF_BELONGS_TO_ANOTHER_ROOT",
+    "CYCLIC_RFC_ANCESTRY", "CONFLICTING_RFC_ANCESTRY", "AUTHORITY_UNAVAILABLE",
+})
+
 PAIRS = {
     "exact_draft_operation": {'sent_confirmed', 'mailbox_draft_available', 'mailbox_draft_trashed', 'unsupported_operation', 'explicit_operator_request', 'assignment_hold', 'automatic_manual_hold', 'changed_snapshot', 'review_verified', 'operation_not_dispatched', 'mirror_retired', 'sent_verified_cleanup_pending', 'thread_conflict', 'local_send_hold', 'operation_held', 'saved_unpublished', 'uncertain_provider_outcome'},
-    "assignment_peer_projection": {"remote_invalid_params", "remote_error", "REPLY_SOURCE_UNAVAILABLE", "SOURCE_UNAVAILABLE", "SOURCE_OWNER_REQUIRED", "projection_invalid", "transport_unavailable", "alias_authority_conflict", "alias_scope_unavailable", "unknown"},
-    "assignment_peer_reply": {"SENT_REPLY_NOT_SYNCED", "unknown"},
+    "assignment_peer_projection": {"remote_invalid_params", "remote_error", "REPLY_SOURCE_UNAVAILABLE", "SOURCE_UNAVAILABLE", "SOURCE_OWNER_REQUIRED", "PRIMARY_MAILBOX_REQUIRED", "PROJECTION_SOURCE_UNAVAILABLE", "PROJECTION_CLEANUP_FAILED", "projection_invalid", "transport_unavailable", "alias_authority_conflict", "alias_scope_unavailable", "unknown"} | ASSIGNMENT_AUTHORITY_REASONS,
+    "assignment_peer_reply": {"SENT_REPLY_NOT_SYNCED", "SENT_ARCHIVE_PRESENT_UNSCOPED",
+        "SENT_ARCHIVE_MULTIPLE_UNSCOPED", "SENT_ARCHIVE_UNKNOWN", "SENT_SCOPED_MULTIPLE",
+        "SENT_REPAIR_UNAVAILABLE", "MEMBER_ACTIVITY_UNAVAILABLE", "REPLY_EVIDENCE_UNAVAILABLE",
+        "MALFORMED_SOURCE_UNAVAILABLE", "PROVIDER_CLEANUP_FAILED", "unknown"} | ASSIGNMENT_AUTHORITY_REASONS,
     "assignment_time_budget": {"shared_deadline_exhausted", "request_timeout", "batch_deadline", "timeout_origin_unknown", "deadline_capacity_deferred", "capacity_deferred", "read_failed", "complete", "no_work"},
     "fixture_registry": {"registry_absent", "registry_invalid", "registry_expired", "registry_valid"},
     "fixture_binding": {"source_absent", "source_duplicate", "binding_sender", "binding_message", "binding_subject", "binding_thread", "binding_folder", "binding_uid", "binding_uidvalidity"},
     "fixture_provider": {"provider_started", "provider_passed", "provider_rejected", "provider_exception"},
     "fixture_admission": {"candidates_selected", "confirmation_complete"},
-    'assignment_read': {'remote_invalid_params', 'remote_error', 'request_timeout', 'batch_deadline', 'shared_deadline', 'worker_timeout', 'connection_failure', 'transport_unavailable', 'connection_setup_timeout', 'account_timeout_deferred', 'capacity_timeout_deferred', 'read_deferred_after_failure'},
+    'assignment_read': {'remote_invalid_params', 'remote_error', 'SOURCE_UNAVAILABLE', 'request_timeout', 'batch_deadline', 'shared_deadline', 'worker_timeout', 'connection_failure', 'transport_unavailable', 'connection_setup_timeout', 'account_timeout_deferred', 'capacity_timeout_deferred', 'read_deferred_after_failure'} | ASSIGNMENT_AUTHORITY_REASONS,
     'discovery_context_capacity': {'context_slots_exhausted'},
     'discovery_publication': {'publication_prepared', 'material_unknown_field', 'material_type_invalid', 'material_complexity'},
     # No longer emitted. A retained event uses them, and an unknown name would

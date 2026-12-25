@@ -1,4 +1,4 @@
-"""Diagnostic receipts for failed scheduled reads, without granting reading credit."""
+"""Diagnostic receipts for failed reads and confirmed holds, without granting reading credit."""
 from itertools import groupby
 import json
 import os
@@ -9,6 +9,7 @@ import sys
 
 from .agent_run import AGENT_METHODS
 from .manifest import WORKSET_MAX
+from .observability_causal import ASSIGNMENT_AUTHORITY_REASONS
 from .operator_read_outcomes import _PREFIXES, context
 
 READS = {'whoami', 'config', 'unanswered', 'review', 'thread', 'contacted', 'history',
@@ -117,12 +118,44 @@ def conversation(argv):
     return None
 
 
+# Existing finite assignment vocabulary; a notice is diagnostic, never action authority.
+REFUSAL_REASONS = frozenset({"SOURCE_UNAVAILABLE", "SOURCE_OWNER_REQUIRED", "REPLY_SOURCE_UNAVAILABLE",
+    "SENT_REPLY_NOT_SYNCED", "RFC_ANCESTRY_CONFLICT", "NEEDS_HUMAN_VERIFICATION",
+    "PRIMARY_MAILBOX_REQUIRED", "SENT_ARCHIVE_PRESENT_UNSCOPED", "SENT_ARCHIVE_MULTIPLE_UNSCOPED",
+    "SENT_ARCHIVE_UNKNOWN", "SENT_SCOPED_MULTIPLE", "SENT_REPAIR_UNAVAILABLE", "raw_origin_refused",
+    "PROJECTION_SOURCE_UNAVAILABLE", "PROJECTION_CLEANUP_FAILED", "MEMBER_ACTIVITY_UNAVAILABLE",
+    "REPLY_EVIDENCE_UNAVAILABLE", "MALFORMED_SOURCE_UNAVAILABLE", "PROVIDER_CLEANUP_FAILED",
+    "HUMAN_ASSIGNMENT_ACTIVE", "HANDLED_ACKNOWLEDGED", "ASSIGNMENT_CHANGED", "ASSIGNMENT_HOLD"}) | ASSIGNMENT_AUTHORITY_REASONS
+
+
+def projection_reason(value):
+    if not isinstance(value, dict):
+        return None
+    direct = value.get('reason')
+    direct_reason = None
+    if isinstance(direct, str):
+        reasons = (part.rsplit(': ', 1)[-1] for part in direct.split(', '))
+        direct_reason = next((reason for reason in reasons if reason in REFUSAL_REASONS), None)
+    if (direct_reason in ('RFC_ANCESTRY_CONFLICT', 'NEEDS_HUMAN_VERIFICATION', 'HUMAN_ASSIGNMENT_ACTIVE', 'HANDLED_ACKNOWLEDGED')
+            or direct_reason in ASSIGNMENT_AUTHORITY_REASONS):
+        return direct_reason
+    if direct == 'peer reply requires explicit human verification and assignment':
+        return 'NEEDS_HUMAN_VERIFICATION'
+    evidence = value.get('reply_evidence')
+    for item in evidence if isinstance(evidence, list) else ():
+        if (isinstance(item, dict) and item.get('complete') is False
+                and item.get('judgement') == 'UNKNOWN' and isinstance(item.get('reason'), str)
+                and item['reason'] in REFUSAL_REASONS):
+            return item['reason']
+    return direct_reason
+
+
 def receipt(argv, code, reason=None):
     return {'command': argv[0], 'conversation': conversation(argv), 'exit_code': code,
             'reason': reason or ('read_refused' if code == 3 else 'read_failed')}
 
 
-def cli_failure(argv, code):
+def cli_failure(argv, code, reason=None):
     argv = unaccount(argv)
     if code and type(code) is not int:
         code = 1
@@ -131,9 +164,29 @@ def cli_failure(argv, code):
     from .operator_workset import _write_new
     try:
         directory = Path(context()['directory'])
-        _write_new(directory / f'read-failure-{os.getpid()}.json', receipt(argv, code))
+        reason = reason if isinstance(reason, str) and reason in REFUSAL_REASONS else None
+        _write_new(directory / f'read-failure-{os.getpid()}.json', receipt(argv, code, reason))
+    except FileExistsError:
+        return  # the command already recorded its actual finite refusal
     except (OSError, ValueError, KeyError, TypeError):
         print('operator: read failure receipt unavailable', file=sys.stderr)
+
+
+def cli_hold(root, value, owner):
+    """Record the exact confirmed assignment root independently of its exit code."""
+    from .operator_workset import _write_new
+    try:
+        run = context()
+        if (run['owner_uid'] != owner or not isinstance(root, str) or not root.startswith('<')
+                or target(root) != root or value.get('thread_key') != root or value.get('hold_auto_reply') is not True):
+            return
+        _write_new(Path(run['directory']) / f'read-hold-{os.getpid()}.json',
+                   {'command': 'assignment', 'conversation': root, 'exit_code': 0 if value['complete'] else 3,
+                    'reason': projection_reason(value) or 'ASSIGNMENT_HOLD'})
+    except FileExistsError:
+        return
+    except (OSError, ValueError, KeyError, TypeError):
+        print('operator: assignment hold receipt unavailable', file=sys.stderr)
 
 
 def assess(events, proofs, directory):
@@ -175,11 +228,15 @@ def assess(events, proofs, directory):
     for path in directory.glob('read-failure-*.json'):
         try:
             row = _read(path)
-            if (int(path.stem.rsplit('-', 1)[1]) not in typed_pids and isinstance(row, dict)
-                    and (row.get('conversation') is None or target(row.get('conversation')))
-                    and not any(row.get('command') == r['command'] and row.get('conversation') == r['conversation']
-                                and row.get('exit_code') == r['exit_code'] for _, r in failed)):
+            if (int(path.stem.rsplit('-', 1)[1]) in typed_pids or not isinstance(row, dict)
+                    or (row.get('conversation') is not None and not target(row.get('conversation')))):
+                continue
+            matches = [r for _, r in failed if all(row.get(k) == r.get(k) for k in ('command', 'conversation', 'exit_code'))]
+            if not matches:
                 failed.append((None, row))
+            elif (len(matches) == 1 and isinstance(row.get('reason'), str) and row['reason'] in REFUSAL_REASONS
+                  and matches[0]['reason'] in ('read_refused', 'read_failed')):
+                matches[0]['reason'] = row['reason']
         except (OSError, ValueError, TypeError):
             continue
     try:
@@ -197,11 +254,30 @@ def assess(events, proofs, directory):
     except (OSError, ValueError, TypeError, KeyError):
         pass
     notices = [dict(row, tool_use_id=tool) for tool, row in failed]
+    for proof in observations:
+        if proof['kind'] == 'assignment_hold':
+            projection = proof.get('transport', {}).get('discovery', {}).get('projection', {})
+            reason = projection_reason(projection)
+            if reason:
+                notices.append(dict(command='assignment', conversation=projection['thread_key'],
+                                    reason=reason, exit_code=proof['exit_code'], tool_use_id=proof['tool_use_id']))
     notices.extend(dict(command='rpc', conversation=None, reason='method_refused', exit_code=p['exit_code'],
                         method=p['scope']['method'], tool_use_id=p['tool_use_id']) for p in proofs if p['kind'] == 'method_refused')
+    for path in directory.glob('read-hold-*.json'):
+        try:
+            row = _read(path)
+            if (not isinstance(row, dict) or set(row) != {'command', 'conversation', 'exit_code', 'reason'}
+                    or row['command'] != 'assignment' or not row['conversation'].startswith('<')
+                    or target(row['conversation']) != row['conversation'] or type(row['exit_code']) is not int
+                    or row['exit_code'] not in (0, 3) or row['reason'] not in REFUSAL_REASONS):
+                continue
+            if not any(all(n.get(k) == v for k, v in row.items()) for n in notices):
+                notices.append(dict(row, tool_use_id=None))
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
     if notices:
         _write_new(directory / 'read-notices.json', notices)
-        print(f'operator: {len(notices)} read failure receipt(s); private report {directory / "read-notices.json"}', flush=True)
+        print(f'operator: {len(notices)} read/hold receipt(s); private report {directory / "read-notices.json"}', flush=True)
     conflict = any(row.get('conversation') and row['conversation'] not in proven and
                    (row['conversation'] in effects or None in effects or row['conversation'].startswith('selected:') and effects) for _, row in failed)
     return {tool for tool, _ in failed if tool}, conflict

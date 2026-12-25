@@ -16,6 +16,7 @@ import time
 from typing import Any
 
 from . import rpc
+from .observability_causal import ASSIGNMENT_AUTHORITY_REASONS
 
 METHODS = frozenset({"tasks.assignment.project", "emails.list_by_thread"})
 BATCH_SECONDS = 90
@@ -34,7 +35,7 @@ class ReadOutcome:
     completion: dict | None = None
 
 
-CAUSES = {'remote_invalid_params', 'remote_error', 'request_timeout', 'batch_deadline', 'shared_deadline', 'worker_timeout', 'connection_failure', 'transport_unavailable', 'connection_setup_timeout', 'account_timeout_deferred', 'capacity_timeout_deferred', 'read_deferred_after_failure'}
+CAUSES = {'remote_invalid_params', 'remote_error', 'SOURCE_UNAVAILABLE', 'request_timeout', 'batch_deadline', 'shared_deadline', 'worker_timeout', 'connection_failure', 'transport_unavailable', 'connection_setup_timeout', 'account_timeout_deferred', 'capacity_timeout_deferred', 'read_deferred_after_failure'} | ASSIGNMENT_AUTHORITY_REASONS
 BOUND_ORIGINS = {'request_timeout', 'batch_deadline', 'shared_deadline', 'not_attempted'}
 
 
@@ -131,6 +132,7 @@ async def _read(settings, method, requests, request_timeout, batch_timeout, dead
                 outcomes[key] = ReadOutcome(value=value)
             except Exception as exc:
                 cause = ('remote_invalid_params' if exc.code == -32602 else 'remote_error') if isinstance(exc, rpc.EngineError) else selected if isinstance(exc, TimeoutError) else 'connection_failure' if isinstance(exc, ConnectionError) else 'transport_unavailable'
+                cause = rpc.refusal_reason(exc) or cause
                 code = exc.code if isinstance(exc, rpc.EngineError) and type(exc.code) is int and -(2**53) < exc.code < 2**53 else None
                 outcomes[key] = ReadOutcome(error=exc, diagnostic=diagnostic(cause, request_started, bound, limit-time.monotonic(), bound_origin=selected, remote_error_code=code))
                 if isinstance(exc, (TimeoutError, ConnectionError)):
@@ -143,7 +145,7 @@ async def _read(settings, method, requests, request_timeout, batch_timeout, dead
             token = rpc.auth.get_id_token(settings)
             if token_cache is not None:
                 token_cache[settings.engine_owner_uid] = token
-        client = rpc.EngineClient(settings, id_token=token)
+        client = rpc.EngineClient(settings, id_token=token, scheduled_reads=True)
         await asyncio.wait_for(client.__aenter__(), max(0.001, limit - time.monotonic()))
         if time.monotonic() < limit:
             workers = [asyncio.create_task(worker()) for _ in range(min(CONCURRENCY, len(requests)))]
@@ -188,7 +190,8 @@ def _process_start(process):
 
 def _cleanup_process(process, limit, owned_process_group, worker_start_ticks=None):
     started = time.monotonic()
-    cleanup_limit = min(limit, started + CLOSE_SECONDS)
+    # The read cutoff reserves two close intervals, shared by kill, pipe cleanup and reap.
+    cleanup_limit = min(limit, started + 2 * CLOSE_SECONDS)
     value = {'worker_pid': process.pid, 'signal_attempted': False, 'signal_sent': False,
              'reap_confirmed': False, 'exit_status_available': False,
              'cleanup_allowance_us': _elapsed_us(started, max(started, cleanup_limit)),

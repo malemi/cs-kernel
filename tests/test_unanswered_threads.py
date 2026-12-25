@@ -208,6 +208,7 @@ def a_ledger_record_is_dated_by_the_newest_message_anywhere() -> None:
 
 
 def run() -> None:
+    test_exclusive_system_sender_uses_no_place_and_external_reply_survives()
     answered_in_thread_to_someone_else()
     a_later_thread_does_not_close_an_older_one()
     our_autoresponder_is_not_an_answer()
@@ -216,6 +217,15 @@ def run() -> None:
     a_vacation_notice_never_buries_a_real_request()
     the_operators_own_records_still_win()
     a_ledger_record_is_dated_by_the_newest_message_anywhere()
+
+
+def test_exclusive_system_sender_uses_no_place_and_external_reply_survives() -> None:
+    from cs.config import Settings
+    ignore = Settings(_env_file=(), system_senders="notice@example.test").system_sender_set
+    inbound = [_in("notice@example.test", _dt(5), "<PROGRAM>"),
+               _in("notice@example.test", _dt(4), "<EXTERNAL>"),
+               _in("buyer@example.test", _dt(3), "<EXTERNAL>")]
+    assert _emails(compute_open(inbound, [], set(), ignore, NOW)) == ["buyer@example.test"]
 
 
 if __name__ == "__main__":

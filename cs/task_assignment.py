@@ -86,7 +86,7 @@ def _projection_failure(error, diagnostic=None):
         except Exception:
             pass
     if isinstance(error, rpc.EngineError):
-        return "remote_invalid_params" if error.code == -32602 else "remote_error"
+        return rpc.refusal_reason(error) or ("remote_invalid_params" if error.code == -32602 else "remote_error")
     if isinstance(error, AssignmentUnavailable):
         return "projection_invalid"
     return "transport_unavailable"
@@ -100,12 +100,12 @@ def _projection_reason(response):
 
 def _observe_account_projection(settings, thread_key, response=None, *, failure=None):
     try:
-        from .observability_causal import PAIRS, decision
+        from .observability_causal import ASSIGNMENT_AUTHORITY_REASONS, PAIRS, decision
         from .observability_producers import emit
         if response is not None and not (response["state"] == "unknown" or (not response["complete"] and response["state"] != "needs-assignment")):
             return
         code = failure or response.get("reason")
-        allowed = PAIRS["assignment_peer_projection"] if failure else {"REPLY_SOURCE_UNAVAILABLE", "SOURCE_UNAVAILABLE", "SOURCE_OWNER_REQUIRED"}
+        allowed = PAIRS["assignment_peer_projection"] if failure else {"REPLY_SOURCE_UNAVAILABLE", "SOURCE_UNAVAILABLE", "SOURCE_OWNER_REQUIRED", "PRIMARY_MAILBOX_REQUIRED", "PROJECTION_SOURCE_UNAVAILABLE", "PROJECTION_CLEANUP_FAILED"} | ASSIGNMENT_AUTHORITY_REASONS
         code = code if code in allowed else "unknown"
         observations = [("assignment_peer_projection", code)]
         if response is not None:
@@ -130,7 +130,7 @@ def _project_one(settings, thread_key: str, space_id: str | None = None) -> dict
     try:
         raw = rpc.call_sync(settings, "tasks.assignment.project", {"thread_key": thread_key}, timeout=150)
     except rpc.EngineError as error:
-        _observe_account_projection(settings, thread_key, failure="remote_invalid_params" if error.code == -32602 else "remote_error")
+        _observe_account_projection(settings, thread_key, failure=_projection_failure(error))
         raise
     except Exception:
         _observe_account_projection(settings, thread_key, failure="transport_unavailable")
@@ -395,6 +395,7 @@ PER_ACCOUNT_CONCURRENCY = 1
 
 
 def projections(settings, thread_keys, *, deadline=None, owned_process_group=None) -> dict[str, dict]:
+    from .observability_causal import ASSIGNMENT_AUTHORITY_REASONS
     keys = list(dict.fromkeys(sorted(thread_keys) if isinstance(thread_keys, (set, frozenset)) else thread_keys))
     now = time.monotonic()
     if deadline is not None and (type(deadline) not in (int, float) or not math.isfinite(deadline)):
@@ -594,7 +595,7 @@ def projections(settings, thread_keys, *, deadline=None, owned_process_group=Non
             except Exception:
                 value = None
             if (value is not None and value["state"] == "unknown" and value["complete"] is False
-                    and value["hold_auto_reply"] is True and value["reason"] == "SOURCE_UNAVAILABLE"):
+                    and value["hold_auto_reply"] is True and value["reason"] in (ASSIGNMENT_AUTHORITY_REASONS | {"SOURCE_UNAVAILABLE", "PROJECTION_SOURCE_UNAVAILABLE", "PROJECTION_CLEANUP_FAILED"})):
                 recovered.add(identity)
                 recovery_holds[(uid, job)] = outcome
                 queue = queues[uid]
@@ -617,7 +618,7 @@ def projections(settings, thread_keys, *, deadline=None, owned_process_group=Non
                     refs = {**causal['refs'], 'cause_event_id': timeout_events.get(uid) if deferred else None}
                     causal = validate({**causal, 'refs': refs, 'missing_refs': [name for name, value in refs.items() if value is None]})
                 metadata = error_metadata(outcome.error)
-                if info['cause'] in {'remote_invalid_params', 'remote_error'}:
+                if info['cause'] in ASSIGNMENT_AUTHORITY_REASONS | {'remote_invalid_params', 'remote_error', 'SOURCE_UNAVAILABLE'}:
                     metadata = {'error_class': 'EngineError', **({'error_code': info['remote_error_code']} if 'remote_error_code' in info else {})}
                 event = emit(selected_accounts[uid][1], 'authority', 'failed', reason='timeout' if isinstance(outcome.error, (TimeoutError, AssignmentUnavailable)) else 'unknown',
                     root_id=key, command='assignment', method='tasks.assignment.project', elapsed_ms=info['elapsed_ms'],

@@ -1,5 +1,18 @@
 # Changelog — cs-kernel
 
+## v0.80.0 — 2026-12-25 (MINOR)
+
+**Scheduled draft evidence.** Scheduled draft reads negotiate copy-aware engine evidence before
+using the existing origin marker. Earlier engines retain their existing read scope. Incomplete
+authored draft evidence remains a review hold, and scheduled refusal reporting retains the
+available finite cause. Existing ready drafts continue to require human review.
+
+**Migration.** Re-pin and run `cs update` after the compatible engine release is available.
+The existing workset cursor, limits, and draft-only launcher remain in force.
+
+**Re-collaudo tier: FULL on both maintained clones, plus the next ordinary cron tick on each.**
+The scheduled draft source and assignment reads cross the existing draft admission boundary.
+
 ## v0.79.0 — 2026-12-25 (MINOR)
 
 **More customers per scheduled run.** `[knobs] operator_workset_limit` defaults to four (integer 1–8).

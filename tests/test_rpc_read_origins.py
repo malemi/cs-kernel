@@ -147,4 +147,97 @@ class Validation(unittest.TestCase):
         for invalid in ({**base,'cause':'PRIVATE'}, {**base,'elapsed_ms':True},{**base,'bound_ms':-1},{**base,'token':'SECRET'}):
             with self.assertRaises(ValueError):rpc_reads.validate_diagnostic(invalid)
 
+class ScheduledCopyReads(unittest.IsolatedAsyncioTestCase):
+    async def test_seven_marked_reads_and_old_engine_fallback(self):
+        import os
+        from cs import rpc
+        methods = ['emails.needs_reply', 'emails.list_by_thread', 'emails.needs_reply',
+                   'tasks.assignment.project', 'tasks.assignment.project',
+                   'emails.list_by_thread', 'tasks.assignment.project']
+        for capability, mode, expected in ((1, 'draft', True), (None, 'draft', False),
+                                          (True, 'draft', False), (1, 'send', False)):
+            with self.subTest(capability=capability, mode=mode):
+                client = rpc.EngineClient(settings().model_copy(update={'cs_triage_mode': mode}), scheduled_reads=True)
+                frames = []
+                class Wire:
+                    async def send(self, raw):
+                        frame = json.loads(raw)
+                        frames.append(frame)
+                        response = {'scheduled_copy_reads': capability} if frame['method'] == 'system.capabilities' else {}
+                        client._pending.pop(frame['id']).set_result(response)
+                client._ws = Wire()
+                with patch.dict(os.environ, {'CS_OPERATOR_HEADLESS':'1'}):
+                    for method in methods:
+                        await client.call(method, {}, timeout=2)
+                    await client.call('tasks.list', {}, timeout=2)
+                reads = [f for f in frames if f['method'] in methods]
+                self.assertEqual(len(reads), 7)
+                for frame in reads:
+                    self.assertEqual(frame['params'], {'operator_origin':'scheduled_operator', 'operator_origin_version':1} if expected else {})
+                self.assertEqual(frames[-1]['params'], {})
+
+    def test_final_source_lookup_uses_scheduled_origin(self):
+        import os
+        from cs import rpc
+        # The final guard uses the same dispatch, after it has verified the
+        # selected contacts. Stop at a missing source before any local effect.
+        from cs import operator_dossier as dossier, operator_workset as workset
+        frames = []
+        class FinalClient(rpc.EngineClient):
+            async def __aenter__(self):
+                client = self
+                class Wire:
+                    async def send(self, raw):
+                        frame = json.loads(raw)
+                        frames.append(frame)
+                        response = {'scheduled_copy_reads':1} if frame['method'] == 'system.capabilities' else {'emails':[]}
+                        client._pending.pop(frame['id']).set_result(response)
+                self._ws = Wire()
+                return self
+            async def __aexit__(self, *args):
+                pass
+        root = '<fixture@example.test>'
+        email = 'buyer@example.test'
+        row = {'thread_key':root, 'email':email}
+        evidence = ([row], {root:{'contacts':[workset._hash(email)]}},
+                    ({'open':[row], 'resumed':[]}, {'review':{'drafts':[]}, 'tasks':[]}))
+        with patch.dict(os.environ, {'CS_OPERATOR_HEADLESS':'1'}), patch.object(rpc,'EngineClient',FinalClient), patch.object(workset,'_context',return_value={}), patch.object(workset,'_verified_selection',return_value=evidence):
+            with self.assertRaisesRegex(workset.WorksetError, 'exact current reply source unavailable'):
+                dossier.require_local_effect_allowed(settings(), root, 'source-id', timeout=2)
+        self.assertEqual(frames[-1]['method'],'emails.list_by_thread')
+        self.assertEqual(frames[-1]['params'], {'thread_id':root, **rpc.ORIGIN_FIELDS})
+
+    async def test_connector_direct_read_stays_unmarked(self):
+        import os
+        from cs import rpc
+        client = rpc.EngineClient(settings())
+        frames = []
+        class Wire:
+            async def send(self, raw):
+                frame = json.loads(raw)
+                frames.append(frame)
+                client._pending.pop(frame['id']).set_result({'scheduled_copy_reads':1})
+        client._ws = Wire()
+        with patch.dict(os.environ, {'CS_OPERATOR_HEADLESS':'1'}):
+            await client.call('emails.list_by_thread', {'thread_id':'<fixture@example.test>'})
+        self.assertEqual(len(frames),1)
+        self.assertEqual(frames[0]['params'], {'thread_id':'<fixture@example.test>'})
+
+    async def test_mixed_version_and_raw_origin_refusal(self):
+        from cs import rpc
+        client = rpc.EngineClient(settings())
+        with self.assertRaises(ValueError):
+            await client.call('emails.list_by_thread', {'operator_origin':'scheduled_operator', 'operator_origin_version':1})
+
+    def test_raw_origin_refusal_has_run_reason(self):
+        from cs import cli, config, rpc, operator_read_notices
+        from types import SimpleNamespace
+        args = SimpleNamespace(method='emails.list_by_thread', params=json.dumps({
+            'thread_id':'<fixture@example.test>', 'operator_origin':'scheduled_operator',
+            'operator_origin_version':1}), timeout=2)
+        with patch.object(config, 'load', return_value=settings()), patch.object(cli, '_scheduled_workset_enabled', return_value=False), patch.object(rpc, 'call_sync') as call, patch.object(operator_read_notices, 'cli_failure') as failure:
+            self.assertEqual(cli.cmd_rpc(args), 3)
+        call.assert_not_called()
+        self.assertEqual(failure.call_args.args[-1], 'raw_origin_refused')
+
 if __name__=='__main__':unittest.main()

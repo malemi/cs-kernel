@@ -28,6 +28,68 @@ def projection(root=ROOT):
 
 
 class ReadOutcomeTests(unittest.TestCase):
+    def test_actual_refusal_reason_reaches_run(self):
+        from types import SimpleNamespace
+        from cs import assignment_cli, task_assignment, config, operator_workset
+        from cs import operator_read_notices as notices
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)
+            argv=['assignment','status',ROOT,'--json']
+            event={'message':{'content':[{'type':'tool_use','name':'Bash','id':'request',
+                'input':{'command':'cs '+shlex.join(argv)}}]}}
+            result={'message':{'content':[{'type':'tool_result','tool_use_id':'request',
+                'is_error':True,'content':'Exit code 3\nrefused'}]}}
+            settings=config.Settings(_env_file=(),engine_owner_uid='owner')
+            value=projection() | {'state':'unknown','reason':'REPLY_SOURCE_UNAVAILABLE',
+                'reply_evidence':[{'complete':False,'judgement':'UNKNOWN','reason':'SENT_REPLY_NOT_SYNCED'}]}
+            with patch.dict(os.environ, {'CS_OPERATOR_HEALTH_CONTEXT':json.dumps({'directory':directory,'nonce':'a'*32,'owner_uid':'owner'})}), patch.object(config,'load',return_value=settings), patch.object(operator_workset,'require_root'), patch.object(task_assignment,'project',return_value=value), patch.object(sys,'argv',['cs',*argv]):
+                self.assertEqual(assignment_cli.run(SimpleNamespace(assignment_action='status',thread_key=ROOT,json=True)),3)
+            notices.assess([event,result],[],path)
+            rows=json.loads((path/'read-notices.json').read_text())
+            self.assertEqual(len(rows),1)
+            self.assertEqual(rows[0]['reason'],'SENT_REPLY_NOT_SYNCED')
+            self.assertEqual(rows[0]['tool_use_id'],'request')
+
+    def test_successful_assignment_holds_are_named_in_the_run(self):
+        from types import SimpleNamespace
+        from cs import assignment_cli, task_assignment, config, operator_workset
+        from cs import operator_read_notices as notices
+        for selected in (None, 3):
+            with self.subTest(selected=selected), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory)
+                argv = ['assignment', 'status', ROOT, '--json'] if selected is None else [
+                    'assignment', 'status', '--selected', str(selected), '--json']
+                value = projection() | {'complete': True, 'state': 'assigned', 'reason': 'HUMAN_ASSIGNMENT_ACTIVE',
+                    'task': {'state': 'assigned', 'thread_key': ROOT, 'assignee_uid': 'owner', 'creator_uid': 'owner',
+                             'revision': 1, 'id': 'assignment', 'space_id': 'space'}}
+                settings = config.Settings(_env_file=(), engine_owner_uid='owner')
+                context = {'directory': directory, 'nonce': 'a'*32, 'owner_uid': 'owner'}
+                with patch.dict(os.environ, {'CS_OPERATOR_HEALTH_CONTEXT': json.dumps(context)}), \
+                     patch.object(config, 'load', return_value=settings), \
+                     patch.object(operator_workset, 'require_root'), \
+                     patch.object(operator_workset, 'selected_root', return_value=ROOT), \
+                     patch.object(operator_workset, 'complete_root') as complete, \
+                     patch.object(task_assignment, 'project', return_value=value), \
+                     patch.object(sys, 'argv', ['cs', *argv]):
+                    self.assertEqual(assignment_cli.run(SimpleNamespace(assignment_action='status',
+                        thread_key=ROOT if selected is None else None, selected=selected, json=True)), 0)
+                complete.assert_called_once_with(settings, ROOT, 'assignment_hold')
+                receipt, = path.glob('read-hold-*.json')
+                notice = json.loads(receipt.read_text())
+                self.assertEqual(notice, {'command': 'assignment', 'conversation': ROOT,
+                                         'exit_code': 0, 'reason': 'HUMAN_ASSIGNMENT_ACTIVE'})
+                self.assertEqual(notices.assess([], [], path), (set(), False))
+                self.assertEqual(json.loads((path/'read-notices.json').read_text()),
+                                 [{**notice, 'tool_use_id': None}])
+
+    def test_aggregate_retains_finite_projection_refusal(self):
+        from cs.operator_read_notices import projection_reason
+        value = {'reason': 'assignment account scope unreadable: peer account: PROJECTION_SOURCE_UNAVAILABLE'}
+        self.assertEqual(projection_reason(value), 'PROJECTION_SOURCE_UNAVAILABLE')
+        value = {'reason': 'assignment account scope unreadable: peer account: AMBIGUOUS_RFC_ANCESTOR_IDENTITY',
+                 'reply_evidence': [{'complete': False, 'judgement': 'UNKNOWN', 'reason': 'SOURCE_UNAVAILABLE'}]}
+        self.assertEqual(projection_reason(value), 'AMBIGUOUS_RFC_ANCESTOR_IDENTITY')
+
     def test_third_and_fourth_selected_read_receipts(self):
         from cs import operator_read_notices as notices
         for position in (3, 4, 8):

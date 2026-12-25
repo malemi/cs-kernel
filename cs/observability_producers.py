@@ -149,7 +149,8 @@ def observe(stage, *, success='result', effect='unknown', identities=()):
                 except BaseException as exc:
                     if stage == 'cli' and os.environ.get('CS_OPERATOR_HEALTH_CONTEXT'):
                         from .operator_read_notices import cli_failure
-                        cli_failure(selected, (exc.code or 0) if isinstance(exc, SystemExit) else 1)
+                        from .rpc import refusal_reason
+                        cli_failure(selected, (exc.code or 0) if isinstance(exc, SystemExit) else 1, refusal_reason(exc))
                     if isinstance(exc, SystemExit) and exc.code in (None, 0):
                         emit(settings, stage, 'result', reason='none', exit_code=0, **metadata)
                     else:

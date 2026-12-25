@@ -30,6 +30,7 @@ class Inventory(unittest.TestCase):
     def test_actual_reconcile_holds_failures_without_parsing_notes(self):
         settings = SimpleNamespace(engine_owner_uid='owner')
         engine = [dict(id='one', mailbox_id='mailbox', to_addresses=['person@example.test'], thread_id='<root@test>',
+                       body_format='plain', body_editable=True,
                        created_at='Sun, 18 Oct 2026 00:00:00 +0000', body='A sufficiently long authored response that must be compared against Sent.')]
         def delivered(*args):
             return None, 'opaque failure without a recognized keyword'
@@ -45,6 +46,7 @@ class Inventory(unittest.TestCase):
     def test_policy_notes_do_not_create_read_failures(self):
         settings = SimpleNamespace(engine_owner_uid='owner')
         engine = [dict(id='one', mailbox_id='mailbox', to_addresses=['person@example.test'], thread_id='<root@test>',
+                       body_format='plain', body_editable=True,
                        created_at='Sun, 18 Oct 2026 00:00:00 +0000', body='Short reply')]
         def bulk(unreadable, skipped, notes):
             def read(*args):

@@ -402,6 +402,12 @@ records the actual recurring task and draft-review inventories before discovery,
 without extra upstream reads. Full discovery and every held bucket stay visible.
 A private owner/run-bound cursor reserves up to the validated company setting `[knobs] operator_workset_limit` (default four, integer 1–8) across inbound, actionable tasks and draft re-decisions. Untouched reservations resume before new priority work; the service-turn queue rotates attempted roots regardless of success, with one fair place before protected and newest work. Durable per-root starts distinguish interruption from nonexecution; each selected root is triaged through its disposition before the next starts. A verified contact dossier is reused for selected sibling roots; a contact-wide read does not consume their individual attempt priority. Dossier evidence is bound to the contact and exact root, so overlapping contact scopes are read independently. Every attempted dossier covering a root must pass its existing effect guard. An effect attempt rotates that root even after preliminary reads were batched. Verified dispositions are recorded at their producers before retained run evidence can disappear. Waiting age survives metadata and revision changes until service is proven. A reservation, attempt, draft or task never means human handling, closure or cached action authority. The v2 cursor leaves the old v1 cursor readable for rollback.
 
+In draft-only scheduled runs, discovery, selected source reads and assignment guards can use the
+engine's negotiated `scheduled_copy_reads: 1` capability. The caller verifies support per engine and
+supplies the scheduled origin pair; unmarked callers and engines without the capability retain the
+existing read scope. A refused marked read does not authorize an effect. Existing drafts whose
+complete authored content cannot be established remain explicit review holds.
+
 Scheduled CLI guards refuse unselected deep reads and contextual composition
 before their upstream calls. Selected roots still pass all current assignment,
 dossier, history, dedup and engine guards. Immediately before a new scheduled reply dispatch, resolve its exact source sender from a fresh thread read, require that recipient to belong to the verified reservation, and reread local ownership, dated handling and suppression; recovery-only requests retain their existing boundary. Only address takeover blocks an entire
@@ -758,6 +764,8 @@ read RPC or off-workset deferral, leaves a private diagnostic receipt. The
 supervisor records the reason and available root or contact in
 `read-notices.json`, including allowed RPC reads with a timeout before the method,
 `campaign packs`, `llm models` and reads denied before background execution starts.
+Confirmed assignment holds also leave an exact-root receipt on successful reads,
+with their finite reason. They are diagnostic records and confer no action authority.
 RPC methods outside the scheduled read allowlist and the `analysis` operations
 retain their existing failure and typed-refusal checks. Every joined RPC refusal
 is a run notice. The final parsed occurrence of a repeated assignment selection,

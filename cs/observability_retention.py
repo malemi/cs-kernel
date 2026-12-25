@@ -42,7 +42,7 @@ def _capture_files(directory):
                 files.append((child,meta,known))
         else:
             meta=_safe(path)
-            known=path.name in fixed or re.fullmatch(r'read-failure-\d+\.json|workset-[a-z0-9-]+\.json|context-delivered-[a-f0-9]+|dossier-root-[a-f0-9]+\.json',path.name) is not None
+            known=path.name in fixed or re.fullmatch(r'read-(?:failure|hold)-\d+\.json|workset-[a-z0-9-]+\.json|context-delivered-[a-f0-9]+|dossier-root-[a-f0-9]+\.json',path.name) is not None
             files.append((path,meta,known))
     return files,complete
 

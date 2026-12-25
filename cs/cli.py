@@ -189,6 +189,11 @@ def cmd_rpc(args) -> int:
         print("Scheduled deep mail read deferred outside selected workset", file=sys.stderr)
         return 3
     params = json.loads(args.params) if args.params else {}
+    if args.method in rpc.SCHEDULED_COPY_READS and isinstance(params, dict) and rpc.ORIGIN_FIELDS.keys() & params.keys():
+        from .operator_read_notices import cli_failure
+        cli_failure(sys.argv[1:], 3, 'raw_origin_refused')
+        print("Read origin is assigned by the scheduled caller", file=sys.stderr)
+        return 3
     if (args.method == "emails.list_by_thread" and _scheduled_workset_enabled()
             and not _scheduled_workset_scope(
                 settings, root=params.get("thread_id") if isinstance(params, dict) else None)):

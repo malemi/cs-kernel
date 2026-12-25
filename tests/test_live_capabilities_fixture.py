@@ -489,7 +489,62 @@ The remaining file-authoring steps apply only when authority is `legacy`.
             for node in sorted(retired, key=lambda node: node.lineno, reverse=True):
                 del reduced[node.lineno-1:node.end_lineno]
             reduced.remove(b'    supervised_review: bool = False,\n')
-            self.assertEqual(candidate, b''.join(reduced))
+            # M1/M5 add negotiated scheduled-copy reads and a finite marked refusal.
+            # Apply exactly the approved delta to the preserved historical bytes.
+            expected = b''.join(reduced)
+            changes = (
+                (b'WS_PING_TIMEOUT_SECONDS = 40\n',
+                 b'WS_PING_TIMEOUT_SECONDS = 40\n'
+                 b'SCHEDULED_COPY_READS = frozenset({"emails.list_by_thread", "emails.needs_reply", "tasks.assignment.project"})\n'
+                 b'ORIGIN_FIELDS = {"operator_origin": "scheduled_operator", "operator_origin_version": 1}\n'),
+                (b'\n\nclass EngineClient:',
+                 b'\n\ndef refusal_reason(error):\n'
+                 b'    """Keep the one finite reason returned by marked dispatcher failures."""\n'
+                 b'    from .observability_causal import ASSIGNMENT_AUTHORITY_REASONS\n'
+                 b'    data = error.data if isinstance(error, EngineError) else None\n'
+                 b"    reason = data.get('reason') if isinstance(data, dict) else None\n"
+                 b"    return reason if isinstance(reason, str) and reason in ASSIGNMENT_AUTHORITY_REASONS | {'SOURCE_UNAVAILABLE'} else None\n"
+                 b'\n\nclass EngineClient:'),
+                (b'        id_token: str | None = None,\n    ):\n',
+                 b'        id_token: str | None = None,\n        scheduled_reads: bool = False,\n    ):\n'),
+                (b'        self._id_token = id_token\n',
+                 b'        self._id_token = id_token\n        self._scheduled_reads = scheduled_reads\n'),
+                (b'        self._observability = False\n        self._observability_negotiated = False\n',
+                 b'        self._observability = False\n        self._copy_reads = False\n        self._observability_negotiated = False\n'),
+                (b"                self._observability = isinstance(caps, dict) and type(caps.get('observability')) is int and caps['observability'] == 1\n",
+                 b'                self._record_capabilities(caps)\n'),
+                (b'        except Exception:\n            self._observability = False\n',
+                 b'        except Exception:\n            self._observability = False\n            self._copy_reads = False\n'),
+                (b'    async def call(self,',
+                 b'    def _record_capabilities(self, result):\n'
+                 b'        def version_one(key):\n'
+                 b'            value = result.get(key) if isinstance(result, dict) else None\n'
+                 b'            return type(value) is int and value == 1\n'
+                 b"        self._observability = version_one('observability')\n"
+                 b"        self._copy_reads = version_one('scheduled_copy_reads')\n"
+                 b'\n    async def call(self,'),
+                (b'        if current_context() and not self._observability_negotiated and method != "system.capabilities" and not method.startswith("diagnostics."):\n',
+                 b'        copy_read = False\n'
+                 b'        if method in SCHEDULED_COPY_READS:\n'
+                 b'            if isinstance(params, dict) and any(key in params for key in ORIGIN_FIELDS):\n'
+                 b'                raise ValueError("Read origin is assigned by the scheduled caller")\n'
+                 b'            from .interactive_draft import scheduled\n'
+                 b"            copy_read = (self._scheduled_reads and getattr(self.settings, 'cs_triage_mode', '') == 'draft' and scheduled())\n"
+                 b'        if (current_context() or copy_read) and not self._observability_negotiated and method != "system.capabilities" and not method.startswith("diagnostics."):\n'),
+                (b'            except asyncio.TimeoutError:\n                pass\n        store = None\n',
+                 b'            except asyncio.TimeoutError:\n                pass\n'
+                 b'        if copy_read and self._copy_reads and isinstance(params, dict):\n'
+                 b'            params = {**params, **ORIGIN_FIELDS}\n        store = None\n'),
+                (b'                version = result.get("observability") if isinstance(result, dict) else None\n'
+                 b'                self._observability = type(version) is int and version == 1\n',
+                 b'                self._record_capabilities(result)\n'),
+                (b'        async with EngineClient(settings, id_token=id_token) as c:\n',
+                 b'        async with EngineClient(settings, id_token=id_token, scheduled_reads=True) as c:\n'),
+            )
+            for before, after in changes:
+                self.assertEqual(expected.count(before), 1)
+                expected = expected.replace(before, after, 1)
+            self.assertEqual(candidate, expected)
             candidate = installed
             self.assertEqual(hashlib.sha256(candidate).hexdigest(), json.loads(manifest_bytes)['cs/rpc.py'])
             parsed = ast.parse(candidate)
@@ -544,6 +599,8 @@ The remaining file-authoring steps apply only when authority is `legacy`.
             current_rpc.replace(b'import os\n', b'import os as renamed\n', 1),
             current_rpc + b'\nimport math\n',
             current_rpc + b'\nUNREVIEWED_CONSTANT = 1\n',
+            current_rpc.replace(b'"operator_origin_version": 1', b'"operator_origin_version": 2', 1),
+            current_rpc.replace(b"version_one('scheduled_copy_reads')", b"version_one('observability')", 1),
             current_rpc + b'\ndef unreviewed_helper():\n    return 1\n',
         ):
             with self.subTest(changed=changed[-80:]), self.assertRaises(AssertionError):
