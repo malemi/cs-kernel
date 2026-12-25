@@ -62,7 +62,8 @@ person's request. Any other refusal is a defect.
 | Engine | The source itself is certified mail | **Engine change**: the row already holds the unwrapped sender, subject and body; the reply goes to that sender and threads on `original_message_id`, as the engine's `docs/features/mailboxes.md` specifies |
 | Engine | The source is a certified-mail receipt, or an envelope without its original | **Accepted**: the provider wrote it, not a customer; the message names the mail to answer instead, when the receipt refers to one |
 | Engine | Unknown or foreign source ID; no Message-ID; source row changed | **Accepted**; the command lists the mails of the thread that can be answered |
-| Both | The sender is the company's own address or a configured own identity; the mail has more than one From address | **Accepted**; the command lists the mails of the thread that can be answered |
+| Both | The sender is the company's own address or a configured own identity and `Reply-To` names nobody else; the mail has more than one From address | **Accepted**; the command lists the mails of the thread that can be answered |
+| Engine | No mail is named, and a stored key that is no identifier joins different conversations | **Accepted**; the command lists the mails instead of choosing a customer (requirement 11) |
 | Engine | The person's own text is empty or over 64 KiB | **Accepted**; the limit is stated |
 | Engine | The mailbox Drafts folder cannot be read | **Accepted**: without it a second draft could be created unseen; the person retries |
 | Engine | The server does not deliver the headers of single drafts | **Engine change**: skip them and warn (requirement 12) |
@@ -143,22 +144,30 @@ next step is the own-text route below. Except for `--check`, exit zero requires 
    unresolved conversation can also fail the run. Required discovery, inventory
    and other failure checks retain their disposition.
 10. **The reply goes where the customer asks for it.** The engine stores the
-    `Reply-To` header at mail sync. To is the address in that header when it
-    names a usable address that is not ours, otherwise the sender. A mail that
-    one of our own addresses sent with a customer in `Reply-To`, as a contact
-    form does, can be answered, and the reply goes to the customer. The result
-    names the recipient and says so when the recipient is not the sender. A mail
-    stored before this rule carries no such information; the result then asks the
-    person to look at the recipient.
+    `Reply-To` header at mail sync. To is the usable addresses in that header
+    that are not ours. When there is none, or the header is broken, To is the
+    sender. One rule decides who receives the reply, which mails can be answered
+    and which mail is taken when the person names none. So a mail that one of our
+    own addresses sent with a customer in `Reply-To`, as a contact form does, can
+    be answered, and the reply goes to the customer. The result says so when the
+    recipient is not the sender. For a mail stored before this rule, the engine
+    reads the header of that one mail from the mailbox. When it cannot, the reply
+    is prepared for the sender and the result asks the person to look at the
+    recipient.
 11. **Identifiers are read out of their headers.** Message-ID, In-Reply-To and
     References give the identifiers between angle brackets. Comments, commas and
     words around them do not count, in new mail and in rows already stored. Mails
     of unrelated customers never form one conversation because they share a text
-    that is no identifier. The reply's own References keeps the root and the
-    newest identifiers that fit the limits.
+    that is no identifier. The text by which the sync recognizes a stored mail
+    does not change, so no mail is stored twice after an upgrade or a way back.
+    The finished References of a reply, root, answered mail and separators
+    included, fits every limit on its way; `In-Reply-To` always stays.
 12. **One unreadable draft does not stop a reply.** When the server does not
-    deliver the headers of single drafts, the result says how many it could not
-    read. A person's reply is refused only when the folder itself cannot be read.
+    deliver the headers of single drafts, the reply is prepared, and the result
+    says how many drafts it could not read and that one of them may answer the
+    same mail. A draft named with `--replace` must itself be readable. An
+    interrupted request does not count as unwritten while a draft cannot be read.
+    The folder as a whole must be readable.
 
 ## Boundaries
 
@@ -171,9 +180,10 @@ next step is the own-text route below. Except for `--check`, exit zero requires 
   Until then the scheduled operator must hold such conversations. Existing
   assignment holds name unproven scope in the daily mail. A person's reply to
   such a conversation remains in scope.
-- A scheduled reply follows requirement 10 only as far as the installed kernel
-  either writes that draft or holds the conversation with a cause. It must not
-  fail the run.
+- Requirements 10 to 12 weaken no safeguard of a scheduled reply. A scheduled
+  reply to a mail with a foreign `Reply-To` is either addressed correctly or
+  recorded as a hold of that conversation, without a draft. It does not fail the
+  run.
 - Replies from a colleague's address outside the profile's mailboxes, and
   skipping agent startup when a scheduled run has no work, are outside scope.
   The colleague-address case has a separate plan to follow.
@@ -231,10 +241,14 @@ next step is the own-text route below. Except for `--check`, exit zero requires 
    8 and item 10 pass on both clones.** Diagnostics, a brief, a green suite or one
    working clone do not count.
 10. Requirements 10 to 12 have tests that fail on `dev92` and pass on the release
-    that repairs them. With that release installed, each clone answers one real
-    mail with a foreign `Reply-To` between our own addresses: the draft names that
-    address, the sent reply arrives there, and the task closes. The fixed lists of
-    item 5 are asked again on the same release.
+    that repairs them, rows stored by `dev92` and an incompletely read Drafts
+    folder included. The ordinary commands of the installed clones show each fault
+    on `dev92` and its repair on a throwaway engine. With the release installed,
+    each clone answers one real mail with a foreign `Reply-To` between our own
+    addresses, one from another sender and one from an own sender across the two
+    clones: the draft names that address and the right mail, the sent reply arrives
+    there, and the task closes. The fixed lists of item 5 are asked again on the
+    same release.
 
 ## Decisions and assumptions
 

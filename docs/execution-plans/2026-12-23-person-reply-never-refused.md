@@ -493,7 +493,7 @@ D1 to D8 below retain the release and verification instructions. The incident re
 | D5 | Done | The original measurement and live draft acceptance pass on both clones. The measurement also covers 131 further threads on Support and 158 on Café 124 |
 | D6 | Done, one reading open | All seven engines run dev92. The first day's spending of `YZNI…` and `ZwpL…` is due on 2026-12-25 |
 | D7 | Done | Merge `62913fd8`, approved. `901be594` and `67192355` contain the release branch corrections. The complete gate at `feafef4a` covers the merge |
-| D8 | Open | Both clones run `v0.78.2`. The proof between our own addresses with a short identifier is complete since 25 December 00:21 UTC (Desktop `docs/execution-plans/2026-12-24-draft-not-sent.md`, section 5). The proof with identifiers as long as Outlook's: complete since 25 December 02:31 UTC on dev92, with two drafts that dev91 had written and one new mail; the readings on the stored mails of both clones are in the incident record. The separate final review remains open |
+| D8 | Open | Both clones run `v0.78.2`. The proof between our own addresses with a short identifier is complete since 25 December 00:21 UTC (Desktop `docs/execution-plans/2026-12-24-draft-not-sent.md`, section 5). The proof with identifiers as long as Outlook's: complete since 25 December 02:31 UTC on dev92, with two drafts that dev91 had written and one new mail; the readings on the stored mails of both clones are in the incident record. Closure needs acceptance 1 to 10 on both clones, the FULL tier of item 7 included, and the last verdict of the separate final review |
 | D9 | Open | Engine `dev93` repairs what the final review of 25 December reproduced on `dev92`: the recipient in `Reply-To`, text around identifiers, a References header that is too long, and one unreadable draft (brief, requirements 10 to 12) |
 
 No restart between 23:30 and 00:15 UTC. The scheduled runs of both clones are on, drafts only; the active context of each clone names their hours. The base checkout
@@ -561,16 +561,23 @@ acceptance 3, 5, 6 and 10.
 - One new nullable column on the stored mails holds `Reply-To`. The engine adds it at its start, as it adds every other
   column. No stored row is rewritten. `dev92` ignores the column, which the way-back test proves on the built release
   before anything is published.
-- Stored identifiers keep their text. The code reads the identifiers out of it at use, so the next sync does not store
-  such a mail a second time.
+- The sync stores Message-ID as `dev92` does and recognizes stored mail by it. The code reads the identifiers out of the
+  stored text at use. A test runs the same sync again after an upgrade from `dev92` and after the way back: row IDs and
+  row count stay the same.
+- Stored mail has no value for `Reply-To`. The engine reads the header of the answered mail from its mailbox when a
+  person asks, once and with a short time limit. A failure becomes a warning.
+- Measured on both clones on 2026-12-25, over 2,570 conversations: ten stored thread IDs hold text around identifiers,
+  one of them with more than one outside sender. Stored conversations are therefore not rebuilt. A key that is no
+  identifier and joins different conversations gives a list of its mails when the person names none.
 - The installed kernel stays `v0.78.2`. If a guard of the kernel stands in the way, the release waits for a kernel change
   on both clones.
 - The built release is driven by the clones' own commands on a throwaway engine. The full engine suite must show no
   failure that `dev92` does not have.
 - The release of an engine moves to one drop-in with a fixed name, because the name that grew with each release has
   reached the limit of the file system. It is the last in the sort order. The way back rewrites the same file.
-- Mario's own two accounts change first, then Café 124 production and Support, then the other three. Each is watched for 15
-  minutes. `Gn9I…` does not restart between 05:30 and 06:45 UTC, nor any engine between 23:30 and 00:15 UTC.
+- Mario's own two accounts change first, then Café 124 production and Support. The other three follow after acceptance 5, 6
+  and 10 on both clones. Each is watched for 15 minutes, and the release that really runs is read back after each start
+  and after the nightly run. `Gn9I…` does not restart between 05:30 and 06:45 UTC, nor any engine between 23:30 and 00:15 UTC.
 - Rollback: `dev92`, with the same script in the other direction.
 
 **D7. Integration in kernel `main`** in a separate worktree: merge `release/v0.77.0`, resolve
@@ -618,8 +625,9 @@ Trash and that Sent has no new message. Two generated replies for each clone cos
 Scheduled draft preparation for conversations spanning two mailboxes is owned by
 `mrcall-desktop/docs/briefs/2026-12-24-scheduled-mailbox-scope.md` and the matching execution plan.
 Until that delivery, the scheduled operator must hold cross-mailbox conversations. Existing assignment checks hold
-conversations with unproven scope, and the daily mail names the holds. A person's reply to them is in scope. Reply-To, replies from a colleague's address that is no mailbox of the profile, and
-skipping agent startup for an empty scheduled run are outside scope. The colleague-address case needs its own plan.
+conversations with unproven scope, and the daily mail names the holds. A person's reply to them is in scope. Replies
+from a colleague's address that is no mailbox of the profile, and skipping agent startup for an empty scheduled run are
+outside scope. The colleague-address case needs its own plan.
 The [harness backlog](../harness-backlog.md) records remaining defects. The open answered-task and command-line
 limits in sections 3 and 4 are accepted.
 
@@ -631,10 +639,10 @@ limits in sections 3 and 4 are accepted.
 | `--replace` loses a person's edits | Only with the exact handle; the old draft stays in Trash |
 | Certified format from real providers differs from the standard | No real envelope is touched in this delivery; synthetic tests are the only proof, and the two real envelopes are tracked separately |
 | Six engines share company stores with older releases | `dev81` and `dev16` already share them; no store change in `dev84` |
-| Drop-in file names grow by chaining every switch | `switch_unit.sh` builds each name from the previous one and cannot shorten it without a code change, out of scope here; leave them chained and watch the 255-byte filename limit |
+| Drop-in file names grew with every switch, to 244 of 255 characters | From `dev93` one drop-in with a fixed name, last in the sort order, holds the release; the script refuses when another file sorts after it |
 
 **Stop and roll back the engine** when: the unit is not active after 90 seconds or restarts by itself; a capability
 disappears; `ws.sock` or the MCP socket does not answer; a new kind of error appears; a draft goes to a wrong address;
-anything appears in Sent. **Do not release the kernel** when any thread shows a cause outside section 1, a draft exits
+anything appears in Sent except the exchanges between our own addresses. **Do not release the kernel** when any thread shows a cause outside section 1, a draft exits
 non-zero, or a refusal is missing from the problem inbox. **Do not continue with the five engines** until D5 passes on
 both clones. A gate that fails is repaired and repeated; it does not end the assignment.
