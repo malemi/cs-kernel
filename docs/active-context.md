@@ -14,16 +14,19 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## State now
 
-- **Latest release tag: `v0.80.0`; Current HEAD status: tagged as `v0.80.0`.** Both
-  maintained clones still pin and install `v0.79.0` at
-  `515198fd6ae8024b74fa4c5d00c4521f74752fcc`. Both set
-  `operator_workset_limit = 4`; installed FULL acceptance passes with the
-  documented assignment-read qualification. Ordinary cron acceptance is pending.
+- **Latest release tag: `v0.80.0`; Current HEAD status: untagged.** Both
+  maintained clones pin and install the public tag at
+  `1373773fbfdb72d396aa799ebb6bad1c53ac720a`. Both set
+  `operator_workset_limit = 4`; FULL acceptance of the candidate passes on both
+  with the documented assignment-read qualification. Ordinary cron acceptance is
+  pending. With engine dev95 the scheduled pass of a clone that reads two engine
+  accounts takes about 36 minutes, inside its limits; the next release shortens it.
   Main also contains nine independent embedded Desktop modules, covered by the
   [integration plan](execution-plans/2026-11-25-mailbox-main-integration.md).
-- All seven hosted engines run `0.1.57.dev94` from the `mrcall-desktop` commit
-  `cfcb2b4d30fcd8d75dac2d38f62e1e073c9fe94c`. Four roll back to dev93,
-  three to dev92; both rollback paths pass on a throwaway engine.
+- Four hosted engines, among them the two that the clones use, run `0.1.57.dev95`
+  from the `mrcall-desktop` commit `4a4346b151c27fa1ac41ed7ad19d2736f91942f8` and
+  roll back to dev94. The other three run dev94 and go to the next engine release
+  directly. The way back passes on a throwaway engine.
   A person can answer the selected mail from any mailbox of the profile. The draft
   stays in the primary mailbox. `cs draft-reply` needs `person_reply: 1` and compares
   nothing with Gmail. Upgrade the engine first and roll it back last.
@@ -95,7 +98,7 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## Next
 
-- Judge the first ordinary cron-started runs of both clones on v0.79.0.
+- Judge the first ordinary cron-started runs of both clones on v0.80.0.
 - Repair log retention and the outreach scripts under their owning backlogs.
 - On 30 December verify the restored two-hourly schedule and mail analysis job.
   After that, verify scheduled cross-mailbox drafting with the marked calls and

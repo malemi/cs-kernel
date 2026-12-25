@@ -275,10 +275,13 @@ safety suites and the read-only commands, `cs campaign pending` among them, and 
 2. `cs draft-reply --check` on a real conversation, and one next step that it prints.
 3. One run of the collector. `cs monitor status` then reports `stale: false`.
 
-**Current operational pin** (both maintained clones, 2026-12-25): **`v0.79.0`**.
-Both clones install the public tag at `515198fd`; `cs verify-install` matches all
-179 files in installed and lock-rebuilt environments. Both set the workset limit to four.
-Installed FULL acceptance passes; first ordinary cron acceptance is pending.
+**Current operational pin** (both maintained clones, 2026-12-25): **`v0.80.0`**.
+Both clones install the public tag at `1373773f` and `cs verify-install` matches the installed
+files. Both set the workset limit to four. FULL acceptance of the candidate passes on
+both; the first ordinary cron acceptance is pending.
+
+**Historical operational pin** (2026-12-25): **`v0.79.0` on both clones**, at `515198fd`.
+Installed FULL acceptance passes.
 
 On `v0.77.1`, the pass with scheduled origin was good on both, on the candidate and on the
 installed package: the review was accepted, the workset complete, and Sent and Drafts held

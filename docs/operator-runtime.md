@@ -459,7 +459,7 @@ declaration fails there. A new field inside a draft, a task or an assignment fai
 only when the test data produces it. That data holds one draft with the verdict `ready`
 and one task written by hand, not by the engine.
 
-Both clones run v0.79.0, including the foreground/inventory and typed read-outcome repairs and the configurable workset with four places. Bounded selection
+Both clones run v0.80.0, including the foreground/inventory and typed read-outcome repairs and the configurable workset with four places. Bounded selection
 does not bound full discovery/review latency or prove a successful native terminal.
 V18's real second-clone draft and received support-clone reply passed their provider checks, but
 the second-clone tick reached 45 minutes without completing. The source composition below supports evidenced automatic-task metadata; actual
