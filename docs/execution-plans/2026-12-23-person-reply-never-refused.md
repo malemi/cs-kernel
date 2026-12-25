@@ -58,7 +58,7 @@ mail that has its original. Generation without usable text gets one retry before
 | `named_draft_gone` | `named_draft_not_found` | The current draft, or a plain request |
 | `named_draft_answers_another_mail` | none today | The current draft of this mail, if any |
 | `named_draft_has_attachments` | `draft_attachments_not_supported` | Edit it in Gmail, or trash it and ask again |
-| `drafts_unreadable` | a real failure to read the Drafts folder | Retry |
+| `drafts_unreadable` | the Drafts folder stays unreadable after the repeated tries, for `--replace`, an interrupted request or a scheduled run; a new reply that a person orders goes on with a warning | Retry |
 | `text_empty`, `text_too_large` | `bounded_plain_draft_body_required` | The 64 KiB limit |
 | `request_too_large` (new) | `bounded_request_required` (16 KiB) | Shorten it, or use `--body-file` |
 | `cc_invalid` (new) | `invalid_recipients` | Correct `--cc` |
@@ -499,6 +499,7 @@ D1 to D8 below retain the release and verification instructions. The incident re
 | D7 | Done | Merge `62913fd8`, approved. `901be594` and `67192355` contain the release branch corrections. The complete gate at `feafef4a` covers the merge |
 | D8 | Open | Both clones run `v0.78.2`. The proof between our own addresses with a short identifier is complete since 25 December 00:21 UTC (Desktop `docs/execution-plans/2026-12-24-draft-not-sent.md`, section 5). The proof with identifiers as long as Outlook's: complete since 25 December 02:31 UTC on dev92, with two drafts that dev91 had written and one new mail; the readings on the stored mails of both clones are in the incident record. Closure needs acceptance 1 to 10 on both clones, the FULL tier of item 7 included, and the last verdict of the separate final review |
 | D9 | Open | Engine `dev93` repairs what the final review of 25 December reproduced on `dev92`: the recipient in `Reply-To`, text around identifiers, a References header that is too long, and one unreadable draft (brief, requirements 10 to 12) |
+| D10 | Open | Engine `dev94` repairs what the acceptance of `dev93` found on 25 December: the lookup of `Reply-To` left its five seconds on the connection as time limit, and the reading of Drafts after it failed in about 1.5 per cent of the checks on one clone (brief, requirement 13). `dev94` replaces `dev93` on the four engines that run it, the acceptance is repeated for the reading of drafts, and the last three engines go from `dev92` to `dev94` |
 
 No restart between 23:30 and 00:15 UTC. The scheduled runs of both clones are on, drafts only; the active context of each clone names their hours. The base checkout
 `/home/mrcalld/mrcall-desktop` must track `main`. After every push
@@ -641,7 +642,7 @@ limits in sections 3 and 4 are accepted.
 |---|---|
 | The reply model on OpenRouter returns text that is not the requested object | D3 proves it before the kernel release. If it fails, repair the engine and build `dev85`; do not release the kernel |
 | A person's change alters scheduled replies | Separate module, preservation of scheduled generation and effect checks, and a test that compares the scheduled model request with the one of `64ea534d` |
-| Two drafts on one mail | Lookup before generation and again in `create`; an unreadable folder refuses |
+| Two drafts on one mail | Lookup before generation and again in `create`; an unreadable folder is read again on a new connection, then warns a person and refuses a scheduled run |
 | `--replace` loses a person's edits | Only with the exact handle; the old draft stays in Trash |
 | Certified format from real providers differs from the standard | No real envelope is touched in this delivery; synthetic tests are the only proof, and the two real envelopes are tracked separately |
 | Six engines share company stores with older releases | `dev81` and `dev16` already share them; no store change in `dev84` |

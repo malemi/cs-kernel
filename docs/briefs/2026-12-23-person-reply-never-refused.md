@@ -65,7 +65,7 @@ person's request. Any other refusal is a defect.
 | Both | The sender is the company's own address or a configured own identity and `Reply-To` names nobody else; the mail has more than one From address | **Accepted**; the command lists the mails of the thread that can be answered |
 | Engine | No mail is named, and a stored key that is no identifier joins different conversations | **Accepted**; the command lists the mails instead of choosing a customer (requirement 11) |
 | Engine | The person's own text is empty or over 64 KiB | **Accepted**; the limit is stated |
-| Engine | The mailbox Drafts folder cannot be read | **Accepted**: without it a second draft could be created unseen; the person retries |
+| Engine | The mailbox Drafts folder cannot be read | **Removed for a new reply that a person orders** (requirement 13): the folder is read again on a new connection, then the reply goes on with a warning. Replacing a draft, completing an interrupted request and scheduled runs still need the folder |
 | Engine | The server does not deliver the headers of single drafts | **Engine change**: skip them and warn (requirement 12) |
 | Engine | Text around an identifier in a header; References too long for one header | **Engine change** (requirement 11) |
 | Engine | A draft for this mail already exists | **Accepted** once, with the exact `--replace` command (requirement 5) |
@@ -168,6 +168,15 @@ next step is the own-text route below. Except for `--check`, exit zero requires 
     same mail. A draft named with `--replace` must itself be readable. An
     interrupted request does not count as unwritten while a draft cannot be read.
     The folder as a whole must be readable.
+13. **A passing fault of the mailbox does not refuse a person.** A step that
+    shortens the time limit of a connection gives it back, and a connection
+    whose command was given up is not used again. When the Drafts folder cannot
+    be read for a new reply that a person orders, the engine reads it again on a
+    new connection, at most twice more within about 15 seconds. If it still
+    cannot be read, the reply goes on and the result warns that a draft for the
+    same mail may already exist: a second draft that the person sees is a
+    smaller harm than a refusal. Replacing a draft, completing an interrupted
+    request and scheduled runs still need the folder and refuse without it.
 
 ## Boundaries
 
@@ -240,7 +249,7 @@ next step is the own-text route below. Except for `--check`, exit zero requires 
    engine releases that fixed it. **Nobody reports it as resolved before items 1 to
    8 and item 10 pass on both clones.** Diagnostics, a brief, a green suite or one
    working clone do not count.
-10. Requirements 10 to 12 have tests that fail on `dev92` and pass on the release
+10. Requirements 10 to 13 have tests that fail on `dev92` and pass on the release
     that repairs them, rows stored by `dev92` and an incompletely read Drafts
     folder included. The ordinary commands of the installed clones show each fault
     on `dev92` and its repair on a throwaway engine. With the release installed,
