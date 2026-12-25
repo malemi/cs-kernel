@@ -83,6 +83,13 @@ def undo_stage(template, data, stages):
 
 
 def before_mailbox(template, data):
+    if template == "cs/templates/project/.claude/skills/cs-operator/SKILL.md.j2":
+        previous = b"  its verdict), and any out-of-scope item from step 5 you declined to do.\n"
+        report = (b"  its verdict), any out-of-scope item from step 5 you declined to do, and\n"
+                  b"  every unresolved `colleague_review` row (sender, conversation when known,\n"
+                  b"  and subject for human inspection).\n")
+        assert data.count(report) == 1, "colleague report guidance mismatch"
+        data = data.replace(report, previous, 1)
     queue = json.loads((MANIFEST.parent / "fixtures/more-customers-guidance.json").read_text())
     if template in queue["templates"]:
         assert digest(data) == queue["templates"][template], f"workset successor postimage mismatch: {template}"

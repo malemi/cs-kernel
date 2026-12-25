@@ -293,6 +293,17 @@ def _aggregate(settings, *, deadline=None, owned_process_group=None, checkpoint=
         _CONTEXT.reset(token)
 
 
+def _warn_colleague_read(out):
+    for row in out.get("drafts", []):
+        if row.get("verdict") == "ready":
+            gaps = row.setdefault("evidence_incomplete", [])
+            if "Colleague reply evidence is incomplete" not in gaps:
+                gaps.append("Colleague reply evidence is incomplete")
+            holds = row.setdefault("workset_hold_reasons", [])
+            if "mailbox_unreadable" not in holds:
+                holds.append("mailbox_unreadable")
+
+
 def _gather(settings, out, deadline, owned_process_group) -> dict:
 
     with _stage("mailbox drafts.list"):
@@ -449,13 +460,22 @@ def _gather(settings, out, deadline, owned_process_group) -> dict:
             out["assignments"] = [task_assignment.provenance(projections.get(root, task_assignment._unknown(root, "review projection unavailable", owner_uid=getattr(settings, "engine_owner_uid", None))), None) for root in listed_roots]
             _checkpoint("inbound assignment projection")
         sweep = unanswered.sweep(settings, days=14, deadline=deadline, owned_process_group=owned_process_group,
-                                 progress=discovered, listed_roots=observed_roots + listed_roots, projection_observer=projected)
-        out.setdefault("review_coverage", {})["mailbox_discovery"] = "incomplete" if sweep.get("read_incomplete") else "complete"
+                                 progress=discovered, listed_roots=observed_roots + listed_roots, projection_observer=projected,
+                                 **({"colleague_observer": lambda inbound, replies, views: draft_state.qualify_colleague_answers(
+                                     out["mailbox_drafts"], out["drafts"], inbound, replies, views, settings.colleague_address_set)}
+                                    if getattr(settings, "colleague_address_set", set()) else {}))
+        out.setdefault("review_coverage", {})["mailbox_discovery"] = "incomplete" if sweep.get("read_incomplete") is not None else "complete"
+        if sweep.get("colleague_review"):
+            out["colleague_review"] = sweep["colleague_review"]
+        if sweep.get("read_incomplete") is not None and getattr(settings, "colleague_address_set", set()):
+            _warn_colleague_read(out)
         out["human_work"] = sweep.get("human_work", [])
         out["assignment_audit"] = sweep.get("assignment_audit", [])
         if sweep.get("assignment_incomplete"):
             out["assignments_error"] = "Assignment authority UNKNOWN in current thread scope; held work stays visible"
     except Exception as exc:
+        if getattr(settings, "colleague_address_set", set()):
+            _warn_colleague_read(out)
         out["human_work"] = []
         out["assignments_error"] = f"Current assignment work UNKNOWN ({type(exc).__name__}); no absence established"
         _incomplete(out, "current assignment discovery interrupted", owner_uid=getattr(settings, "engine_owner_uid", None))
@@ -523,6 +543,10 @@ def render(d: dict) -> str:
             L.append("  " + task_assignment.render(item))
     if d.get("assignments_error"):
         L.append("  " + d["assignments_error"])
+    if d.get("colleague_review"):
+        L.append("\nColleague mail requiring human review:")
+        for row in d["colleague_review"]:
+            L.append(f"  - {row['email']} | {row['last_inbound_date']} | {row['subject']} | {row['thread_key']}")
     tasks = d.get("tasks", [])
     L.append(f"\nOpen engine tasks ({len(tasks)}) — these need you:")
     for t in tasks:
@@ -689,6 +713,8 @@ def _supervise(settings, *, worker_command=None, total_seconds=TOTAL_SECONDS,
         if not complete:
             _progress(f"{phase}: incomplete (deadline, worker or checkpoint failure); cleanup {'complete' if clean else 'incomplete'}")
             out = _incomplete(out, "review deadline or worker failure during " + phase, cleanup_complete=clean, owner_uid=getattr(settings, "engine_owner_uid", None))
+            if getattr(settings, "colleague_address_set", set()) and out.get("review_coverage", {}).get("mailbox_discovery") != "complete":
+                _warn_colleague_read(out)
         return _public(out, owner_uid=getattr(settings, "engine_owner_uid", None))
 
 

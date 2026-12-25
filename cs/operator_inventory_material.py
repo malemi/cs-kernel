@@ -147,6 +147,7 @@ HELD_ROWS = [
 HELD_PATHS = [
     'workset-review.json:/payload/assignment_audit/*',
     'workset-review.json:/payload/human_work/*',
+    'workset-review.json:/payload/colleague_review/*',
 ]
 
 # One engine task. The review adds the contact's `email` to it.
@@ -218,7 +219,7 @@ OWN_ROWS = [
     ('workset-review.json:/digest', 'str', ''),
     ('workset-review.json:/nonce', 'str', ''),
     ('workset-review.json:/owner_uid', 'str', ''),
-    ('workset-review.json:/payload', 'dict', 'assignment_audit,assignment_coverage,assignments,assignments_error,campaigns,campaigns_error,drafts,drafts_error,drafts_inventory,drafts_notes,drafts_reconcile_error,escalated,escalated_error,handled_out_of_band,handled_out_of_band_error,human_work,last_tick,mailbox_drafts,problem_collection,review_coverage,review_incomplete,tasks,tasks_error'),
+    ('workset-review.json:/payload', 'dict', 'assignment_audit,assignment_coverage,assignments,assignments_error,campaigns,campaigns_error,colleague_review,drafts,drafts_error,drafts_inventory,drafts_notes,drafts_reconcile_error,escalated,escalated_error,handled_out_of_band,handled_out_of_band_error,human_work,last_tick,mailbox_drafts,problem_collection,review_coverage,review_incomplete,tasks,tasks_error'),
     ('workset-review.json:/payload/assignment_audit', 'list', ''),
     ('workset-review.json:/payload/assignment_coverage', 'dict', 'requested_order,roots'),
     ('workset-review.json:/payload/assignment_coverage/requested_order', 'list', ''),
@@ -295,6 +296,7 @@ OWN_ROWS = [
     ('workset-review.json:/payload/handled_out_of_band/*/reason', 'str', ''),
     ('workset-review.json:/payload/handled_out_of_band_error', 'str', ''),
     ('workset-review.json:/payload/human_work', 'list', ''),
+    ('workset-review.json:/payload/colleague_review', 'list', ''),
     ('workset-review.json:/payload/last_tick', 'list', ''),
     ('workset-review.json:/payload/last_tick/*', 'str', ''),
     ('workset-review.json:/payload/mailbox_drafts', 'list', ''),

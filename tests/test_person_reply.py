@@ -5,6 +5,7 @@ Every cause is produced once and must reach the person as a sentence and a next
 step that works, whatever the mail contained.
 """
 import contextlib
+import hashlib
 import html
 import io
 import json
@@ -492,6 +493,90 @@ class Scheduled(unittest.TestCase):
             'thread_key': ROOT, 'source_email_id': SOURCE_ID, 'request_key': 'K', 'mode': 'draft',
             'request_text': 'Answer', 'operator_origin': 'scheduled_operator', 'operator_origin_version': 1}])
 
+    def test_colleague_source_is_refused_even_on_older_engine(self):
+        engine = Engine(rows=[mail(from_email=COLLEAGUE)], capabilities={'mailbox_reply': 1})
+        with patch.object(task_assignment, 'guard'):
+            reply = run(engine, *BASE, '--source-id', SOURCE_ID, env=self.ENV,
+                        changes={'colleague_addresses': COLLEAGUE})
+        self.assertEqual(reply.code, 3)
+        self.assertIn('scheduled reply source is a colleague', reply.value['cause'])
+        self.assertEqual(engine.methods(), ['system.capabilities', 'emails.list_by_thread'])
+        self.assertFalse(engine.composed())
+
+    def test_scheduled_effect_requires_colleague_protection_with_active_roster(self):
+        coworker_reply = mail(id=OTHER_ID, from_email=COLLEAGUE, to_email=CUSTOMER,
+                              date='2026-10-22T09:00:00', in_reply_to='<latest@example.test>')
+        for mode, command in (('draft', 'draft-reply'), ('send', 'reply-send')):
+            for roster, capability, allowed in ((COLLEAGUE, None, False),
+                                                (COLLEAGUE, True, False),
+                                                (COLLEAGUE, '1', False),
+                                                (COLLEAGUE, 2, False),
+                                                (COLLEAGUE, 1, True),
+                                                ('', None, True)):
+                with self.subTest(mode=mode, roster=roster, capability=capability):
+                    caps = {'mailbox_reply': 1}
+                    if capability is not None:
+                        caps['scheduled_colleague_answers'] = capability
+                    def respond(params):
+                        if roster and capability == 1 and type(capability) is int:
+                            return result(params['request_key'], state='answered',
+                                          effect_certainty='not-dispatched')
+                        if mode == 'send':
+                            return result(params['request_key'], state='sent', message_id='<sent@example.test>')
+                        return result(params['request_key'])
+                    engine = Engine(rows=[mail(), coworker_reply], answer=respond, capabilities=caps)
+                    env = {**self.ENV, 'CS_HEADLESS_SEND': '1' if mode == 'send' else ''}
+                    with patch.object(task_assignment, 'guard'):
+                        reply = run(engine, *BASE, '--source-id', SOURCE_ID, env=env, command=command,
+                                    changes={'colleague_addresses': roster, 'cs_triage_mode': mode})
+                    if allowed:
+                        self.assertEqual(reply.code, 0)
+                        self.assertEqual(len(engine.composed()), 1)
+                        if roster:
+                            self.assertEqual(reply.value['state'], 'answered')
+                    else:
+                        self.assertEqual(reply.code, 3)
+                        self.assertFalse(engine.composed())
+                        self.assertEqual(reply.value['effect_certainty'], 'not-dispatched')
+                        self.assertIn('scheduled_colleague_answers', reply.value['cause'])
+
+    def test_scheduled_effect_binds_normalized_colleague_roster(self):
+        from cs.observability import store_for
+
+        roster = ' TEAM@example.test, Colleague@example.test, team@EXAMPLE.TEST, , '
+        expected = hashlib.sha256(b'["colleague@example.test","team@example.test"]').hexdigest()
+        for mode, command in (('draft', 'draft-reply'), ('send', 'reply-send')):
+            for state in ('refused', 'failed_before_dispatch', 'answered'):
+                with self.subTest(mode=mode, state=state), tempfile.TemporaryDirectory() as home:
+                    def respond(params):
+                        if params.get('colleague_roster_sha256') != expected:
+                            return result(params['request_key'], state='sent', message_id='<sent@example.test>') \
+                                if mode == 'send' else result(params['request_key'])
+                        if state == 'answered':
+                            return result(params['request_key'], state=state, effect_certainty='not-dispatched')
+                        return refusal(params['request_key'], 'colleague_roster_mismatch', state=state)
+
+                    engine = Engine(answer=respond, capabilities={'mailbox_reply': 1, 'scheduled_colleague_answers': 1})
+                    env = {**self.ENV, 'CS_HEADLESS_SEND': '1' if mode == 'send' else ''}
+                    with patch.object(task_assignment, 'guard'):
+                        reply = run(engine, *BASE, '--source-id', SOURCE_ID, env=env, command=command, home=home,
+                                    changes={'colleague_addresses': roster, 'cs_triage_mode': mode})
+                    self.assertEqual(len(engine.composed()), 1)
+                    self.assertEqual(engine.composed()[0].get('colleague_roster_sha256'), expected)
+                    self.assertEqual(reply.code, 0 if state == 'answered' else 3)
+                    self.assertEqual(reply.value['state'], state)
+                    self.assertEqual(reply.value['effect_certainty'], 'not-dispatched')
+                    with patch.dict(os.environ, {'HOME': home}):
+                        events = store_for(settings()).events()['events']
+                    if state != 'answered':
+                        self.assertEqual(reply.value['cause'], 'colleague_roster_mismatch')
+                        self.assertTrue(any(event.get('causal', {}).get('cause') == 'colleague_roster_mismatch'
+                                            and event['causal']['outcome'] == 'held' for event in events))
+                    diagnostic = json.dumps([reply.value, reply.spoken, events])
+                    self.assertNotIn(expected, diagnostic)
+                    self.assertNotIn('team@example.test', diagnostic.lower())
+                    self.assertNotIn(COLLEAGUE, diagnostic.lower())
+
     def test_a_held_scheduled_reply_recovers_only_an_admitted_operation(self):
         held = task_assignment.AssignmentUnavailable('held')
         engine = Engine(capabilities={'mailbox_reply': 1})
@@ -500,6 +585,12 @@ class Scheduled(unittest.TestCase):
         reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID, '--operation-id', 'K', guard=held)
         self.assertEqual(reply.code, 0)
         self.assertIs(engine.composed()[0]['recover_only'], True)
+        with patch.object(task_assignment, 'guard', side_effect=held):
+            reply = run(engine, *BASE, '--source-id', SOURCE_ID, '--operation-id', 'K',
+                        env=self.ENV, changes={'colleague_addresses': COLLEAGUE})
+        self.assertEqual(reply.code, 0)
+        self.assertIs(engine.composed()[-1]['recover_only'], True)
+        self.assertNotIn('colleague_roster_sha256', engine.composed()[-1])
 
     def test_the_executor_refuses_every_option_of_a_person(self):
         for option in self.OPTIONS:

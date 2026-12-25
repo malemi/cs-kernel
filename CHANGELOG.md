@@ -1,5 +1,34 @@
 # Changelog — cs-kernel
 
+## v0.81.0 — 2026-12-25 (MINOR)
+
+**Faster scheduled discovery.** Copy-aware engines with
+`scheduled_projection_parallelism: 4` allow four independent roots per engine
+and eight globally. Legacy engines retain their original sequential account
+limit. Unanswered work precedes fully covered conversations in projection order.
+
+**Colleague answers.** The exact `[knobs].colleague_addresses` roster excludes
+colleague senders from customer selection. Complete provider evidence of a
+later, nonautomatic reply to the latest customer message on its exact root
+marks that customer answered. Review shows the author and time and qualifies
+fully covered drafts as superseded. Partial coverage and later customer mail
+remain actionable. Existing drafts, tasks, authority checks and draft-only
+operation remain in force.
+
+**Migration.** Pause and drain scheduled runs, upgrade to engine dev96 first,
+then re-pin and run `cs update`. Activate the roster after both upgrades.
+Set the exact comma-separated roster in each clone's manifest and mirror it to
+`COLLEAGUE_ADDRESSES` on every configured engine account. Verify agreement
+and `scheduled_colleague_answers: 1` before resuming. New scheduled requests
+with an active roster require this capability and carry the normalized roster's
+SHA-256 binding. The engine holds on disagreement at admission or before the
+mailbox effect. Empty lists keep the ordinary sweep. On rollback, pause and clear
+the roster before reversing the upgrade order.
+
+**Re-collaudo tier: FULL on both maintained clones, including timed scheduled
+passes and the next ordinary cron tick on each.** The changes affect the
+scheduled draft admission and evidence boundaries.
+
 ## v0.80.0 — 2026-12-25 (MINOR)
 
 **Scheduled draft evidence.** Scheduled draft reads negotiate copy-aware engine evidence before

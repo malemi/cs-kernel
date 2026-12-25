@@ -21,6 +21,7 @@ CAUSES = {
     "retirement_unconfirmed": "uncertain_provider_outcome",
     "exact_send_operation_held": "operation_held",
     "thread_operation_held": "operation_held",
+    "colleague_roster_mismatch": "colleague_roster_mismatch",
     "exact_send_not_dispatched": "operation_not_dispatched",
     "exact_sent_verified": "sent_verified_cleanup_pending",
     "automatic_manual_hold": "automatic_manual_hold",
@@ -59,7 +60,7 @@ def record(settings, value, *, command, root=None):
                 cause = "operation_held"
         if certainty in {"unknown", "unconfirmed"} and not value.get("ok"):
             cause, certainty = "uncertain_provider_outcome", "unknown"
-        if cause in {"automatic_manual_hold", "assignment_hold", "local_send_hold", "operation_held"}:
+        if cause in {"automatic_manual_hold", "assignment_hold", "local_send_hold", "operation_held", "colleague_roster_mismatch"}:
             status, reason, outcome = "held", "policy-hold", "held"
         elif value.get("ok") is True:
             status, reason, outcome = "verified", "none", "accepted"

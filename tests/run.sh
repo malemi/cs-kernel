@@ -1014,6 +1014,7 @@ step "39. a closing courtesy is the ENGINE's call, and the kernel only files it"
 # thank-you; an autoresponder stays `automatic`; a thank-you no longer re-opens
 # a contact closed by phone, while a real request still does; nothing dropped.
 if "$VENV/bin/python" "$ROOT/tests/test_unanswered_courtesy.py"; then echo "OK"; else echo "FAIL: the closing-courtesy split regressed"; FAIL=1; fi
+if "$VENV/bin/python" "$ROOT/tests/test_colleague_answers.py" && "$VENV/bin/python" "$ROOT/tests/test_colleague_provider.py"; then echo "OK"; else echo "FAIL: colleague reply evidence or scheduling regressed"; FAIL=1; fi
 
 step "40. every draft carries a verdict, computed from the mailbox"
 # A reply sat in the queue while the customer had already written again, and

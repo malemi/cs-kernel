@@ -14,6 +14,7 @@ import os
 import re
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 import time
+from threading import Lock
 from collections import deque
 from typing import Any
 
@@ -418,6 +419,8 @@ def projections(settings, thread_keys, *, deadline=None, owned_process_group=Non
             accounts.append((name, config.load(engine_owner_uid=uid)))
         except Exception:
             unavailable.append(f"peer account {name!r}: account configuration unavailable")
+    account_limits = {selected.engine_owner_uid: PER_ACCOUNT_CONCURRENCY for _, selected in accounts}
+    global_concurrency = rpc_reads.CONCURRENCY
     first_timeout_event = {}
     budget_stats = {selected.engine_owner_uid: dict(dispatched=0, returned=0, timed_out=0,
                     deferred=0, serial_read_ms=0, failed=0, first=None, event=None,
@@ -455,7 +458,7 @@ def projections(settings, thread_keys, *, deadline=None, owned_process_group=Non
                     remaining_ms=max(0, round((deadline-time.monotonic())*1000)), expected_roots=len(keys),
                     scheduler_dispatched=stats['dispatched'], returned_values=stats['returned'],
                     read_timeouts=stats['timed_out'], scheduler_deferred=stats['deferred'], serial_read_ms=stats['serial_read_ms'],
-                    global_concurrency=rpc_reads.CONCURRENCY, account_concurrency=PER_ACCOUNT_CONCURRENCY,
+                    global_concurrency=global_concurrency, account_concurrency=account_limits[selected.engine_owner_uid],
                     shared_deadline_selected=origin == 'shared_deadline',
                     batch_deadline_selected=origin == 'batch_deadline', request_timeout_selected=origin == 'request_timeout',
                     bound_ms=first.get('bound_ms', 0))
@@ -478,6 +481,7 @@ def projections(settings, thread_keys, *, deadline=None, owned_process_group=Non
     completed = set()
     blocked = set()
     reserved = 0
+    legacy_reserved = 0
     tokens = {}
     cursor = 0
     rest_started = False
@@ -493,26 +497,79 @@ def projections(settings, thread_keys, *, deadline=None, owned_process_group=Non
         return (uid, configurations[uid], "tasks.assignment.project", key)
 
     diagnostic = observability.current_context()
+    stats_lock = Lock()
 
-    def read(uid, key):
+    from .interactive_draft import scheduled
+
+    def probe(uid):
+        selected = selected_accounts[uid][1]
+        try:
+            with (observability.context({**diagnostic, "parent_span_id": diagnostic.get("span_id"), "span_id": None})
+                  if diagnostic else nullcontext()):
+                outcome = rpc_reads.read_many(selected, "system.capabilities", {"capabilities": {}},
+                    request_timeout=2, batch_timeout=10, deadline=work_deadline, token_cache=tokens,
+                    **({"owned_process_group": owned_process_group} if owned_process_group is not None else {}))["capabilities"]
+            complete = outcome.completion or {}
+            unresolved = (complete.get("reap_confirmed") is False or
+                          (outcome.diagnostic or {}).get("cause") == "worker_timeout" and complete.get("reap_confirmed") is not True)
+            return (not unresolved and outcome.error is None and rpc_reads.parallel_capable(outcome.value)), unresolved
+        except Exception:
+            return False, False
+
+    if scheduled() and sum(isinstance(key, str) and bool(key.strip()) for key in keys) > 1:
+        eligible = [uid for uid, (_, selected) in selected_accounts.items()
+                    if getattr(selected, "cs_triage_mode", "") == "draft"]
+        if eligible and time.monotonic() < work_deadline - 2 * rpc_reads.CLOSE_SECONDS:
+            with ThreadPoolExecutor(max_workers=rpc_reads.CONCURRENCY) as pool:
+                while eligible and reserved < rpc_reads.CONCURRENCY:
+                    slots = rpc_reads.CONCURRENCY - reserved
+                    batch, eligible = eligible[:slots], eligible[slots:]
+                    probes = {uid: pool.submit(probe, uid) for uid in batch}
+                    for uid, pending in probes.items():
+                        enabled, unresolved = pending.result()
+                        if unresolved:
+                            blocked.add(uid)
+                            reserved += 1
+                            legacy_reserved += 1
+                        elif enabled:
+                            account_limits[uid] = 4
+                            global_concurrency = 8
+
+    legacy_accounts = {uid for uid, limit in account_limits.items() if limit == PER_ACCOUNT_CONCURRENCY}
+
+    serial_refresh = set()
+
+    def parallel_ready(uid):
+        with stats_lock:
+            return uid not in legacy_accounts and uid not in serial_refresh and rpc_reads._cacheable(tokens.get(uid), rpc.auth._SKEW_SECONDS + 15)
+
+    def read(uid, key, require_parallel):
         with (observability.context({**diagnostic, "parent_span_id": diagnostic.get("span_id"), "span_id": None})
               if diagnostic else nullcontext()):
-            return read_scoped(uid, key)
+            return read_scoped(uid, key, require_parallel)
 
-    def read_scoped(uid, key):
+    def read_scoped(uid, key, require_parallel):
         started = time.monotonic()
+        with stats_lock:
+            initial_token = tokens.get(uid)
+        cache = {uid: initial_token} if initial_token else {}
         try:
             outcome = rpc_reads.read_many(selected_accounts[uid][1], "tasks.assignment.project",
                 {key: {"thread_key": key}}, request_timeout=150, batch_timeout=180,
-                deadline=work_deadline, token_cache=tokens,
+                deadline=work_deadline, token_cache=cache,
+                **({"require_parallel": True} if require_parallel else {}),
                 **({"owned_process_group": owned_process_group} if owned_process_group is not None else {}))[key]
             if getattr(outcome, 'completion', None) is not None:
-                budget_stats[uid]['completion'] = outcome.completion
+                with stats_lock:
+                    budget_stats[uid]['completion'] = outcome.completion
             return outcome
         except Exception as exc:
             return rpc_reads.ReadOutcome(error=exc)
         finally:
-            budget_stats[uid]["serial_read_ms"] += max(0, round((time.monotonic()-started)*1000))
+            with stats_lock:
+                if uid in cache and tokens.get(uid) == initial_token:
+                    tokens[uid] = cache[uid]
+                budget_stats[uid]["serial_read_ms"] += max(0, round((time.monotonic()-started)*1000))
 
     def finish(index):
         if index in completed or len(states[index]["original"]) != len(accounts):
@@ -649,8 +706,9 @@ def projections(settings, thread_keys, *, deadline=None, owned_process_group=Non
                 queue.append((index, key, False))
 
     enqueue(0)
-    with ThreadPoolExecutor(max_workers=rpc_reads.CONCURRENCY) as pool:
+    with ThreadPoolExecutor(max_workers=global_concurrency) as pool:
         futures = {}
+        pending_identities = set()
         while len(completed) < len(keys) or futures:
             if 0 in completed and not rest_started:
                 rest_started = True
@@ -658,31 +716,43 @@ def projections(settings, thread_keys, *, deadline=None, owned_process_group=Non
                     enqueue(index)
             for uid, queue in queues.items():
                 while queue:
-                    cached = observations.get(request_identity(uid, queue[0][1]))
+                    identity = request_identity(uid, queue[0][1])
+                    cached = observations.get(identity)
                     if cached is not None:
                         record(uid, queue.popleft(), cached)
                         continue
+                    if identity in pending_identities:
+                        break
+                    exhausted = (reserved >= global_concurrency or
+                                 uid in legacy_accounts and legacy_reserved >= rpc_reads.CONCURRENCY)
                     if uid in blocked:
                         reason = "assignment capacity deferred after transport timeout"
-                    elif reserved == rpc_reads.CONCURRENCY:
+                    elif exhausted:
                         reason = "assignment capacity deferred after unresolved transport timeout"
                     elif time.monotonic() >= work_deadline - 2 * rpc_reads.CLOSE_SECONDS:
                         reason = "assignment capacity deferred: projection deadline"
                     else:
                         break
-                    cause = 'account_timeout_deferred' if uid in blocked else 'capacity_timeout_deferred' if reserved == rpc_reads.CONCURRENCY else 'shared_deadline'
+                    cause = 'account_timeout_deferred' if uid in blocked else 'capacity_timeout_deferred' if exhausted else 'shared_deadline'
                     budget_stats[uid]['deferred'] += 1
                     budget_stats[uid]['shared_deferred'] |= cause == 'shared_deadline'
                     record(uid, queue.popleft(), rpc_reads.ReadOutcome(error=AssignmentUnavailable(reason),
                         diagnostic=rpc_reads.diagnostic(cause, now, 0, deadline-time.monotonic(), bound_origin='not_attempted' if cause in {'account_timeout_deferred', 'capacity_timeout_deferred'} else 'shared_deadline')))
-            while len(futures) + reserved < rpc_reads.CONCURRENCY:
+            while len(futures) + reserved < global_concurrency:
                 chosen = None
+                chosen_parallel = False
                 uids = list(queues)
                 for offset in range(len(uids)):
                     position = (cursor + offset) % len(uids)
                     uid = uids[position]
-                    if queues[uid] and uid not in blocked and active[uid] < PER_ACCOUNT_CONCURRENCY:
+                    legacy_full = (uid in legacy_accounts and
+                        legacy_reserved + sum(active[account] for account in legacy_accounts) >= rpc_reads.CONCURRENCY)
+                    parallel = parallel_ready(uid)
+                    limit = account_limits[uid] if parallel or uid in legacy_accounts else 1
+                    if (queues[uid] and uid not in blocked and active[uid] < limit
+                            and not legacy_full and request_identity(uid, queues[uid][0][1]) not in pending_identities):
                         chosen = uid
+                        chosen_parallel = parallel
                         cursor = (position + 1) % len(uids)
                         break
                 if chosen is None or time.monotonic() >= work_deadline - 2 * rpc_reads.CLOSE_SECONDS:
@@ -693,15 +763,37 @@ def projections(settings, thread_keys, *, deadline=None, owned_process_group=Non
                     record(chosen, job, observations[identity])
                     continue
                 active[chosen] += 1
+                pending_identities.add(identity)
                 budget_stats[chosen]['dispatched'] += 1
-                futures[pool.submit(read, chosen, job[1])] = (chosen, job)
+                futures[pool.submit(read, chosen, job[1], chosen_parallel)] = (chosen, job, chosen_parallel)
             if futures:
                 finished, _ = wait(futures, return_when=FIRST_COMPLETED)
                 for future in finished:
-                    uid, job = futures.pop(future)
+                    uid, job, was_parallel = futures.pop(future)
                     active[uid] -= 1
+                    pending_identities.remove(request_identity(uid, job[1]))
                     outcome = future.result()
                     stats = budget_stats[uid]
+                    cause = (outcome.diagnostic or {}).get('cause')
+                    if cause in {'parallel_capability_unavailable', 'parallel_token_unavailable'}:
+                        if (outcome.completion or {}).get('reap_confirmed') is True and uid not in blocked:
+                            if cause == 'parallel_capability_unavailable':
+                                account_limits[uid] = PER_ACCOUNT_CONCURRENCY
+                                legacy_accounts.add(uid)
+                                if len(legacy_accounts) == len(account_limits):
+                                    global_concurrency = rpc_reads.CONCURRENCY
+                            else:
+                                serial_refresh.add(uid)
+                                with stats_lock:
+                                    tokens.pop(uid, None)
+                            stats['dispatched'] -= 1
+                            queues[uid].appendleft(job)
+                            continue
+                        if (outcome.completion or {}).get('reap_confirmed') is not True:
+                            outcome = rpc_reads.ReadOutcome(error=TimeoutError("parallel read worker unresolved"),
+                                diagnostic=outcome.diagnostic, completion=outcome.completion)
+                    if not was_parallel and active[uid] == 0:
+                        serial_refresh.discard(uid)
                     stats['returned'] += outcome.error is None
                     stats['failed'] += outcome.error is not None
                     if isinstance(outcome.error, TimeoutError):
@@ -711,6 +803,7 @@ def projections(settings, thread_keys, *, deadline=None, owned_process_group=Non
                     if isinstance(outcome.error, TimeoutError):
                         blocked.add(uid)
                         reserved += 1
+                        legacy_reserved += uid in legacy_accounts
                     record(uid, job, outcome)
 
     budget_summary()

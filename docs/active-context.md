@@ -20,7 +20,9 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
   `operator_workset_limit = 4`; FULL acceptance of the candidate passes on both
   with the documented assignment-read qualification. Ordinary cron acceptance is
   pending. With engine dev95 the scheduled pass of a clone that reads two engine
-  accounts takes about 36 minutes, inside its limits; the next release shortens it.
+  accounts takes about 36 minutes, inside its limits. This tree prepares `v0.81.0`
+  with bounded parallel assignment reads and an exact colleague-address roster.
+  Timing and colleague-answer acceptance await the matching engine dev96.
   Main also contains nine independent embedded Desktop modules, covered by the
   [integration plan](execution-plans/2026-11-25-mailbox-main-integration.md).
 - Four hosted engines, among them the two that the clones use, run `0.1.57.dev95`
@@ -62,11 +64,10 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## Unresolved
 
-- Scheduled drafting across two mailboxes needs a scope marker in the kernel's
-  calls and a later engine release, after 30 December. The owner is the
-  `mrcall-desktop` brief `docs/briefs/2026-12-24-scheduled-mailbox-scope.md`.
-  Scheduled operators hold these conversations. The daily watch mail names them.
-  A person can answer them.
+- Scheduled drafting across two mailboxes uses marked reads. The joined candidate
+  needs measured acceptance of independent-root projection concurrency and exact
+  colleague-answer discovery on both installed clones. Human handling and watch
+  reporting remain available for unresolved conversations.
   `cs unanswered --json` exits 3 when assignment authority is incomplete and lists
   held work under `human_work` in `--all-buckets`.
 - The signup and win-back scripts `ext/signup_outreach.py` and `ext/winback_outreach.py`
@@ -99,7 +100,7 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 ## Next
 
 - Judge the first ordinary cron-started runs of both clones on v0.80.0.
+- Time the paired dev96 and v0.81.0 candidate, verify the mirrored colleague
+  roster, and judge ordinary cron acceptance after release.
 - Repair log retention and the outreach scripts under their owning backlogs.
 - On 30 December verify the restored two-hourly schedule and mail analysis job.
-  After that, verify scheduled cross-mailbox drafting with the marked calls and
-  the engine release that reads them before releasing those holds.

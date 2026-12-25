@@ -13,6 +13,10 @@ RAW_RPC = ["Bash(%s rpc %s:*)" % (spelling, method)
            for spelling in SPELLINGS]
 SETTINGS = "cs/templates/project/.claude/settings.json.j2"
 CRON = "cs/templates/project/bin/cs_operator_cron.sh.j2"
+OPERATOR = "cs/templates/project/.claude/skills/cs-operator/SKILL.md.j2"
+COLLEAGUE_REPORT = (b"  its verdict), any out-of-scope item from step 5 you declined to do, and\n"
+                    b"  every unresolved `colleague_review` row (sender, conversation when known,\n"
+                    b"  and subject for human inspection).\n")
 
 
 class SuccessorTests(unittest.TestCase):
@@ -28,6 +32,16 @@ class SuccessorTests(unittest.TestCase):
 
     def test_valid_stages_reverse_exactly(self):
         self.exercise()
+
+    def test_operator_daily_escalations_keep_unresolved_colleague_mail(self):
+        source = (ROOT / OPERATOR).read_bytes()
+        self.assertEqual(source.count(COLLEAGUE_REPORT), 1)
+        before_mailbox(OPERATOR, source)
+        for altered in (source.replace(COLLEAGUE_REPORT, b""),
+                        source + COLLEAGUE_REPORT,
+                        source.replace(b"every unresolved", b"some unresolved", 1)):
+            with self.assertRaises(AssertionError):
+                before_mailbox(OPERATOR, altered)
 
     def test_permission_stage_moves_draft_retire_to_ask_and_denies_raw_rpc(self):
         after = json.loads(before_mailbox(SETTINGS, self.current[SETTINGS]))["permissions"]

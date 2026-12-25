@@ -7,6 +7,7 @@ replace the handle. List/read current drafts before an explicit send; a stale
 handle never adopts another draft. Review reads `drafts.list` and computes
 its verdicts from current correspondence, Sent and settlement evidence.
 A failed list or incomplete row remains visible to discovery as a hold.
+With a configured colleague roster, review also qualifies a ready or overtaken draft as superseded when its exact mailbox draft ID, RFC root, In-Reply-To and recipient match the provider's source and colleague replies cover the latest inbound of every non-colleague To, Cc and Bcc recipient. The signal includes the colleague and reply time for each covered customer. Partial coverage preserves the existing verdict and every recipient. An incomplete colleague-reply read qualifies ready drafts with a visible evidence warning and a scheduled hold.
 
 ## Reply preparation
 
@@ -121,6 +122,14 @@ assignment. The engine then checks assignment, the current conversation, Sent
 and existing drafts before it generates. Both modes preserve a draft already
 present and hold a human-answered thread until another inbound arrives. Direct
 send returns the verified Sent message ID without creating a draft.
+With a configured colleague roster, both modes require the engine capability
+`scheduled_colleague_answers: 1` before submitting a new request. The kernel
+binds its normalized roster by SHA-256; the engine checks agreement at admission
+and again before the mailbox effect. A mismatch holds the request with
+`colleague_roster_mismatch` and a not-dispatched receipt. An unsupported or
+unavailable engine also holds the request without dispatch. An empty roster
+retains the existing admission. Recovery of a previously admitted operation
+retains its recovery-only boundary.
 
 For scheduled drafting, engines advertising `scheduled_copy_reads: 1` accept the marked
 discovery and selected-source reads. The primary source must still be verified before composition,

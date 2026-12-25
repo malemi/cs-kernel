@@ -103,12 +103,34 @@ def _reuse_sibling_dossier(context, directory, roots, args):
   return 3
 
 
+def _current_reply_source(settings, root, source_id, *, timeout):
+    from email.utils import getaddresses
+    from . import rpc
+    result = rpc.call_sync(settings, 'emails.list_by_thread', {'thread_id': root}, timeout=timeout)
+    rows = result.get('emails') if isinstance(result, dict) else None
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise workset.WorksetError('current reply source evidence unavailable')
+    matches = [row for row in rows if row.get('id') == source_id]
+    if len(matches) != 1:
+        raise workset.WorksetError('exact current reply source unavailable')
+    source = matches[0]
+    sender = source.get('from_email')
+    if not isinstance(sender, str) or len(getaddresses([sender])) != 1:
+        raise workset.WorksetError('exact current reply sender unavailable')
+    recipients = workset._row_addresses({'from_email': sender})
+    if recipients & getattr(settings, 'colleague_address_set', set()):
+        raise workset.WorksetError('scheduled reply source is a colleague')
+    if len(recipients) != 1:
+        raise workset.WorksetError('exact current reply sender unavailable')
+    return source, recipients
+
+
 def require_local_effect_allowed(settings, root, source_id, *, timeout):
     """Check the exact reply sender against reserved contacts and current local ownership."""
     if workset._context(settings) is None:
+        if getattr(settings, 'colleague_address_set', set()):
+            _current_reply_source(settings, root, source_id, timeout=timeout)
         return
-    from email.utils import getaddresses
-    from . import rpc
     from .state import State
     from .addr_match import AddrSet
 
@@ -132,19 +154,8 @@ def require_local_effect_allowed(settings, root, source_id, *, timeout):
 
     # The engine addresses a scheduled reply to the exact source's sender alone.
     # A new participant outside this reservation must wait for fresh discovery.
-    result = rpc.call_sync(settings, 'emails.list_by_thread', {'thread_id': root}, timeout=timeout)
-    rows = result.get('emails') if isinstance(result, dict) else None
-    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
-        raise workset.WorksetError('current reply source evidence unavailable')
-    matches = [row for row in rows if row.get('id') == source_id]
-    if len(matches) != 1:
-        raise workset.WorksetError('exact current reply source unavailable')
-    source = matches[0]
-    sender = source.get('from_email')
-    if not isinstance(sender, str) or len(getaddresses([sender])) != 1:
-        raise workset.WorksetError('exact current reply sender unavailable')
-    recipients = workset._row_addresses({'from_email': sender})
-    if len(recipients) != 1 or not recipients <= contacts:
+    source, recipients = _current_reply_source(settings, root, source_id, timeout=timeout)
+    if not recipients <= contacts:
         raise workset.WorksetError('current reply recipient outside verified conversation contacts')
     email = next(iter(recipients))
     latest[email] = max(latest.get(email, 0), workset._timestamp(source.get('date')))

@@ -557,6 +557,238 @@ class Transport(unittest.IsolatedAsyncioTestCase):
 
 
 class Semantics(unittest.TestCase):
+    def test_scheduled_parallel_discovery_prioritizes_unanswered_over_colleague_coverage(self):
+        import os
+        import threading
+        from cs import gmail_archive, operator_workset, unanswered
+        from test_colleague_answers import mail, answer, CUSTOMER, COLLEAGUE, A
+
+        waiting = [f'<waiting-{i}@example.test>' for i in range(5)]
+        rows = [mail(CUSTOMER, A, -2), answer(A, -1, -2)]
+        rows.extend(mail(CUSTOMER, root, -4-i) for i, root in enumerate(waiting))
+        rows.append(mail(COLLEAGUE, '<forward@example.test>', -1))
+        selected = settings().model_copy(update={'cs_triage_mode': 'draft', 'colleague_addresses': COLLEAGUE})
+        reads, active, peak = [], 0, 0
+        lock, release = threading.Lock(), threading.Event()
+
+        def read(account, method, requests, **kwargs):
+            nonlocal active, peak
+            key = next(iter(requests))
+            if method == 'system.capabilities':
+                kwargs['token_cache'][account.engine_owner_uid] = TOKEN
+                return {key: rpc_reads.ReadOutcome(value={'scheduled_copy_reads': 1, 'scheduled_projection_parallelism': 4})}
+            self.assertEqual(method, 'tasks.assignment.project')
+            self.assertTrue(kwargs.get('require_parallel'))
+            with lock:
+                reads.append(key)
+                active += 1
+                peak = max(peak, active)
+                if active == 4:
+                    release.set()
+                first = len(reads) == 1
+            if not first:
+                release.wait(0.5)
+            with lock:
+                active -= 1
+            return {key: rpc_reads.ReadOutcome(value=projection() | {'thread_key': key})}
+
+        with patch.object(gmail_archive, 'inbound_recent', return_value=rows), \
+             patch.object(gmail_archive, 'sent_recent', return_value=[]), \
+             patch.object(engine_view, 'classify', return_value=({}, None)), \
+             patch.object(engine_view, 'settled', return_value=({}, None)), \
+             patch.object(rpc_reads, 'read_many', side_effect=read), \
+             patch('cs.operational_fixture.admit_originals', side_effect=lambda s, i, a, **kw: (i, a)), \
+             patch.object(unanswered, '_local_records', return_value=(set(), {}, {}, None)), \
+             patch.dict(os.environ, {'CS_OPERATOR_HEADLESS': '1', 'CS_HEADLESS_SEND': '', 'CS_OPERATOR_HEALTH_CONTEXT': ''}):
+            result = unanswered.sweep(selected, 14, all_roots=True, deadline=time.monotonic() + 30)
+        self.assertEqual(reads[0], waiting[0])
+        self.assertCountEqual(reads, waiting + [A])
+        self.assertEqual(peak, 4)
+        self.assertFalse(result['assignment_incomplete'])
+        self.assertEqual([(r['thread_key'], r['state']) for r in result['courtesy']], [(A, 'answered')])
+        tasks = [dict(id='covered', thread_key=A, contact_email=CUSTOMER)]
+        candidates, _ = operator_workset._inventory(result, {'tasks':tasks, 'review':{'drafts':[]}}, 'operator', colleagues={COLLEAGUE})
+        self.assertEqual(set(candidates), set(waiting))
+
+    def test_scheduled_parallelism_requires_per_engine_capability(self):
+        import os
+        import threading
+        keys = [f'<root-{i}@example.test>' for i in range(9)]
+        capable = {'scheduled_copy_reads': 1, 'scheduled_projection_parallelism': 4}
+        legacy = {'scheduled_copy_reads': 1}
+        cases = ((True, capable, capable, 4, 4), (True, capable, legacy, 4, 1),
+                 (True, capable, {"scheduled_copy_reads": 1, "scheduled_projection_parallelism": 4.0}, 4, 1),
+                 (True, {'scheduled_copy_reads': 1, 'scheduled_projection_parallelism': True},
+                  RuntimeError('probe unavailable'), 1, 1), (False, capable, capable, 1, 1))
+        for scheduled, primary, peer, primary_limit, peer_limit in cases:
+            with self.subTest(scheduled=scheduled, primary=primary, peer=peer):
+                values = {'operator': primary, 'peer': peer}
+                caps, reads, active = [], [], {'operator': 0, 'peer': 0}
+                highest = dict(active)
+                maximum = [0]
+                release = threading.Event()
+                lock = threading.Lock()
+                selected = settings().model_copy(update={'accounts': 'peer:peer', 'cs_triage_mode': 'draft'})
+                deadline = time.monotonic() + 30
+
+                def read(account, method, requests, **kwargs):
+                    uid = account.engine_owner_uid
+                    self.assertLess(kwargs['deadline'], deadline)
+                    if method == 'system.capabilities':
+                        kwargs["token_cache"][uid] = TOKEN
+                        caps.append(uid)
+                        self.assertEqual(list(requests.values()), [{}])
+                        self.assertLessEqual(kwargs['batch_timeout'], 10)
+                        value = values[uid]
+                        return {key: rpc_reads.ReadOutcome(error=value) if isinstance(value, Exception)
+                                else rpc_reads.ReadOutcome(value=value) for key in requests}
+                    self.assertEqual(method, 'tasks.assignment.project')
+                    key = next(iter(requests))
+                    with lock:
+                        reads.append((uid, key))
+                        active[uid] += 1
+                        highest[uid] = max(highest[uid], active[uid])
+                        maximum[0] = max(maximum[0], sum(active.values()))
+                        if maximum[0] >= primary_limit + peer_limit and key != keys[0]:
+                            release.set()
+                    if key != keys[0]:
+                        release.wait(0.5)
+                    with lock:
+                        active[uid] -= 1
+                    return {key: rpc_reads.ReadOutcome(value=projection() | {'actor_uid': uid, 'thread_key': key})}
+
+                with patch.object(config, 'load', side_effect=lambda **kw: selected.model_copy(update=kw)), \
+                     patch.object(rpc_reads, 'read_many', side_effect=read), \
+                     patch.dict(os.environ, {'CS_OPERATOR_HEADLESS': '1' if scheduled else '', 'CS_HEADLESS_SEND': '',
+                                             'CS_OPERATOR_HEALTH_CONTEXT': ''}):
+                    result = task_assignment.projections(selected, keys, deadline=deadline)
+                self.assertEqual(sorted(caps), ['operator', 'peer'] if scheduled else [])
+                self.assertEqual(highest, {'operator': primary_limit, 'peer': peer_limit})
+                self.assertEqual(maximum[0], primary_limit + peer_limit)
+                self.assertCountEqual(reads, [(uid, key) for uid in values for key in keys])
+                self.assertTrue(all(row['state'] == 'normal' and row['complete'] for row in result.values()))
+
+    def test_unreaped_capability_probes_reserve_legacy_capacity(self):
+        import os
+        import threading
+        keys = [f'<root-{i}@example.test>' for i in range(8)]
+        for unresolved in (1, 4):
+            with self.subTest(unresolved=unresolved):
+                stalled = [f'stalled{i}' for i in range(unresolved)]
+                legacy = ['p1', 'p2', 'p3', 'p4', 'p5']
+                selected = settings().model_copy(update={
+                    'accounts': ','.join(f'{uid}:{uid}' for uid in stalled + legacy), 'cs_triage_mode': 'draft'})
+                lock = threading.Lock()
+                active, highest = [unresolved], [unresolved]
+                probes, reads = [], []
+
+                def read(account, method, requests, **kwargs):
+                    uid = account.engine_owner_uid
+                    key = next(iter(requests))
+                    if method == 'system.capabilities':
+                        kwargs["token_cache"][uid] = TOKEN
+                        probes.append(uid)
+                        if uid in stalled:
+                            return {key: rpc_reads.ReadOutcome(error=TimeoutError(), completion={'reap_confirmed': False})}
+                        caps = {'scheduled_copy_reads': 1, 'scheduled_projection_parallelism': 4} if uid == 'operator' else {}
+                        return {key: rpc_reads.ReadOutcome(value=caps)}
+                    self.assertEqual(method, 'tasks.assignment.project')
+                    with lock:
+                        reads.append((uid, key))
+                        if uid != 'operator':
+                            active[0] += 1
+                            highest[0] = max(highest[0], active[0])
+                    if uid != 'operator':
+                        time.sleep(.025)
+                        with lock:
+                            active[0] -= 1
+                    return {key: rpc_reads.ReadOutcome(value=projection() | {'actor_uid': uid, 'thread_key': key})}
+
+                with patch.object(config, 'load', side_effect=lambda **kw: selected.model_copy(update=kw)), \
+                     patch.object(rpc_reads, 'read_many', side_effect=read), \
+                     patch.dict(os.environ, {'CS_OPERATOR_HEADLESS': '1'}):
+                    result = task_assignment.projections(selected, keys)
+                admitted = ['operator', *legacy] if unresolved < 4 else ['operator']
+                self.assertCountEqual(probes, admitted + stalled)
+                self.assertCountEqual(reads, [(uid, key) for uid in admitted for key in keys])
+                self.assertGreaterEqual(highest[0], 3)
+                self.assertLessEqual(highest[0], 4)
+                self.assertTrue(all(row['state'] == 'unknown' and row['hold_auto_reply'] for row in result.values()))
+
+    def test_parallel_read_checks_capability_on_same_client_and_never_refreshes(self):
+        import os
+        selected = settings().model_copy(update={'cs_triage_mode': 'draft'})
+        capable = {'scheduled_copy_reads': 1, 'scheduled_projection_parallelism': 4}
+        calls = []
+
+        class Client:
+            def __init__(self, account, **kwargs):
+                self._handlers = []
+                self._ws = None
+
+            async def __aenter__(self):
+                self._recv_task = asyncio.create_task(asyncio.Event().wait())
+                return self
+
+            async def __aexit__(self, *args):
+                self._recv_task.cancel()
+
+            async def call(self, method, params, timeout):
+                calls.append(method)
+                return response if method == 'system.capabilities' else projection()
+
+        for token, response, cause in ((TOKEN, capable, None), (TOKEN, {}, 'parallel_capability_unavailable'),
+                                        ('expired', capable, 'parallel_token_unavailable')):
+            with self.subTest(token_valid=token == TOKEN, response=response):
+                calls.clear()
+                with patch.object(rpc, 'EngineClient', Client), patch.object(rpc.auth, 'get_id_token') as refresh, \
+                     patch.dict(os.environ, {'CS_OPERATOR_HEADLESS': '1'}):
+                    result = asyncio.run(rpc_reads._read(selected, 'tasks.assignment.project', {KEY: {'thread_key': KEY}},
+                        10, 10, None, {selected.engine_owner_uid: token}, require_parallel=True))[KEY]
+                refresh.assert_not_called()
+                if cause is None:
+                    self.assertIsNone(result.error)
+                    self.assertEqual(calls, ['system.capabilities', 'tasks.assignment.project'])
+                else:
+                    self.assertEqual(result.diagnostic['cause'], cause)
+                    self.assertEqual(calls, ['system.capabilities'] if token == TOKEN else [])
+
+    def test_scheduled_parallel_token_refresh_and_same_socket_rollback(self):
+        import os
+        keys = [f'<root-{i}@example.test>' for i in range(9)]
+        selected = settings().model_copy(update={'cs_triage_mode': 'draft'})
+        capable = {'scheduled_copy_reads': 1, 'scheduled_projection_parallelism': 4}
+        for cause in ('parallel_token_unavailable', 'parallel_capability_unavailable'):
+            with self.subTest(cause=cause):
+                actual, attempts = [], []
+                def read(account, method, requests, **kwargs):
+                    key = next(iter(requests))
+                    if method == 'system.capabilities':
+                        kwargs['token_cache']['operator'] = 'expired'
+                        return {key: rpc_reads.ReadOutcome(value=capable)}
+                    marker = kwargs.get('require_parallel', False)
+                    attempts.append((key, marker))
+                    if key == keys[1] and sum(k == key for k, _ in attempts) == 1:
+                        return {key: rpc_reads.ReadOutcome(error=RuntimeError(), diagnostic=rpc_reads.diagnostic(
+                            cause, time.monotonic(), 1, 1, bound_origin='request_timeout'), completion={'reap_confirmed': True})}
+                    if marker and not rpc_reads._cacheable(kwargs['token_cache'].get('operator'), 300):
+                        return {key: rpc_reads.ReadOutcome(error=RuntimeError(), diagnostic=rpc_reads.diagnostic(
+                            'parallel_token_unavailable', time.monotonic(), 1, 1, bound_origin='request_timeout'), completion={'reap_confirmed': True})}
+                    kwargs['token_cache']['operator'] = TOKEN
+                    actual.append(key)
+                    return {key: rpc_reads.ReadOutcome(value=projection() | {'thread_key': key})}
+                with patch.object(rpc_reads, 'read_many', side_effect=read), patch.dict(os.environ, {'CS_OPERATOR_HEADLESS': '1'}):
+                    result = task_assignment.projections(selected, keys)
+                self.assertEqual(attempts[0], (keys[0], False))
+                self.assertIn((keys[1], True), attempts)
+                if cause == 'parallel_capability_unavailable':
+                    self.assertIn((keys[1], False), attempts)
+                else:
+                    serial = next(i for i, (key, marker) in enumerate(attempts) if i > 0 and not marker)
+                    self.assertTrue(any(marker for _, marker in attempts[serial+1:]))
+                self.assertCountEqual(actual, keys)
+                self.assertTrue(all(row['state'] == 'normal' and row['complete'] for row in result.values()))
+
     def test_projection_finalization_reserve_preserves_outer_deadline_and_admission(self):
         from cs import observability_producers
         from cs.observability_causal import validate
@@ -693,6 +925,7 @@ class Semantics(unittest.TestCase):
                 ("tasks.assignment.project", {}, [60, 90, 60]),
                 ("tasks.assignment.project", {"request_timeout": 999, "batch_timeout": 999}, [150, 180, 150]),
                 ("emails.list_by_thread", {"request_timeout": 999, "batch_timeout": 999}, [60, 90, 60]),
+                ("system.capabilities", {"request_timeout": 2, "batch_timeout": 10}, [2, 10, 2]),
             ):
                 with self.subTest(method=method, kwargs=kwargs):
                     outcome = rpc_reads.read_many(settings(), method, {"a": {}}, **kwargs)["a"]
