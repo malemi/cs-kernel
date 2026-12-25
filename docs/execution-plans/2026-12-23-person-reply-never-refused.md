@@ -74,6 +74,10 @@ mail that has its original. Generation without usable text gets one retry before
 | `profile_mismatch` | `exact_owner_mailbox_required`, `profile_binding_changed`, `current_profile_mismatch`, `*_provenance_changed`, tool policy | Check the account |
 | `engine_unreachable`, `engine_too_old` | kernel | Check or upgrade the engine |
 
+A stored key that is no identifier and joins different conversations ends as `source_unknown` when no mail is named; the
+command lists the mails to choose from. A draft named with `--replace` that cannot be read ends as `drafts_unreadable`;
+the next step is the same command again. Both leave every draft as it is.
+
 The existing-draft lookup matches a draft on the reply target's `In-Reply-To`/`References` headers before
 presenting it. A draft that names the reply target but cannot be presented is reported as `draft_exists` with its
 handle. Any other draft that cannot be presented is skipped, with a warning in the result; `drafts_unreadable` stays
@@ -114,9 +118,9 @@ check?, own_addresses?)`
 A scheduled request still requires `source_email_id`, and any of the last five parameters with a scheduled origin is
 an invalid-parameter error. Wrong types are invalid-parameter errors for everybody.
 
-**Answerable mail**: a row of the conversation in any mailbox the profile has or had, with a Message-ID, exactly
-one external sender and no certified marker without its original. Mail sent by any of those mailboxes remains own
-mail in every copy. "Newest" orders by date, then ID, within each sender preference. A row without a date sorts
+**Answerable mail**: a row of the conversation in any mailbox the profile has or had, with a usable Message-ID, one
+From address, a recipient outside by requirement 10 of the brief, and no certified marker without its original. Mail
+sent by any of those mailboxes remains own mail in every copy, unless its `Reply-To` names somebody else. "Newest" orders by date, then ID, within each sender preference. A row without a date sorts
 oldest. Two mails in one second are not an error. The draft stays in the primary mailbox and leaves from its address.
 
 **Copies**: rows with the same Message-ID and sender address, using original values for certified mail. Nothing else
@@ -565,7 +569,9 @@ acceptance 3, 5, 6 and 10.
   stored text at use. A test runs the same sync again after an upgrade from `dev92` and after the way back: row IDs and
   row count stay the same.
 - Stored mail has no value for `Reply-To`. The engine reads the header of the answered mail from its mailbox when a
-  person asks, once and with a short time limit. A failure becomes a warning.
+  person asks, once and with a short time limit. A failure becomes a warning. When the person names no mail, stored mail
+  from our own addresses is read in this way only if the conversation has no other mail to answer, the newest three at
+  most: every reply that we ever sent is such a mail.
 - Measured on both clones on 2026-12-25, over 2,570 conversations: ten stored thread IDs hold text around identifiers,
   one of them with more than one outside sender. Stored conversations are therefore not rebuilt. A key that is no
   identifier and joins different conversations gives a list of its mails when the person names none.
@@ -575,8 +581,8 @@ acceptance 3, 5, 6 and 10.
   failure that `dev92` does not have.
 - The release of an engine moves to one drop-in with a fixed name, because the name that grew with each release has
   reached the limit of the file system. It is the last in the sort order. The way back rewrites the same file.
-- Mario's own two accounts change first, then Café 124 production and Support. The other three follow after acceptance 5, 6
-  and 10 on both clones. Each is watched for 15 minutes, and the release that really runs is read back after each start
+- Mario's own two accounts change first, then Café 124 production and Support. The other three follow after acceptance 5, 6,
+  7 and 10 on both clones, with the outcome of a scheduled run for a foreign `Reply-To`. Each is watched for 15 minutes, and the release that really runs is read back after each start
   and after the nightly run. `Gn9I…` does not restart between 05:30 and 06:45 UTC, nor any engine between 23:30 and 00:15 UTC.
 - Rollback: `dev92`, with the same script in the other direction.
 
@@ -585,7 +591,7 @@ acceptance 3, 5, 6 and 10.
 
 **D8. Closure**: `doc-end` in both repositories, incident entry with both releases, operational pin marker, release
 identities in `mrcall-desktop/docs/remote-backend.md`, separate final review through the final-user path. Nobody
-writes "resolved" before acceptance 1 to 8 pass on both clones.
+writes "resolved" before acceptance 1 to 10 pass on both clones.
 
 ## 6. Measurement and live drafts
 
