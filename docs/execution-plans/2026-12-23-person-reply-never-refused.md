@@ -494,6 +494,7 @@ D1 to D8 below retain the release and verification instructions. The incident re
 | D6 | Done, one reading open | All seven engines run dev92. The first day's spending of `YZNI…` and `ZwpL…` is due on 2026-12-25 |
 | D7 | Done | Merge `62913fd8`, approved. `901be594` and `67192355` contain the release branch corrections. The complete gate at `feafef4a` covers the merge |
 | D8 | Open | Both clones run `v0.78.2`. The proof between our own addresses with a short identifier is complete since 25 December 00:21 UTC (Desktop `docs/execution-plans/2026-12-24-draft-not-sent.md`, section 5). The proof with identifiers as long as Outlook's: complete since 25 December 02:31 UTC on dev92, with two drafts that dev91 had written and one new mail; the readings on the stored mails of both clones are in the incident record. The separate final review remains open |
+| D9 | Open | Engine `dev93` repairs what the final review of 25 December reproduced on `dev92`: the recipient in `Reply-To`, text around identifiers, a References header that is too long, and one unreadable draft (brief, requirements 10 to 12) |
 
 No restart between 23:30 and 00:15 UTC. The scheduled runs of both clones are on, drafts only; the active context of each clone names their hours. The base checkout
 `/home/mrcalld/mrcall-desktop` must track `main`. After every push
@@ -554,6 +555,23 @@ a clone before its engine, because `v0.77.0` refuses a person's request on an ol
   from D1 is essential here, or it would run `dev81`. Rollback restores the declaration, then the same two commands.
 - Known noise before the change: the `ZwpL` mailbox login is rejected; `YZNI` and `C06x` log budget refusals. Read the
   first day's spending of `YZNI` and `ZwpL` 24 hours later.
+
+**D9. Engine `dev93`.** Order: this plan, the code in `mrcall-desktop`, its review, the built release, the engines, then
+acceptance 3, 5, 6 and 10.
+- One new nullable column on the stored mails holds `Reply-To`. The engine adds it at its start, as it adds every other
+  column. No stored row is rewritten. `dev92` ignores the column, which the way-back test proves on the built release
+  before anything is published.
+- Stored identifiers keep their text. The code reads the identifiers out of it at use, so the next sync does not store
+  such a mail a second time.
+- The installed kernel stays `v0.78.2`. If a guard of the kernel stands in the way, the release waits for a kernel change
+  on both clones.
+- The built release is driven by the clones' own commands on a throwaway engine. The full engine suite must show no
+  failure that `dev92` does not have.
+- The release of an engine moves to one drop-in with a fixed name, because the name that grew with each release has
+  reached the limit of the file system. It is the last in the sort order. The way back rewrites the same file.
+- Mario's own two accounts change first, then Café 124 production and Support, then the other three. Each is watched for 15
+  minutes. `Gn9I…` does not restart between 05:30 and 06:45 UTC, nor any engine between 23:30 and 00:15 UTC.
+- Rollback: `dev92`, with the same script in the other direction.
 
 **D7. Integration in kernel `main`** in a separate worktree: merge `release/v0.77.0`, resolve
 `docs/draft-lifecycle.md`, rewrite `docs/interactive-reply-source.md`, run `bash tests/run.sh`, review, push.

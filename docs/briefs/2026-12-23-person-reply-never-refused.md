@@ -65,6 +65,8 @@ person's request. Any other refusal is a defect.
 | Both | The sender is the company's own address or a configured own identity; the mail has more than one From address | **Accepted**; the command lists the mails of the thread that can be answered |
 | Engine | The person's own text is empty or over 64 KiB | **Accepted**; the limit is stated |
 | Engine | The mailbox Drafts folder cannot be read | **Accepted**: without it a second draft could be created unseen; the person retries |
+| Engine | The server does not deliver the headers of single drafts | **Engine change**: skip them and warn (requirement 12) |
+| Engine | Text around an identifier in a header; References too long for one header | **Engine change** (requirement 11) |
 | Engine | A draft for this mail already exists | **Accepted** once, with the exact `--replace` command (requirement 5) |
 | Engine | `--replace`: the draft has attachments | **Accepted**: the person edits it in Gmail, or trashes it, which loses the attachment, and asks again |
 | Engine | `--replace`: the named draft is gone or now answers another mail | **Accepted**; the command names the current draft, or says that there is none and a plain request will create one |
@@ -140,6 +142,23 @@ next step is the own-text route below. Except for `--check`, exit zero requires 
    effect on that conversation without a proven read of it. An effect with an
    unresolved conversation can also fail the run. Required discovery, inventory
    and other failure checks retain their disposition.
+10. **The reply goes where the customer asks for it.** The engine stores the
+    `Reply-To` header at mail sync. To is the address in that header when it
+    names a usable address that is not ours, otherwise the sender. A mail that
+    one of our own addresses sent with a customer in `Reply-To`, as a contact
+    form does, can be answered, and the reply goes to the customer. The result
+    names the recipient and says so when the recipient is not the sender. A mail
+    stored before this rule carries no such information; the result then asks the
+    person to look at the recipient.
+11. **Identifiers are read out of their headers.** Message-ID, In-Reply-To and
+    References give the identifiers between angle brackets. Comments, commas and
+    words around them do not count, in new mail and in rows already stored. Mails
+    of unrelated customers never form one conversation because they share a text
+    that is no identifier. The reply's own References keeps the root and the
+    newest identifiers that fit the limits.
+12. **One unreadable draft does not stop a reply.** When the server does not
+    deliver the headers of single drafts, the result says how many it could not
+    read. A person's reply is refused only when the folder itself cannot be read.
 
 ## Boundaries
 
@@ -152,8 +171,11 @@ next step is the own-text route below. Except for `--check`, exit zero requires 
   Until then the scheduled operator must hold such conversations. Existing
   assignment holds name unproven scope in the daily mail. A person's reply to
   such a conversation remains in scope.
-- Reply-To, replies from a colleague's address outside the profile's mailboxes,
-  and skipping agent startup when a scheduled run has no work are outside scope.
+- A scheduled reply follows requirement 10 only as far as the installed kernel
+  either writes that draft or holds the conversation with a cause. It must not
+  fail the run.
+- Replies from a colleague's address outside the profile's mailboxes, and
+  skipping agent startup when a scheduled run has no work, are outside scope.
   The colleague-address case has a separate plan to follow.
 - Accepted command-line limits: `cs unanswered` can print a rewritten ID when
   the conversation is split. IDs containing a line break are unsupported for
@@ -206,8 +228,13 @@ next step is the own-text route below. Except for `--check`, exit zero requires 
 9. `docs/draft-lifecycle.md` describes the new behavior, and
    `docs/known-issues-and-solutions.md` records the incident with the kernel and
    engine releases that fixed it. **Nobody reports it as resolved before items 1 to
-   8 pass on both clones.** Diagnostics, a brief, a green suite or one working
-   clone do not count.
+   8 and item 10 pass on both clones.** Diagnostics, a brief, a green suite or one
+   working clone do not count.
+10. Requirements 10 to 12 have tests that fail on `dev92` and pass on the release
+    that repairs them. With that release installed, each clone answers one real
+    mail with a foreign `Reply-To` between our own addresses: the draft names that
+    address, the sent reply arrives there, and the task closes. The fixed lists of
+    item 5 are asked again on the same release.
 
 ## Decisions and assumptions
 
