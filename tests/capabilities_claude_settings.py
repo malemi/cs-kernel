@@ -16,7 +16,8 @@ def sha(path):
 
 def filtered_settings(data, home):
     result = copy.deepcopy(data)
-    kit = home / '.config/mrcall-ai-kit'
+    kit = home / '.config/pa2s'
+    kit_markers = ('.config/pa2s/', 'mrcall-ai-kit')
     installed = {str(kit / rel): str((kit / rel).resolve()) for rel in ('router-hook.py', 'scope-guard/claude/scope-guard.py')}
     identities = set(installed.values())
     removed = []
@@ -27,12 +28,12 @@ def filtered_settings(data, home):
             for hook in group['hooks']:
                 command = hook.get('command', '')
                 if hook.get('type') != 'command':
-                    assert 'mrcall-ai-kit' not in json.dumps(hook), 'Unknown kit hook type'
+                    assert not any(marker in json.dumps(hook) for marker in kit_markers), 'Unknown kit hook type'
                     kept.append(copy.deepcopy(hook))
                     continue
                 words = shlex.split(command)
                 paths = [str(Path(word).expanduser().resolve()) for word in words if word.startswith(('/', '~'))]
-                suspected = 'mrcall-ai-kit' in command or any(path in identities for path in paths)
+                suspected = any(marker in command for marker in kit_markers) or any(path in identities for path in paths)
                 if not suspected:
                     kept.append(copy.deepcopy(hook))
                     continue

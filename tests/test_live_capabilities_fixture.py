@@ -1324,7 +1324,7 @@ print('loopback passed; four external attempts blocked')
 
     def test_standalone_filter_preserves_mixed_groups_and_settings(self):
         from capabilities_claude_settings import filtered_settings
-        kit = str(self.root / '.config/mrcall-ai-kit/router-hook.py')
+        kit = str(self.root / '.config/pa2s/router-hook.py')
         Path(kit).parent.mkdir(parents=True)
         target = self.root / 'installed-router.py'
         target.write_text('router')
@@ -1343,7 +1343,7 @@ print('loopback passed; four external attempts blocked')
 
     def test_standalone_filter_refuses_unknown_and_mixed_kit_commands(self):
         from capabilities_claude_settings import filtered_settings
-        path = str(self.root / '.config/mrcall-ai-kit/router-hook.py')
+        path = str(self.root / '.config/pa2s/router-hook.py')
         for command in ('python3 ' + path + ' && /custom/retained-hook', 'python3 ' + path + ' extra',
                         'sh -c "python3 ' + path + '"', 'python3 ' + path.replace('router-hook.py', 'unknown.py'),
                         'TOKEN=value python3 ' + path):
@@ -1358,7 +1358,7 @@ print('loopback passed; four external attempts blocked')
         for name in ('inject-datetime.sh', 'cs-send-gate.py'):
             (hooks / name).write_text('unchanged hook')
         data = {'permissions': {'allow': ['Read'], 'deny': ['Write']}, 'env': {'SECRET': 'synthetic-private'}, 'hooks': {
-            'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': str(hooks / 'inject-datetime.sh')}, {'type': 'command', 'command': 'python3 ' + str(home / '.config/mrcall-ai-kit/router-hook.py')}]}],
+            'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': str(hooks / 'inject-datetime.sh')}, {'type': 'command', 'command': 'python3 ' + str(home / '.config/pa2s/router-hook.py')}]}],
             'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': str(hooks / 'cs-send-gate.py')}]}]}}
         source = home / '.claude/settings.json'
         source.write_text(json.dumps(data))

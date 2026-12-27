@@ -6,7 +6,7 @@ Resolve skills from their exact current catalog paths, expanding only declared
 root aliases. For doc-start/doc-end/doc-critic, prefer each repository
 `.agents/skills/<name>/SKILL.md` only if that file exists; otherwise use its
 declared installed source. A directory or CS-workflow symlink proves no entry.
-Use `python3 "${MRCALL_KIT_HOME:-$HOME/.config/mrcall-ai-kit}/skill-path.py"
+Use `python3 "${MRCALL_KIT_HOME:-$HOME/.config/pa2s}/skill-path.py"
 --declared <catalog-path>` with `--local <entry>` only for a required override.
 Resolve every input before batching reads; nonzero exit or partial output is
 not a completed read. Missing declared sources require a clear diagnostic,
