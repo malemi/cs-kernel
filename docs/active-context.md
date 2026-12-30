@@ -19,7 +19,7 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
   `9993c0551670e88689dabd9b10c1b026b1f5fbe2`. Both set
   `operator_workset_limit = 4`; FULL candidate acceptance on both with engine
   dev96 and installed identity and printed-step acceptance pass with the
-  documented assignment-read qualification. At installation both rosters are empty.
+  documented assignment-read qualification. Café roster readback: active on both Café accounts, manifest commit `30a8202e313bc40b02f4ce725872baed7fcd42b7`; Support roster remains empty.
   Ordinary cron and colleague-answer acceptance remain pending.
   Main also contains nine independent embedded Desktop modules, covered by the
   [integration plan](execution-plans/2026-11-25-mailbox-main-integration.md).

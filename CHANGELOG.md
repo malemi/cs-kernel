@@ -307,7 +307,7 @@ safety suites and the read-only commands, `cs campaign pending` among them, and 
 **Current operational pin** (both maintained clones, 2026-12-30): **`v0.81.0`**.
 Both clones install the public tag at `9993c055` and `cs verify-install` matches the installed
 files. Both set the workset limit to four. FULL candidate and installed identity/printed-step
-acceptance pass on both. At installation both rosters are empty. Ordinary cron and colleague-answer acceptance remain pending.
+acceptance pass on both. Café roster readback: active on both Café accounts, manifest commit `30a8202e313bc40b02f4ce725872baed7fcd42b7`; Support roster remains empty. Ordinary cron and colleague-answer acceptance remain pending.
 
 **Historical operational pin** (2026-12-25): **`v0.80.0` on both clones**, at `1373773f`.
 FULL candidate acceptance passes.
