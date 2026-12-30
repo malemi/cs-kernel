@@ -14,21 +14,17 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## State now
 
-- **Latest release tag: `v0.80.0`; Current HEAD status: untagged.** Both
-  maintained clones pin and install the public tag at
+- **Latest release tag: `v0.81.0`; Current HEAD status: tagged as `v0.81.0`.** Both
+  maintained clones still pin and install `v0.80.0` at
   `1373773fbfdb72d396aa799ebb6bad1c53ac720a`. Both set
-  `operator_workset_limit = 4`; FULL acceptance of the candidate passes on both
-  with the documented assignment-read qualification. Ordinary cron acceptance is
-  pending. With engine dev95 the scheduled pass of a clone that reads two engine
-  accounts takes about 36 minutes, inside its limits. This tree prepares `v0.81.0`
-  with bounded parallel assignment reads and an exact colleague-address roster.
-  Timing and colleague-answer acceptance await the matching engine dev96.
+  `operator_workset_limit = 4`; FULL acceptance of the v0.81.0 candidate passes
+  on both with engine dev96 and the documented assignment-read qualification.
+  Installation, ordinary cron, Café activation and Support empty-roster acceptance are pending.
   Main also contains nine independent embedded Desktop modules, covered by the
   [integration plan](execution-plans/2026-11-25-mailbox-main-integration.md).
-- Four hosted engines, among them the two that the clones use, run `0.1.57.dev95`
-  from the `mrcall-desktop` commit `4a4346b151c27fa1ac41ed7ad19d2736f91942f8` and
-  roll back to dev94. The other three run dev94 and go to the next engine release
-  directly. The way back passes on a throwaway engine.
+- All seven hosted engines run `0.1.57.dev96`
+  from the `mrcall-desktop` commit `9262a788ef1166880cbf8487096f082610339899`.
+  Four roll back to dev95 and three to dev94; the engine rollout watches pass.
   A person can answer the selected mail from any mailbox of the profile. The draft
   stays in the primary mailbox. `cs draft-reply` needs `person_reply: 1` and compares
   nothing with Gmail. Upgrade the engine first and roll it back last.

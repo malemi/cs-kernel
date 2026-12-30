@@ -1,6 +1,6 @@
 # Changelog — cs-kernel
 
-## v0.81.0 — 2026-12-25 (MINOR)
+## v0.81.0 — 2026-12-30 (MINOR)
 
 **Faster scheduled discovery.** Copy-aware engines with
 `scheduled_projection_parallelism: 4` allow four independent roots per engine
