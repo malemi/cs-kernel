@@ -14,17 +14,18 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## State now
 
-- **Latest release tag: `v0.81.0`; Current HEAD status: tagged as `v0.81.0`.** Both
-  maintained clones still pin and install `v0.80.0` at
-  `1373773fbfdb72d396aa799ebb6bad1c53ac720a`. Both set
-  `operator_workset_limit = 4`; FULL acceptance of the v0.81.0 candidate passes
-  on both with engine dev96 and the documented assignment-read qualification.
-  Installation, ordinary cron, Café activation and Support empty-roster acceptance are pending.
+- **Latest release tag: `v0.81.0`; Current HEAD status: untagged.** Both
+  maintained clones pin and install the public tag at
+  `9993c0551670e88689dabd9b10c1b026b1f5fbe2`. Both set
+  `operator_workset_limit = 4`; FULL candidate acceptance on both with engine
+  dev96 and installed identity and printed-step acceptance pass with the
+  documented assignment-read qualification. At installation both rosters are empty.
+  Ordinary cron and colleague-answer acceptance remain pending.
   Main also contains nine independent embedded Desktop modules, covered by the
   [integration plan](execution-plans/2026-11-25-mailbox-main-integration.md).
 - All seven hosted engines run `0.1.57.dev96`
   from the `mrcall-desktop` commit `9262a788ef1166880cbf8487096f082610339899`.
-  Four roll back to dev95 and three to dev94; the engine rollout watches pass.
+  Four roll back to dev95 and three to dev94; use the recorded per-engine rollback scripts.
   A person can answer the selected mail from any mailbox of the profile. The draft
   stays in the primary mailbox. `cs draft-reply` needs `person_reply: 1` and compares
   nothing with Gmail. Upgrade the engine first and roll it back last.
@@ -60,9 +61,9 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## Unresolved
 
-- Scheduled drafting across two mailboxes uses marked reads. The joined candidate
-  needs measured acceptance of independent-root projection concurrency and exact
-  colleague-answer discovery on both installed clones. Human handling and watch
+- Scheduled drafting across two mailboxes uses marked reads. The installed release
+  needs ordinary-run acceptance of independent-root projection concurrency,
+  activated colleague-answer discovery on Café and empty-roster acceptance on Support. Human handling and watch
   reporting remain available for unresolved conversations.
   `cs unanswered --json` exits 3 when assignment authority is incomplete and lists
   held work under `human_work` in `--all-buckets`.
@@ -95,8 +96,7 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## Next
 
-- Judge the first ordinary cron-started runs of both clones on v0.80.0.
-- Time the paired dev96 and v0.81.0 candidate, verify the mirrored colleague
-  roster, and judge ordinary cron acceptance after release.
+- Judge the first ordinary cron-started runs of both clones on v0.81.0.
+- Judge ordinary runs and daily mail with the Café colleague roster and empty Support list; record timing and acceptance.
 - Repair log retention and the outreach scripts under their owning backlogs.
 - On 30 December verify the restored two-hourly schedule and mail analysis job.
