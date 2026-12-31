@@ -127,9 +127,9 @@ confirm it returns. The handover needs a stored session, a running daemon for
 that profile, and `EMAIL_PASSWORD` genuinely present in that profile's `.env`.
 The third decides whether the rest of this plan is buildable at all.
 
-**Done, and it works.** On `mrcall-cs`, the non-default account
-`mario.alemi@mrcall.ai` returns its own `EMAIL_PASSWORD` through that call. So
-the kernel can obtain a second mailbox's credential unattended, without an env
+**Done, and it works.** On `mrcall-cs`, a staff member's personal mailbox
+account returns its own `EMAIL_PASSWORD` through that call. So the kernel can
+obtain a second mailbox's credential unattended, without an env
 key and without anyone retyping a secret — which is the premise every step below
 rests on.
 

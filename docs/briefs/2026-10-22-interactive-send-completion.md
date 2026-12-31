@@ -3,8 +3,8 @@
 ## Intent
 
 The operator rejected the prior four-customer test: successful interactive sends
-left identical Gmail drafts, Elisa was manually sent after our report, and
-Francesco's draft could not be found under his invoice request. A green isolated
+left identical Gmail drafts, the reply to Customer C was manually sent after our
+report, and Customer D's draft could not be found under his invoice request. A green isolated
 record is not a successful operator workflow. Correct these actual cases and the
 normal interactive send completion behavior without replaying delivery.
 
@@ -31,9 +31,10 @@ exact-ID sends; held threads still receive verified review drafts.
 
 ## Acceptance
 
-- Stefano and Omar each have one corroborated Sent reply and no unchanged mirror.
-- Elisa's reported manual send is independently corroborated and not resent.
-- Francesco has one current, clearly identifiable provider draft explaining the
+- Customer A and Customer B each have one corroborated Sent reply and no
+  unchanged mirror.
+- Customer C's reported manual send is independently corroborated and not resent.
+- Customer D has one current, clearly identifiable provider draft explaining the
   fiscal reason (late-issuance penalties, accounting checks where applicable),
   retaining customer-entered complete details and the firm receipt instruction
   only where an invoice was not obligatory. No unsupported fourteen-day legal

@@ -172,7 +172,7 @@ now fails every pending future on ANY exception, not only on connection close,
 so a dead reader surfaces as an error instead of an indefinite hang, and a failed
 handler is reported on stderr rather than at garbage-collection time.
 
-**How it was verified** (2026-07-27, live, against the support@mrcall.ai engine —
+**How it was verified** (2026-07-27, live, against the MrCall support engine —
 not a unit test): a turn containing **two** gated `update_memory` calls returned
 in 50 s with both applied; pre-fix only the first ever landed. The daemon journal
 shows `chat.send -> result` followed by a clean `CLOSE 1000` in both directions,

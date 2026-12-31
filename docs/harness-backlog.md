@@ -185,7 +185,7 @@ would prevent. Delete an entry as the enforcement lands.
 
 - [ ] **The reply-check treats autoresponders as human replies**
   (`campaign._inbound_since`, used by `send_reminder` + `send_sms`) — Discovered:
-  2026-07-22, still open — an out-of-office or "casella disabilitata" auto-reply
+  2026-07-22, still open — an out-of-office or disabled-mailbox auto-reply
   counts as "they replied", so the kernel silences both the SMS nudge and the
   daily reminders for that contact. It hit two dead mailboxes in the batch-2
   campaign, where SMS was the only channel that still reached them. `mrcall-cs`

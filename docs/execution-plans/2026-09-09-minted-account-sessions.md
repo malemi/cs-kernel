@@ -94,8 +94,9 @@ Two conditions make this proof real rather than decorative:
 
 - It depends on M1's cache invalidation. Without it the proof call returns the cached id
   token and succeeds without ever exchanging the minted one.
-- The only registered secondary uid on this host is 124's `mario` account, and it holds
-  a LIVE session the cross-mailbox fan-out uses. Both of its token files are copied
+- The only registered secondary uid on this host belongs to a staff member's
+  personal mailbox account at 124. It holds a LIVE session the cross-mailbox
+  fan-out uses. Both of its token files are copied
   aside before the run and restored after — preserving 0600, which nothing re-checks —
   so the proof neither destroys a working
   session nor depends on re-minting to put one back. The brief's own wording — an

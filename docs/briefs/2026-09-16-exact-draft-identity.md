@@ -28,15 +28,15 @@ A read-only Café 124 review found 5 rows in Gmail Drafts and 61 engine rows,
 which the current heuristic paired into 63 logical drafts. Three Gmail rows
 paired with engine rows; two were Gmail-only.
 
-| Gmail UID | Recipient | Current evidence | Meaning |
+| Gmail UID (neutral label) | Recipient | Current evidence | Meaning |
 |---|---|---|---|
-| 975 | Edoardo Plateo | `superseded` | First of two alternative replies to the same old thread; a later mail was sent. |
-| 977 | Edoardo Plateo | `superseded` | Second alternative reply to the same old thread; a later mail was sent. |
-| 1018 | Dean Sahar | `overtaken` | The customer wrote again after this reply was composed. |
-| 1049 | Edoardo Plateo | `ready`, Gmail-only | A new follow-up whose MIME body quotes the already-sent reply. Full-body similarity to Sent is 0.849, but the newly authored text is distinct. |
-| 1051 | Custom124 | `ready`, Gmail-only | No engine handle exists, so current review cannot pair or retire an engine copy. |
+| A | Customer A | `superseded` | First of two alternative replies to the same old thread; a later mail was sent. |
+| B | Customer A | `superseded` | Second alternative reply to the same old thread; a later mail was sent. |
+| C | Customer B | `overtaken` | The customer wrote again after this reply was composed. |
+| D | Customer A | `ready`, Gmail-only | A new follow-up whose MIME body quotes the already-sent reply. Full-body similarity to Sent is 0.849, but the newly authored text is distinct. |
+| E | Custom124 | `ready`, Gmail-only | No engine handle exists, so current review cannot pair or retire an engine copy. |
 
-The UID 1049 result is a critical negative example. Comparing whole Gmail
+The UID D result is a critical negative example. Comparing whole Gmail
 bodies approximately would call quoted history a duplicate. Exact duplicate
 classification must compare the newly authored portion, or use a durable copy
 identifier, rather than a similarity threshold over the entire MIME body.
@@ -66,7 +66,7 @@ label the evidence as inferred.
 Gmail-only drafts need a bounded, read-only body fetch so review can inspect the
 newly authored part. The parser must separate authored content from quoted
 history using MIME structure and known reply delimiters. It must never use a
-whole-body fuzzy threshold: UID 1049 proves that quoted Sent content dominates
+whole-body fuzzy threshold: UID D proves that quoted Sent content dominates
 such a score and creates a false duplicate.
 
 An exact match of normalized authored content may yield `duplicate`. An

@@ -4,7 +4,7 @@ Status: proposed brief; implementation, fixture execution and activation require
 
 ## Intent and evidence
 
-V30 naturally failed and remains FAILED. Native execution completed with exit 0 and no permission denials, but the supervisor reported `execution_read_failed`. Its only non-discovery failed canonical CLI was event 1109, `.venv/bin/python -m cs dossier hola.nuriadigital@gmail.com`, followed at event 1112 by exit 3 and `Scheduled work deferred outside selected workset`. Discovery exit 3 separately had complete source-bound evidence. `native_read_failed` still returns true on the actual full stream when discovery is treated as proved, because business-read proofs are empty. The existing guard correctly prevented this extra contact read; this proposal preserves that refusal while distinguishing a verified business deferral from an execution failure.
+V30 naturally failed and remains FAILED. Native execution completed with exit 0 and no permission denials, but the supervisor reported `execution_read_failed`. Its only non-discovery failed canonical CLI was event 1109, `.venv/bin/python -m cs dossier customer@example.test` (address neutralized), followed at event 1112 by exit 3 and `Scheduled work deferred outside selected workset`. Discovery exit 3 separately had complete source-bound evidence. `native_read_failed` still returns true on the actual full stream when discovery is treated as proved, because business-read proofs are empty. The existing guard correctly prevented this extra contact read; this proposal preserves that refusal while distinguishing a verified business deferral from an execution failure.
 
 ## Scope and constraints
 

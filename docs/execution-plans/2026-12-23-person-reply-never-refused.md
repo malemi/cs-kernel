@@ -548,7 +548,7 @@ a clone before its engine, because `v0.77.0` refuses a person's request on an ol
 **D5. Acceptance** 5 and 6 on both clones (section 6). Only then D6.
 
 **D6. The other five engines**, one at a time, 15 minutes apart. From `dev81`: `C06x…`. From `dev16`: `YZNI…`,
-`ZwpL…`, `x59G…`, then `HxiZ…`.
+`ZwpL…`, the staff peer engine, then `HxiZ…`.
 - `dev16` to `dev84` changes 136 files and adds no database migration. It brings the role table that is downloaded to
   `<profile>/model-table`, the retirement of saved models without a price, and an automatic memory pass. That pass
   runs only where `AUTO_UPDATE_ENABLED=y`: `YZNI` and `ZwpL`, both already capped at USD 5 a day. The upgrade raises

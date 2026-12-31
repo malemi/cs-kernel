@@ -35,7 +35,7 @@ The cost is already being paid, in writing, in both clones:
   clone "would be overwritten by the next `cs update`". It works around the
   thin-index check with `index_max_lines = 221`.
 
-A third clone, `~/124/mario124-cs` (`mario.alemi@cafe124.it`, pinned
+A third clone, `~/124/mario124-cs` (a staff member's personal mailbox, pinned
 `v0.35.0`, no commits, no remote), has the same symlink and a `CLAUDE.md` that
 matches its own `v0.35.0` ledger entry. It is not upgraded by this work — the
 kernel's active-context records that its history starts when its operator

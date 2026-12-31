@@ -8,12 +8,10 @@ has the Gmail app can send the mirror with Gmail's `send_draft` action. The
 message then exists in Gmail Sent, but the engine row stays `status=draft` with
 no `sent_at` or `sent_message_id` because the engine send lifecycle never ran.
 
-This happened on 2026-09-15 for the Café 124 James Fryer reply. Gmail records a
-native Gmail send at 17:56:21 UTC with Message-ID
-`<CAJ1mzbGNjyvm+m8FyFTiCLO0bnxgwk-w77VvMzLA9Bppiw0SeA@mail.gmail.com>` and no
-`X-Mailer`; the engine has no sent record and still holds draft
-`452ddb83-69c9-479c-98ab-b6f690eab2a7`. The operator states that an interactive
-assistant sent it, not a human using Gmail. The available assistant toolset
+This happened on 2026-09-15 for a Café 124 customer reply. Gmail records a
+native Gmail send at 17:56:21 UTC with a recorded Message-ID and no
+`X-Mailer`; the engine has no sent record and still holds the original engine draft.
+The operator states that an interactive assistant sent it, not a human using Gmail. The available assistant toolset
 contains the Gmail-native `send_draft` action. Together these facts identify
 the bypass as a Gmail-native send outside the engine. The exact connector call
 is absent from the retained local session logs, so the evidence establishes the

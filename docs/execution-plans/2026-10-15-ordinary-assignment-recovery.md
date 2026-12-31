@@ -22,7 +22,7 @@ Private rows alone cannot assert a missing edge or mailbox ownership. Traverse o
 
 Delivery routes are distinct from member sender aliases. Add an optional strictly validated root-owned exact mailbox-route document under the existing protected configuration boundary, keyed by company, member and configured mailbox identity; absent routes preserve existing direct-recipient behavior. Both live reply evidence and snapshot must use the same recipient check. A configured route authorizes a specific recipient address delivered to that mailbox, never outbound From identity. Validate both scoped and live inbound headers, exact provider mailbox binding and unchanged recipient identity. Arbitrary Delivered-To, caller JSON, a company-domain wildcard or provider presence alone does not establish a route.
 
-The lead may activate an exact route using the owner's repair authorization, documented company address and bounded authenticated mailbox/header/configuration evidence. Keep that evidence and the root-owned configuration preimage. Separately, documented equivalent Ivan mailbox addresses may extend sender membership only after authenticated actual Sent/header evidence confirms the exact alias; recipient routes do not imply this extension. Unproved aliases remain held, without asking the owner to perform technical setup.
+The lead may activate an exact route using the owner's repair authorization, documented company address and bounded authenticated mailbox/header/configuration evidence. Keep that evidence and the root-owned configuration preimage. Separately, documented equivalent addresses of a staff member's personal mailbox may extend sender membership only after authenticated actual Sent/header evidence confirms the exact alias; recipient routes do not imply this extension. Unproved aliases remain held, without asking the owner to perform technical setup.
 
 Kernel source establishes an additional independent cause: `unanswered.py` sorts keys lexically, `projections()` sorts again, each local batch consumes up to 90 seconds before peer batches, and one request TimeoutError stops the entire multiplexed reader. Four workers and a global 180-second deadline cannot promise arbitrary historical coverage. Repair useful-work priority and complete peer coverage before spending remaining time on history; do not merely raise deadlines or remove peer checks.
 
@@ -304,7 +304,8 @@ public release is authorized by this kernel amendment.
 ## M2 contention-safe actor admission amendment (2026-10-16)
 
 The 360-second union27 replay dispatched all54original and two canonical scopes
-but retained four typed Mario SOURCE_UNAVAILABLE responses and one outer timeout.
+but retained four typed SOURCE_UNAVAILABLE responses from a staff member's
+personal mailbox and one outer timeout.
 After all remote handlers drained, the exact five failures were read sequentially
 under unchanged40-second operations: all complete NORMAL in12.787,7.171,8.911,
 14.376 and6.652 seconds (49.900 total), with negligible index-lock wait. The actual
@@ -424,8 +425,9 @@ original deadline, client release and missing-source failures remain held.
 Run existing affected projection/evidence/index tests, freeze exact source and
 obtain a fresh source integration review. No broad redundant suite.
 
-Then minimal paired read-only native-compatible evidence must show exact actual
-MUV and measured Mario human roots retain valid holds without full discovery;
+Then minimal paired read-only native-compatible evidence must show that the
+measured support conversation and measured human roots in a staff member's
+personal mailbox retain valid holds without full discovery;
 all-automatic/normal roots still use complete search. Compose a new immutable
 one-file projection overlay on each ACTUAL post-Stripe family, proving every
 other byte/resource/config/control/voice/MCP/Qonto and excludedHxi preserved.
@@ -484,15 +486,18 @@ outside preparation remains refusing/PENDING until all actual receipts exist.
 
 ## M1 staged verification fixture correction
 
-The earlier M1 phrase "measured Mario human roots" was an unsupported fixture
-assumption: retained isolated Mario observations were NORMAL; actual human holds
-were observed on support. Do not invent a Mario human hold or relabel the first
-Mario NORMAL probe. Replace only that paired-probe condition with the same exact
-real current MUV root on both actors: support must retain its verified incomplete
-human hold and Mario must preserve its independently complete NORMAL outcome.
+The earlier M1 condition concerning measured human roots in the staff member's
+personal mailbox was an unsupported fixture assumption: retained isolated
+observations of that mailbox were NORMAL; actual human holds were observed on
+support. Do not invent a human hold in the personal mailbox or relabel its first
+NORMAL probe. Replace only that paired-probe condition with the same exact real
+current root of the measured support conversation on both actors: support must
+retain its verified incomplete human hold and the staff member's personal
+mailbox must preserve its independently complete NORMAL outcome.
 Instrument only function names/counts/timing in the isolated signed-session,
 read-only staged probes: support must show full evidence.reply and exact UID FLAGS
-checks with no complete Sent discovery; Mario NORMAL must show complete discovery.
+checks with no complete Sent discovery; the NORMAL result for the staff
+member's personal mailbox must show complete discovery.
 No new production source change, alias fixture or authority waiver. Original
 receipts remain verbatim. The full native union27/all54original+requiredcanonical
 proof under unchanged bounds remains mandatory before kernel adoption or paid

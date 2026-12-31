@@ -11,7 +11,7 @@ Dependency order: M1 -> M2 -> M3 -> M4 -> M5 -> M6. Fresh plan review precedes i
 
 This plan is active. Both normal kernels retain immutable local62; E10 source
 remains uninstalled. Reviewed E11 source families are actually deployed on the two
-actors and Mario peer with independent activation verification. E12R1 exact header
+actors and the personal-mailbox peer with independent activation verification. E12R1 exact header
 acquisition and Astra's read-only cursor/archive comparison are complete; the
 target was beyond its cursor and absent from the exact archive. E13 executable
 proof, exact body acquisition and native INSERT are complete; independent checks
@@ -747,7 +747,7 @@ authentication bypass or fabricated session is necessary. Ordinary incremental
 sync skips known Message-IDs and cannot refresh the stale support References.
 
 After fresh brief/plan approval and model-free storage-path proof, acquire ONLY
-support SentUID4934 and peer SentUID11381 using each actual service's native
+the recorded support Sent UID and the recorded peer Sent UID using each actual service's native
 IMAPClient.fetch_messages_by_uid and EmailArchiveManager._store_messages with
 bound owner/mailbox and unmodified live source modules. Before write, verify
 UIDVALIDITY5, selected folder/nondraft and exact source RFC hashes from the retained
@@ -1840,8 +1840,8 @@ provenance. Strict BOTH-clone FULL remains the publication prerequisite.
 The additional bounded log lookup is concluded. Event
 `4bc07dcfbeff44edbdb11d5463e32785` explicitly records an unattempted deferral;
 its cause event `c93b15356453455fa4b42dadd6fa62b6` records a shared deadline
-at8191ms against8187ms. The parent owner `x59G6SnymAN2lkFny0JDGJgdFz33`
-runs unchanged peer PID2615148, outside the authorized two-actor rollout.
+at8191ms against8187ms. The staff member's personal account
+runs on an unchanged peer, PID2615148, outside the authorized two-actor rollout.
 All three retained engine JSONL files for that owner were scanned:15144events,
 9688251bytes, no exact parent trace match. A temporally overlapping engine RPC
 has another trace and remains unbound. No dispatch, IMAP phase, connection,
@@ -2729,8 +2729,8 @@ Evidence and decisions
   SENT_REPLY_NOT_SYNCED,1 -> source_id,2 -> prior Ambiguous scoped RFC identity.
   Thus row27 has zero matches in its captured known snapshot, not duplicates.
   This does not prove missing current database data or its ingestion origin.
-- Current root-owned public trust maps the retained unreadable Mario alias to
-  x59G6SnymAN2lkFny0JDGJgdFz33; v62/row27-current-peer-mapping.json retains
+- Current root-owned public trust maps the retained unreadable staff personal-mailbox alias to
+  the staff peer owner UID; v62/row27-current-peer-mapping.json retains
   its exact hash and historical-binding limit. The four old peers' bounded
   retained-log scan finds no matching root; they lack the newer projection
   diagnostics. Empty coverage is not proof of no fault.
@@ -2902,7 +2902,7 @@ Owner: lead coordinates deployment; independent verifier checks exact current
 actor/peer baselines, reviewed deltas, actual imports and controls. Use immutable
 canonical artifacts derived from each affected runtime's own preserved family.
 Reconstructed ACTOR changes cannot replace Mario's distinct older family wholesale. Name
-the support actor, any required same-repair Cafe actor and Mario peer explicitly
+the support actor, any required same-repair Cafe actor and the personal-mailbox peer explicitly
 in the reviewed deployment transaction; preserve the other peers and Qonto.
 Capture complete package/configuration/process/control preimages, conditional
 rollback and safe in-flight stop/restart ordering. Restart only the reviewed
@@ -3366,9 +3366,9 @@ Policy preparation, only when the gate passes
 
 Derive release-package-manifest.json from local v0.63.0=cb7bd930bb4cd3363b3126e84f844a95be8fcb06 and retained adoption/dist/cs_kernel-0.63.0-py3-none-any.whl (SHA256 ec25a8bbdb67054e22162861ff3a32079f532dbc871972dfebf49984499434d7). Independently compare all159 package entries with Git; canonical payload SHA256 e8cfdd4a0e4e31520399afc32d987ddd9187ef9e1ea3c3be94b53bff37357c9f. The only delta from62 is observability_causal.py/task_assignment.py; every template resource remains unchanged. Retain consumer-source-manifest-r8.json as preimage authority; create a fresh canonical-commit-bound four-file consumer manifest and verify private/live bytes/modes against it. The exact reviewed delta is only strict per-peer schema selection, its runner propagation and necessary regressions; no permission code changes.
 
-Use E11 deployment/support, cafe and mario manifest.json complete postimage/baseline/changed_paths/source_metadata plus independent activation-verification.md and its actual evidence as source authority. Family labels or Git90bb alone are insufficient byte identities. Capture actual loaded PID/start/executable/PYTHONPATH/package_root/newest_source_mtime/source-age and complete Python/resource inventories. Mario role is peer UID x59G6SnymAN2lkFny0JDGJgdFz33; excluded stripe UID HxiZhWEBoRUarPzqX8eRWP21FuJ3 remains unchanged absent verified actual drift. Preserve all other peers, Qonto, routes and existing permissions. Derive fresh reviewed-hosted-manifest.json bindings with six exact roles, files, baseline_files, baseline_payload_digest, changed_paths, engine_payload_digest, python_source_digest, actual runtime fields and authentic baseline/delta/deployment review references. Bind changed rows with fresh reviews; reuse unchanged-row reviews only after exact comparison, retaining their provenance.
+Use E11 deployment/support, cafe and mario manifest.json complete postimage/baseline/changed_paths/source_metadata plus independent activation-verification.md and its actual evidence as source authority. Family labels or Git90bb alone are insufficient byte identities. Capture actual loaded PID/start/executable/PYTHONPATH/package_root/newest_source_mtime/source-age and complete Python/resource inventories. The personal-mailbox role is bound to the peer UID of a staff member's personal account; excluded stripe UID HxiZhWEBoRUarPzqX8eRWP21FuJ3 remains unchanged absent verified actual drift. Preserve all other peers, Qonto, routes and existing permissions. Derive fresh reviewed-hosted-manifest.json bindings with six exact roles, files, baseline_files, baseline_payload_digest, changed_paths, engine_payload_digest, python_source_digest, actual runtime fields and authentic baseline/delta/deployment review references. Bind changed rows with fresh reviews; reuse unchanged-row reviews only after exact comparison, retaining their provenance.
 
-Capture actual BOTH-clone interpreter/import root/version/direct_url/full159-file inventory after adoption, never a predicted environment path. Proposed runtime-policy.reviewed63.json retains schema_version2, actor/peer partition, acceptance_target=kernel_release, acceptance_scope=development_hosted, total_run_limit_seconds10200, excluded/excluded_review and all unchanged permission fields. Populate native_producer.mode=installed_package, pythonpath='', manifest/artifact immutable references, kernel_payload_digest/kernel_native_receipt_digest, clones actual interpreter/package_root/version/direct_url/payload_sha256, and authentic kernel_review/consumer_review references. Populate hosted_provenance.manifest/integration_review, actor_runtime_bindings exact projections and expected_peer_payload_digests for the exact four trusted peer UIDs. Bind Mario to its already reviewed E11 full postimage and other peers to their unchanged independently approved inventories, with complete fresh actual comparisons; never substitute Mario for all peers or bless drift. Null bindings in current disabled templates remain null until these actual inputs exist. Reviews must bind complete canonical records with genuine raw APPROVED reports; no synthetic receipt or signature.
+Capture actual BOTH-clone interpreter/import root/version/direct_url/full159-file inventory after adoption, never a predicted environment path. Proposed runtime-policy.reviewed63.json retains schema_version2, actor/peer partition, acceptance_target=kernel_release, acceptance_scope=development_hosted, total_run_limit_seconds10200, excluded/excluded_review and all unchanged permission fields. Populate native_producer.mode=installed_package, pythonpath='', manifest/artifact immutable references, kernel_payload_digest/kernel_native_receipt_digest, clones actual interpreter/package_root/version/direct_url/payload_sha256, and authentic kernel_review/consumer_review references. Populate hosted_provenance.manifest/integration_review, actor_runtime_bindings exact projections and expected_peer_payload_digests for the exact four trusted peer UIDs. Bind the personal-mailbox role to its already reviewed E11 full postimage and other peers to their unchanged independently approved inventories, with complete fresh actual comparisons; never substitute the personal-mailbox role for all peers or bless drift. Null bindings in current disabled templates remain null until these actual inputs exist. Reviews must bind complete canonical records with genuine raw APPROVED reports; no synthetic receipt or signature.
 
 Native validation commands (source-defined existing interfaces; not execution approval):
 

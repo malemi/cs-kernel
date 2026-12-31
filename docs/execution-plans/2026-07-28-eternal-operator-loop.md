@@ -169,9 +169,8 @@ The state of the corpus (support@ profile DB, re-measured 2026-07-30):
 The worst cluster is the whole argument in one example. **One restaurant customer exists 25 times.** All 25 were created inside two minutes on
 2026-06-28, from 25 different inbound emails; **24 carry no identifier at all and
 no `Email:` line**; every one has the byte-identical `Name:` line; and each is a
-slightly different paraphrase of the same fact — *"is a Finnish restaurant
-(likely Indian cuisine)"*, *"is a Finnish Indian restaurant"*, *"is a business
-(likely a restaurant) in Finland"*.
+slightly different paraphrase of the same fact — variations on a restaurant
+description, including its type and location.
 
 Three consequences worth naming separately:
 
@@ -324,9 +323,9 @@ compose turn.
   a prompt-versioning failure: a paragraph appended to a Python string constant
   changed the output grammar and no test guarded the grammar. **Still in the tree.**
 - **`CS_SYSTEM_SENDERS` is unset.** `cs unanswered --days 10` right now returns 12
-  items, **8 of them `mail-daemon@…aruba.it` bounces**. An eternal loop built on
-  this sweep would spend LLM calls classifying bounces every tick. Deterministic
-  pre-filter, not judgment.
+  items, **8 of them mail-daemon bounces from an external email provider**. An
+  eternal loop built on this sweep would spend LLM calls classifying bounces
+  every tick. Deterministic pre-filter, not judgment.
 
 ---
 
@@ -459,7 +458,7 @@ three layers, by whether the thing has a key and whether it has a schema.
 |---|---|---|---|---|
 | **1. Identity** | company, contact, phones, `service_number`, subscription status, template, language | `business_id`, normalised email, E.164 phone | **synced from the CRM** (§1.5); never authored by a model | a row read (join) |
 | **2. Dossier** | what we know about this customer that the CRM does not: what they bought, what is open, tone to use, known constraints | the same keys | a model proposes a **structured delta**, code applies it field by field | a row read |
-| **3. Episodic** | the genuinely unstructured residue: *"Michela Fiorese is over-reactive — do not over-index on the dramatic complaints"* | attached to a key, with embeddings for search **within** that contact | a model writes prose, appended, never rewritten | keyed first; similarity only inside the contact's own episodes |
+| **3. Episodic** | the genuinely unstructured residue: a note advising the model to weigh a customer’s emphatic complaints cautiously | attached to a key, with embeddings for search **within** that contact | a model writes prose, appended, never rewritten | keyed first; similarity only inside the contact's own episodes |
 
 Three consequences, and they are the point of the whole redesign:
 

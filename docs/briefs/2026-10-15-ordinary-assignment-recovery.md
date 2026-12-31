@@ -6,7 +6,7 @@ Restore ordinary Café operator discovery after real mail is conservatively held
 
 ## Observed failures
 
-The authenticated installed projection for the Cyprus conversation fails with `Inbound recipient mismatch`: an original is addressed to `info@drink124.com`, while the production member trust names only `production@cafe124.it`. Company-domain equivalence does not establish individual account ownership. Trusted sender identities and delivery routes must not be conflated.
+The authenticated installed projection for one customer conversation fails with `Inbound recipient mismatch`: an original is addressed to the company's alternate-domain information mailbox, while the production member trust names only the production mailbox. Company-domain equivalence does not establish individual account ownership. Trusted sender identities and delivery routes must not be conflated.
 
 Another projection fails with `Conflicting RFC root identity`. Read-only tenant inspection establishes that the requested anchor is itself a reply to an earlier message; later clients shortened References to that anchor. A legitimate subthread must not split company ownership or bypass a task stored under a connected anchor.
 
@@ -186,8 +186,8 @@ review requirements remain mandatory. No public release is authorized.
 The full600-second native replay remains FAILED: six transient failures recovered,
 one exhausted recovery and four original scopes were deferred. Raising limits
 further is not this correction. Retained real provider traces put3.778 of7.004
-seconds of the support MUV projection in complete Sent component discovery before
-its already-known exact human-reply source is reverified in2.779seconds. Actual
+seconds of the support projection for the affected customer in complete Sent
+component discovery before its already-known exact human-reply source is reverified in2.779seconds. Actual
 daemon stack samples also observe discovery's fresh EXAMINE. The earlier40-second
 failures' initiating commands remain unverified.
 

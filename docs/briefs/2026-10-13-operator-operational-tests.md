@@ -9,9 +9,9 @@ folder/FETCH UID/UIDVALIDITY metadata in gmail_archive.py inbound_recent, plus
 regression checks. Actual candidate MIME/body/provider identity must match the
 enrollment; ordinary classification/dedup/thread-root semantics remain unchanged. Assignment projection and timeout repair remain outside this workstream.
 
-The user authorizes autonomous worker execution using support@mrcall.ai and
-production@cafe124.it. Changes belong to the operational-test worker; preserve
-unrelated dirty files. The [local execution record](../execution-plans/2026-10-13-operator-operational-tests.md)
+The user authorizes autonomous worker execution using the MrCall support mailbox
+and the Café 124 production mailbox. Changes belong to the operational-test
+worker; preserve unrelated dirty files. The [local execution record](../execution-plans/2026-10-13-operator-operational-tests.md)
 references the reviewed cross-repository implementation plan.
 
 ## Local acceptance and constraints

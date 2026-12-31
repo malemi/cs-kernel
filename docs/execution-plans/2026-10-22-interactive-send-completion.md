@@ -59,9 +59,10 @@ the same exact candidate and adoption transaction before application. Verify
 normal installed imports, unchanged files and focused tests afterward. No pin,
 release, schedule, authority or budget changes.
 
-Actual cases: independently read back Stefano/Omar Sent with no unchanged
-mirrors; verify Elisa's manual send without replay; verify Francesco's updated
-same engine row and one provider draft, fiscally grounded billing text (no unsupported business-invoice exemption), recognizable subject
+Actual cases: independently read back the Sent replies to the first two
+customers with no unchanged mirrors; verify the manual send to the third
+customer without replay; verify the updated engine row and one provider draft
+for the invoice-request customer, fiscally grounded billing text (no unsupported business-invoice exemption), recognizable subject
 and exact headers. Retain raw before/after evidence separately and test negative
 controls against original failures. Native Gmail UI visibility is unverified if
 the read connector remains unauthenticated; IMAP flags alone do not prove it.
@@ -94,11 +95,13 @@ and installed manifest
 The initial attachment/Bcc defects and REVISE verdicts remain retained. The
 reviewed five-file adoption succeeded; all124 package files match the receipt.
 Source and actual installed focused suites pass69 tests, six negative controls
-fail the original bad paths, and retained actual Stefano/Omar MIME is accepted.
+fail the original bad paths, and retained actual MIME from the replies to the
+first two customers is accepted.
 
-The named cases have three provider Sent messages with no residual copies and
-one current Zuccaro fiscal review draft (UID2380, same engine ID). Elisa's manual
-send is corroborated; her engine row remains draft. No confirmed send was replayed.
+The four cases have three provider Sent messages with no residual copies and
+one current fiscal review draft for the invoice-request customer (verified
+provider UID, same engine ID). The manual send to the third customer is
+corroborated; her engine row remains draft. No confirmed send was replayed.
 Billing revision10 is published/read back and narrowly committed in the clone.
 The operator's later fiscal correction has separate brief/plan approval artifacts;
 the operative wording excludes unsupported legal impossibility and business-invoice
@@ -113,7 +116,7 @@ their existing owners. Catch-up synced one email but update timed out after180s;
 no blind repeat or invented successful sync/update is permitted.
 
 A fresh live send through the repaired completion branch, native-client evidence,
-Elisa external-send reconciliation, whole-queue parity and unattended acceptance
-remain unmet. This plan is failed; no completion transition is requested for
+external-send reconciliation for the third customer, whole-queue parity and
+unattended acceptance remain unmet. This plan is failed; no completion transition is requested for
 those unmet operational obligations. Final source/documentation review must keep
 these limits explicit rather than treating69 offline tests as complete acceptance.

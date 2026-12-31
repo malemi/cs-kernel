@@ -5220,7 +5220,7 @@ observed — `docs/ARCHITECTURE.md` applied, `manifest.toml` and
 - **Why:** the anti-fork grep in `tests/run.sh` step 1 was all-or-nothing:
   any wordlist hit failed the gate outright, with no way to record that a
   hit is there on purpose — the kernel's own public install URL has to name
-  `malemi` somewhere, and the old gate had no way to say so without
+  the repository owner’s account name somewhere, and the old gate had no way to say so without
   weakening the pattern itself.
 - **What:** step 1 runs the same wordlist scan (now also catching
   `hahnbanach`, the operator's GitHub org, found in a stale
@@ -5230,7 +5230,7 @@ observed — `docs/ARCHITECTURE.md` applied, `manifest.toml` and
   registry of `path :: exact line :: reason` entries the operator has
   explicitly approved; an unmatched hit prints as `NEEDS REVIEW` and still
   fails the gate, as a proposal rather than a silent pass. The registry
-  currently holds one entry: `malemi` in `requirements.txt.j2`'s install
+  currently holds one entry: the repository owner’s account name in `requirements.txt.j2`'s install
   URL, approved because it names the kernel's own public home, identical
   for every clone.
 
@@ -5506,7 +5506,7 @@ observed — `docs/ARCHITECTURE.md` applied, `manifest.toml` and
   engine's **33 s** median, for **$1.17 per 1000 calls** — while answering all
   61 calls where the engine's transport failed 3 of them (a 502 and two dropped
   connections), and never once writing a schedule the customer did not agree
-  to, which the engine does once (a bare "ok" read as "now", scheduling a
+  to, which the engine does once (a brief acknowledgement read as immediate consent, scheduling a
   migration seven hours before the moment the customer was told).
 - **What:** four new modules, no required dependency added.
   - `cs/model_catalog.py` — the model catalog is **fetched, not hardcoded**.
@@ -5840,8 +5840,8 @@ observed — `docs/ARCHITECTURE.md` applied, `manifest.toml` and
 
 ### Added — `cs tasks create` / `cs tasks close` + triage reconciles the sweep against the engine ledger
 - **Why:** the deterministic `cs unanswered` sweep only sees support@'s own
-  Gmail Sent folder, so an item answered from a DIFFERENT mailbox (e.g. Mario's
-  personal mailbox) still gets re-flagged as unanswered (customer incident
+  Gmail Sent folder, so an item answered from a DIFFERENT mailbox (e.g. a staff
+  member's personal mailbox) still gets re-flagged as unanswered (customer incident
   2026-07-17). And when the engine's own detection never turned a real inbound
   into a task, the operator had no write-path to record it.
   We need a place to record "handled" / "seen" that the sweep can reconcile

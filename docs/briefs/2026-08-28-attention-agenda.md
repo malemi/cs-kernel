@@ -14,8 +14,8 @@ do not answer that question:
   fixed shape and emphasizes transcription over judgement.
 
 The result degrades as state accumulates. In the 2026-08-28 mario124 review,
-Qonto marketing and Shopify billing/export notifications appeared as open
-support work, an empty draft from 2020 appeared as ready to send, and the
+bank marketing and commerce-platform billing/export notifications appeared as
+open support work, an empty draft from 2020 appeared as ready to send, and the
 24-task ledger contained low-confidence informational items. The subsequent
 Claude session recognized the errors only after the operator objected, then
 edited `manifest.toml` despite the review's explicit no-write boundary.
@@ -102,9 +102,9 @@ The incident becomes a permanent replay fixture. The minimum gold set is:
 
 | candidate | expected verdict |
 |---|---|
-| Qonto newsletter about aggregated business data | `informational` |
-| Shopify invoice successfully issued/charged | `informational` |
-| Shopify “order export is ready” notification | `informational` |
+| Bank newsletter about aggregated business data | `informational` |
+| Commerce-platform invoice successfully issued/charged | `informational` |
+| Commerce-platform notification of completed order export | `informational` |
 | empty draft from 2020 with no recipient | `stale` |
 | current insurance questionnaire awaiting completion | `act_now` |
 | current customer reply requiring a business answer | `act_now` |

@@ -751,9 +751,11 @@ lock-only rebuilds resolving that exact commit. Scoped current FULL acceptance,
 real provider reads, preserved permissions, paused-launcher checks and authenticated
 identity/assignment/capability reads pass. Clone-local triage corrections and v9
 harness layouts are preserved. Six hosted engines have compatible source and trust;
-MrCall support/Mario remain separate company spaces. Customer sends, paid ticks,
+MrCall support and a staff member’s personal mailbox remain in separate company spaces. Customer sends, paid ticks,
 real assignment mutations and installer GUI acceptance are outside these checks.
-The prior operational record is preserved verbatim in `docs/active-context-archive.md`.
+The prior operational record is preserved in `docs/active-context-archive.md`,
+with identified outside correspondence details and personal-mailbox labels
+replaced by neutral descriptions.
 
 
 ## 2026-10-11 — Pre-bootstrap release state
@@ -1005,7 +1007,9 @@ instruction skills, preserved controls and authenticated `cs whoami` reads.
 Local documentation adaptations preserve the installed harness routing and
 correct older company/triage guidance. Production standing-rule publication and
 paid draft/send behavior are outside these checks. The prior operational record
-is preserved verbatim in `docs/active-context-archive.md`.
+is preserved in `docs/active-context-archive.md`, with identified outside
+correspondence details and personal-mailbox labels replaced by neutral
+descriptions.
 
 ## 2026-10-08 — Before contextual email candidate reconciliation
 
@@ -1759,7 +1763,7 @@ poisoned ledger on a clone that declined BEFORE that tag — `mrcall-cs`
 
 ## 2026-08-26 — the v0.12.0 … v0.26.0 arc, tag by tag (superseded by CHANGELOG.md)
 
-Relocated verbatim from `active-context.md`, which had again accumulated a
+Relocated from `active-context.md`, with the outside correspondents’ addresses and quoted acknowledgement replaced by neutral descriptions. The source had again accumulated a
 release-by-release narrative that `CHANGELOG.md` owns properly. The
 present-tense summary of what the surface IS now lives in `State now`.
 
@@ -1775,10 +1779,10 @@ present-tense summary of what the surface IS now lives in `State now`.
   its own precondition: a verdict can re-label only a conversation Gmail says WE
   answered. An out-of-band `handled` record is no longer expired by a thank-you
   — the record is dated against the contact's newest message that actually owes
-  something, which is what put `cinziacamorali.er@gmail.com` back on the queue
-  the morning after a phone call closed her. Live 45-day queue: headline 11 → 11
+  something, which is what put one customer back on the queue
+  the morning after a phone call closed the case. Live 45-day queue: headline 11 → 11
   byte-identical, *answered then they wrote again* 22 → 9, new *closing
-  courtesy* 11; at 90 days the headline is 30 → 30 and `direzione@acquos.it`
+  courtesy* 11; at 90 days the headline is 30 → 30 and another customer’s request
   stays at 71d. Against an engine without the method the verb degrades to
   exactly the `v0.25.0` reading and says so. FULL tier.
   `v0.25.0` makes `cs unanswered` read CONVERSATIONS instead of addresses, and
@@ -1787,7 +1791,7 @@ present-tense summary of what the surface IS now lives in `State now`.
   sweep: our own auto-acknowledgement is not an answer (it was closing a
   customer's four product questions 17 seconds after he asked them, and had
   hidden him for 70 days), an inbound autoresponder is not a customer waiting,
-  and a conversation we already answered — the one a closing "thank you" lands
+  and a conversation we already answered — the one a closing acknowledgement lands
   on — is not the same job as one nobody has touched. The queue keeps every row
   and re-labels: `open` / `answered, then they wrote again` / `automatic, per
   the engine`. The charter gains the rule behind it — **the engine is
@@ -2132,8 +2136,8 @@ verdict with calendar date resolution, real prompt captured by monkeypatch,
 61 real replies, engine baseline, hand-adjudicated gold, scored through the
 clone's own `parse_verdict`). Recommendation **`MODEL_CLASSIFIER=@glm`**
 (z-ai/glm-5.2): ties the engine's accuracy on the calls both completed
-(56/58 each), zero unagreed schedule writes (the engine has one — a bare
-"ok" read as "migrate now"), answered 61/61 where the engine's transport
+(56/58 each), zero unagreed schedule writes (the engine has one — a brief
+acknowledgement interpreted as an immediate migration request), answered 61/61 where the engine's transport
 failed 3, 3.1 s vs 33 s median, $1.17/1k calls. Per-token price does NOT
 rank per-call cost (deepseek-v4-pro: 2.8× cheaper per token, 1.8× dearer
 per call — it thinks in 434 tokens). Full record with per-item tables:
@@ -4811,8 +4815,8 @@ candidate does not re-audit those deployments or grant new send authority.
   case returned a complete evidence set in32.4seconds with a legitimate human
   hold. No new kernel release was needed for that engine read.
 - The subsequent FULL failed discovery before local context capacity. Its one
-  required peer lacked an exact Sent archive counterpart. Current exactUID11403
-  /UIDVALIDITY5 was acquired and inserted through separately admitted native E13
+  required peer lacked an exact Sent archive counterpart. The message at the recorded exact IMAP UID
+  and UIDVALIDITY 5 was acquired and inserted through separately admitted native E13
   recovery. Independent checks confirm one row, all34 fields,1536 embedding bytes
   and unchanged33 preexisting table snapshots. No cursor or existing row changed.
 - The normal installed peer-merged status now returns three complete human-hold
@@ -4918,7 +4922,7 @@ candidate does not re-audit those deployments or grant new send authority.
 The following platform observations are retained from the source baseline;
 this host migration has not re-audited their deployment:
 
-- Both ACTOR runtimes and the Mario peer execute reviewed immutable preserved
+- Both ACTOR runtimes and the personal-mailbox peer execute reviewed immutable preserved
   source families, verified by all439/459/355 package files and authenticated
   owner/PID/source bindings. Canonical source is655b167; the other three peers
   and Qonto retain their previous source families with refreshed process identities.
@@ -4931,7 +4935,7 @@ this host migration has not re-audited their deployment:
 - Shared-deadline finalization reserves time inside the existing allowance.
   First-cause and native phase/cost diagnostics retain scope and causal links;
   historical overruns remain unexplained. Current ordinary acceptance is separate.
-- Mario’s exact missing Sent source is repaired through scoped native maintenance.
+- The exact missing Sent source for the staff member’s personal mailbox is repaired through scoped native maintenance.
   Prior data is preserved; reconstructed auto-updating remains disabled. Recurring
   ingestion history stays unknown; the release plan owns source/data evidence.
 - Both clones use DEBUG-first logs and ten-minute private filesystem collection.
@@ -4955,7 +4959,7 @@ this host migration has not re-audited their deployment:
   not running Claude or independent engine work.
 - [Assignments](task-assignment.md) use engine-owned signed authority and scoped
   drafts. Six company engines retain reviewed repairs; Qonto stays excluded.
-  Support/Mario share the approved company space while private mail/tasks stay
+  Support and a staff member’s personal mailbox share the approved company space while private mail/tasks stay
   isolated. Provider Sent/All Mail remains dedup truth.
 - [Interactive completion](execution-plans/2026-10-22-interactive-send-completion.md)
   and [exact draft lifecycle](draft-lifecycle.md) retain scoped installed proof.
@@ -5213,7 +5217,7 @@ Historical acceptance and superseded adoption claims remain in
   original auth/scope cases pass, without explaining historical overruns.
   Genuine successor FULL and public provenance remain required.
 
-- Mario's exact missing Sent source is acquired and inserted through reviewed
+- The exact missing Sent source for the staff member's personal mailbox is acquired and inserted through reviewed
   native maintenance. Independent checks preserve all33pre-existing tables and
   1804emails; the scoped projection now returns complete reply evidence in
   7.709seconds with a legitimate human-verification hold. Historical skip cause
@@ -5307,7 +5311,7 @@ Historical acceptance and superseded adoption claims remain in
   evidence; its actual rendered timeout instruction matches across three hosts.
   The [release plan](execution-plans/2026-10-25-canonical-release-alignment.md) owns
   exact acceptance, public provenance and authorized publication.
-- Both ACTOR runtimes and the Mario peer execute reviewed immutable preserved
+- Both ACTOR runtimes and the personal-mailbox peer execute reviewed immutable preserved
   source families, verified by all439/459/355 package files and authenticated
   owner/PID/source bindings. Canonical source is655b167; the other three peers
   and Qonto retain their previous identities. A historical Git family label
@@ -5320,7 +5324,7 @@ Historical acceptance and superseded adoption claims remain in
 - Unpublished64 correlation, first-cause retention and phase/cost diagnostics
   pass source review, real controlled daemon/CLI/inbox and blind checks.
   Installed63 is unchanged; successor FULL and public provenance remain required.
-- Mario's exact missing Sent source is acquired and inserted through reviewed
+- The exact missing Sent source for the staff member's personal mailbox is acquired and inserted through reviewed
   native maintenance. Independent checks preserve all33pre-existing tables and
   1804emails; the scoped projection now returns complete reply evidence in
   7.709seconds with a legitimate human-verification hold. Historical skip cause
@@ -5345,7 +5349,7 @@ Historical acceptance and superseded adoption claims remain in
   not running Claude or independent engine work.
 - [Assignments](task-assignment.md) use engine-owned signed authority and scoped
   drafts. Six company engines retain reviewed repairs; Qonto stays excluded.
-  Support/Mario share the approved company space while private mail/tasks stay
+  Support and a staff member’s personal mailbox share the approved company space while private mail/tasks stay
   isolated. Provider Sent/All Mail remains dedup truth.
 - [Interactive completion](execution-plans/2026-10-22-interactive-send-completion.md)
   and [exact draft lifecycle](draft-lifecycle.md) retain scoped installed proof.
@@ -5385,7 +5389,7 @@ Historical acceptance and superseded adoption claims remain in
   evidence; its actual rendered timeout instruction matches across three hosts.
   The [release plan](execution-plans/2026-10-25-canonical-release-alignment.md) owns
   exact acceptance, public provenance and authorized publication.
-- Both ACTOR runtimes and the Mario peer execute reviewed immutable preserved
+- Both ACTOR runtimes and the personal-mailbox peer execute reviewed immutable preserved
   source families, verified by all439/459/355 package files and authenticated
   owner/PID/source bindings. Canonical source is655b167; the other three peers
   and Qonto retain their previous identities. A historical Git family label
@@ -5398,7 +5402,7 @@ Historical acceptance and superseded adoption claims remain in
 - Unpublished64 correlation, first-cause retention and phase/cost diagnostics
   pass source review, real controlled daemon/CLI/inbox and blind checks.
   Installed63 is unchanged; successor FULL and public provenance remain required.
-- Mario's exact missing Sent source is acquired and inserted through reviewed
+- The exact missing Sent source for the staff member's personal mailbox is acquired and inserted through reviewed
   native maintenance. Independent checks preserve all33pre-existing tables and
   1804emails; the scoped projection now returns complete reply evidence in
   7.709seconds with a legitimate human-verification hold. Historical skip cause
@@ -5423,7 +5427,7 @@ Historical acceptance and superseded adoption claims remain in
   not running Claude or independent engine work.
 - [Assignments](task-assignment.md) use engine-owned signed authority and scoped
   drafts. Six company engines retain reviewed repairs; Qonto stays excluded.
-  Support/Mario share the approved company space while private mail/tasks stay
+  Support and a staff member’s personal mailbox share the approved company space while private mail/tasks stay
   isolated. Provider Sent/All Mail remains dedup truth.
 - [Interactive completion](execution-plans/2026-10-22-interactive-send-completion.md)
   and [exact draft lifecycle](draft-lifecycle.md) retain scoped installed proof.
@@ -5463,7 +5467,7 @@ Historical acceptance and superseded adoption claims remain in
   evidence; its actual rendered timeout instruction matches across three hosts.
   The [release plan](execution-plans/2026-10-25-canonical-release-alignment.md) owns
   exact acceptance, public provenance and authorized publication.
-- Both ACTOR runtimes and the Mario peer execute reviewed immutable preserved
+- Both ACTOR runtimes and the personal-mailbox peer execute reviewed immutable preserved
   source families, verified by all439/459/355 package files and authenticated
   owner/PID/source bindings. Canonical source is655b167; the other three peers
   and Qonto retain their previous identities. A historical Git family label
@@ -5476,7 +5480,7 @@ Historical acceptance and superseded adoption claims remain in
 - Unpublished64 correlation, first-cause retention and phase/cost diagnostics
   pass source review, real controlled daemon/CLI/inbox and blind checks.
   Installed63 is unchanged; successor FULL and public provenance remain required.
-- Mario's exact missing Sent source is acquired and inserted through reviewed
+- The exact missing Sent source for the staff member's personal mailbox is acquired and inserted through reviewed
   native maintenance. Independent checks preserve all33pre-existing tables and
   1804emails; the scoped projection now returns complete reply evidence in
   7.709seconds with a legitimate human-verification hold. Historical skip cause
@@ -5501,7 +5505,7 @@ Historical acceptance and superseded adoption claims remain in
   not running Claude or independent engine work.
 - [Assignments](task-assignment.md) use engine-owned signed authority and scoped
   drafts. Six company engines retain reviewed repairs; Qonto stays excluded.
-  Support/Mario share the approved company space while private mail/tasks stay
+  Support and a staff member’s personal mailbox share the approved company space while private mail/tasks stay
   isolated. Provider Sent/All Mail remains dedup truth.
 - [Interactive completion](execution-plans/2026-10-22-interactive-send-completion.md)
   and [exact draft lifecycle](draft-lifecycle.md) retain scoped installed proof.
@@ -5541,7 +5545,7 @@ Historical acceptance and superseded adoption claims remain in
   evidence; its actual rendered timeout instruction matches across three hosts.
   The [release plan](execution-plans/2026-10-25-canonical-release-alignment.md) owns
   exact acceptance, public provenance and authorized publication.
-- Both ACTOR runtimes and the Mario peer execute reviewed immutable preserved
+- Both ACTOR runtimes and the personal-mailbox peer execute reviewed immutable preserved
   source families, verified by all439/459/355 package files and authenticated
   owner/PID/source bindings. Canonical source is655b167; the other three peers
   and Qonto retain their previous source families with refreshed process identities.
@@ -5555,7 +5559,7 @@ Historical acceptance and superseded adoption claims remain in
 - Unpublished64 correlation, first-cause retention and phase/cost diagnostics
   pass source review, real controlled daemon/CLI/inbox and blind checks.
   Installed63 is unchanged; successor FULL and public provenance remain required.
-- Mario's exact missing Sent source is acquired and inserted through reviewed
+- The exact missing Sent source for the staff member's personal mailbox is acquired and inserted through reviewed
   native maintenance. Independent checks preserve all33pre-existing tables and
   1804emails; the scoped projection now returns complete reply evidence in
   7.709seconds with a legitimate human-verification hold. Historical skip cause
@@ -5580,7 +5584,7 @@ Historical acceptance and superseded adoption claims remain in
   not running Claude or independent engine work.
 - [Assignments](task-assignment.md) use engine-owned signed authority and scoped
   drafts. Six company engines retain reviewed repairs; Qonto stays excluded.
-  Support/Mario share the approved company space while private mail/tasks stay
+  Support and a staff member’s personal mailbox share the approved company space while private mail/tasks stay
   isolated. Provider Sent/All Mail remains dedup truth.
 - [Interactive completion](execution-plans/2026-10-22-interactive-send-completion.md)
   and [exact draft lifecycle](draft-lifecycle.md) retain scoped installed proof.
@@ -5620,7 +5624,7 @@ Historical acceptance and superseded adoption claims remain in
   evidence; its actual rendered timeout instruction matches across three hosts.
   The [release plan](execution-plans/2026-10-25-canonical-release-alignment.md) owns
   exact acceptance, public provenance and authorized publication.
-- Both ACTOR runtimes and the Mario peer execute reviewed immutable preserved
+- Both ACTOR runtimes and the personal-mailbox peer execute reviewed immutable preserved
   source families, verified by all439/459/355 package files and authenticated
   owner/PID/source bindings. Canonical source is655b167; the other three peers
   and Qonto retain their previous source families with refreshed process identities.
@@ -5633,7 +5637,7 @@ Historical acceptance and superseded adoption claims remain in
 - Unpublished64 correlation, first-cause retention and phase/cost diagnostics
   pass source review, real controlled daemon/CLI/inbox and blind checks.
   Installed63 is unchanged; successor FULL and public provenance remain required.
-- Mario's exact missing Sent source is acquired and inserted through reviewed
+- The exact missing Sent source for the staff member's personal mailbox is acquired and inserted through reviewed
   native maintenance. Independent checks preserve all33pre-existing tables and
   1804emails; the scoped projection now returns complete reply evidence in
   7.709seconds with a legitimate human-verification hold. Historical skip cause
@@ -5658,7 +5662,7 @@ Historical acceptance and superseded adoption claims remain in
   not running Claude or independent engine work.
 - [Assignments](task-assignment.md) use engine-owned signed authority and scoped
   drafts. Six company engines retain reviewed repairs; Qonto stays excluded.
-  Support/Mario share the approved company space while private mail/tasks stay
+  Support and a staff member’s personal mailbox share the approved company space while private mail/tasks stay
   isolated. Provider Sent/All Mail remains dedup truth.
 - [Interactive completion](execution-plans/2026-10-22-interactive-send-completion.md)
   and [exact draft lifecycle](draft-lifecycle.md) retain scoped installed proof.
@@ -5698,7 +5702,7 @@ Historical acceptance and superseded adoption claims remain in
   evidence; its actual rendered timeout instruction matches across three hosts.
   The [release plan](execution-plans/2026-10-25-canonical-release-alignment.md) owns
   exact acceptance, public provenance and authorized publication.
-- Both ACTOR runtimes and the Mario peer execute reviewed immutable preserved
+- Both ACTOR runtimes and the personal-mailbox peer execute reviewed immutable preserved
   source families, verified by all439/459/355 package files and authenticated
   owner/PID/source bindings. Canonical source is655b167; the other three peers
   and Qonto retain their previous source families with refreshed process identities.
@@ -5713,7 +5717,7 @@ Historical acceptance and superseded adoption claims remain in
   Shared-deadline finalization reserves time within the existing total allowance;
   original auth/scope cases pass, without explaining historical overruns.
   Genuine successor FULL and public provenance remain required.
-- Mario's exact missing Sent source is acquired and inserted through reviewed
+- The exact missing Sent source for the staff member's personal mailbox is acquired and inserted through reviewed
   native maintenance. Independent checks preserve all33pre-existing tables and
   1804emails; the scoped projection now returns complete reply evidence in
   7.709seconds with a legitimate human-verification hold. Historical skip cause
@@ -5738,7 +5742,7 @@ Historical acceptance and superseded adoption claims remain in
   not running Claude or independent engine work.
 - [Assignments](task-assignment.md) use engine-owned signed authority and scoped
   drafts. Six company engines retain reviewed repairs; Qonto stays excluded.
-  Support/Mario share the approved company space while private mail/tasks stay
+  Support and a staff member’s personal mailbox share the approved company space while private mail/tasks stay
   isolated. Provider Sent/All Mail remains dedup truth.
 - [Interactive completion](execution-plans/2026-10-22-interactive-send-completion.md)
   and [exact draft lifecycle](draft-lifecycle.md) retain scoped installed proof.
@@ -5870,13 +5874,13 @@ Historical acceptance and superseded adoption claims remain in
 
 ## 2026-10-27 — Superseded pending exact Sent acquisition
 
-- Mario's ordinary archive_absent event establishes zero exact scoped archive
+- The personal-mailbox peer's ordinary archive_absent event establishes zero exact scoped archive
   matches. A bounded authenticated header acquisition identifies one actual
   source beyond its unchanged Sent cursor. Historical skip cause is unknown;
   reconstructed automatic updating is disabled. Exact native acquisition and
   INSERT-only maintenance are reviewed in E13 and remain unexecuted.
 
-- The exact missing Mario Sent source needs reviewed native acquisition,
+- The exact missing personal-mailbox Sent source needs reviewed native acquisition,
   INSERT-only preservation proof and independent postcheck before fresh
   assignment/FULL admission. No broad sync, cursor reset or schedule change.
 
@@ -6022,7 +6026,7 @@ paid ticks, assignment writes or fresh native model behavior.
   not running Claude or independent engine work.
 - [Assignments](task-assignment.md) use engine-owned signed authority and scoped
   drafts. Six company engines retain reviewed repairs; Qonto stays excluded.
-  Support/Mario share the approved company space while private mail/tasks stay
+  Support and a staff member’s personal mailbox share the approved company space while private mail/tasks stay
   isolated. Provider Sent/All Mail remains dedup truth.
 - [Interactive completion](execution-plans/2026-10-22-interactive-send-completion.md)
   and [exact draft lifecycle](draft-lifecycle.md) retain scoped installed proof.
@@ -8358,9 +8362,11 @@ lock-only rebuilds resolving that exact commit. Scoped current FULL acceptance,
 real provider reads, preserved permissions, paused-launcher checks and authenticated
 identity/assignment/capability reads pass. Clone-local triage corrections and v9
 harness layouts are preserved. Six hosted engines have compatible source and trust;
-MrCall support/Mario remain separate company spaces. Customer sends, paid ticks,
+MrCall support and a staff member’s personal mailbox remain in separate company spaces. Customer sends, paid ticks,
 real assignment mutations and installer GUI acceptance are outside these checks.
-The prior operational record is preserved verbatim in `docs/active-context-archive.md`.
+The prior operational record is preserved in `docs/active-context-archive.md`,
+with identified outside correspondence details and personal-mailbox labels
+replaced by neutral descriptions.
 
 
 ## 2026-10-11 — Pre-bootstrap release state
@@ -8612,7 +8618,9 @@ instruction skills, preserved controls and authenticated `cs whoami` reads.
 Local documentation adaptations preserve the installed harness routing and
 correct older company/triage guidance. Production standing-rule publication and
 paid draft/send behavior are outside these checks. The prior operational record
-is preserved verbatim in `docs/active-context-archive.md`.
+is preserved in `docs/active-context-archive.md`, with identified outside
+correspondence details and personal-mailbox labels replaced by neutral
+descriptions.
 
 ## 2026-10-08 — Before contextual email candidate reconciliation
 
@@ -9368,7 +9376,7 @@ poisoned ledger on a clone that declined BEFORE that tag — `mrcall-cs`
 
 ## 2026-08-26 — the v0.12.0 … v0.26.0 arc, tag by tag (superseded by CHANGELOG.md)
 
-Relocated verbatim from `active-context.md`, which had again accumulated a
+Relocated from `active-context.md`, with the outside correspondents’ addresses and quoted acknowledgement replaced by neutral descriptions. The source had again accumulated a
 release-by-release narrative that `CHANGELOG.md` owns properly. The
 present-tense summary of what the surface IS now lives in `State now`.
 
@@ -9384,10 +9392,10 @@ present-tense summary of what the surface IS now lives in `State now`.
   its own precondition: a verdict can re-label only a conversation Gmail says WE
   answered. An out-of-band `handled` record is no longer expired by a thank-you
   — the record is dated against the contact's newest message that actually owes
-  something, which is what put `cinziacamorali.er@gmail.com` back on the queue
-  the morning after a phone call closed her. Live 45-day queue: headline 11 → 11
+  something, which is what put one customer back on the queue
+  the morning after a phone call closed the case. Live 45-day queue: headline 11 → 11
   byte-identical, *answered then they wrote again* 22 → 9, new *closing
-  courtesy* 11; at 90 days the headline is 30 → 30 and `direzione@acquos.it`
+  courtesy* 11; at 90 days the headline is 30 → 30 and another customer’s request
   stays at 71d. Against an engine without the method the verb degrades to
   exactly the `v0.25.0` reading and says so. FULL tier.
   `v0.25.0` makes `cs unanswered` read CONVERSATIONS instead of addresses, and
@@ -9396,7 +9404,7 @@ present-tense summary of what the surface IS now lives in `State now`.
   sweep: our own auto-acknowledgement is not an answer (it was closing a
   customer's four product questions 17 seconds after he asked them, and had
   hidden him for 70 days), an inbound autoresponder is not a customer waiting,
-  and a conversation we already answered — the one a closing "thank you" lands
+  and a conversation we already answered — the one a closing acknowledgement lands
   on — is not the same job as one nobody has touched. The queue keeps every row
   and re-labels: `open` / `answered, then they wrote again` / `automatic, per
   the engine`. The charter gains the rule behind it — **the engine is
@@ -9741,8 +9749,8 @@ verdict with calendar date resolution, real prompt captured by monkeypatch,
 61 real replies, engine baseline, hand-adjudicated gold, scored through the
 clone's own `parse_verdict`). Recommendation **`MODEL_CLASSIFIER=@glm`**
 (z-ai/glm-5.2): ties the engine's accuracy on the calls both completed
-(56/58 each), zero unagreed schedule writes (the engine has one — a bare
-"ok" read as "migrate now"), answered 61/61 where the engine's transport
+(56/58 each), zero unagreed schedule writes (the engine has one — a brief
+acknowledgement interpreted as an immediate migration request), answered 61/61 where the engine's transport
 failed 3, 3.1 s vs 33 s median, $1.17/1k calls. Per-token price does NOT
 rank per-call cost (deepseek-v4-pro: 2.8× cheaper per token, 1.8× dearer
 per call — it thinks in 434 tokens). Full record with per-item tables:
@@ -10195,7 +10203,7 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
   Native66 recorded2.9881246USD; engine/classifier costs remain separately unknown.
   Additional verification is limited to40USD with unchanged per-job controls.
   Failed candidates, uncertain charges and public-provenance obligations remain.
-- Both ACTOR runtimes and the Mario peer execute reviewed immutable preserved
+- Both ACTOR runtimes and the personal-mailbox peer execute reviewed immutable preserved
   source families, verified by all439/459/355 package files and authenticated
   owner/PID/source bindings. Canonical source is655b167; the other three peers
   and Qonto retain their previous source families with refreshed process identities.
@@ -10208,7 +10216,7 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 - Shared-deadline finalization reserves time inside the existing allowance.
   First-cause and native phase/cost diagnostics retain scope and causal links;
   historical overruns remain unexplained. Current ordinary acceptance is separate.
-- Mario’s exact missing Sent source is repaired through scoped native maintenance.
+- The exact missing Sent source for the staff member’s personal mailbox is repaired through scoped native maintenance.
   Prior data is preserved; reconstructed auto-updating remains disabled. Recurring
   ingestion history stays unknown; the release plan owns source/data evidence.
 - Both clones use DEBUG-first logs and ten-minute private filesystem collection.
@@ -10232,7 +10240,7 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
   not running Claude or independent engine work.
 - [Assignments](task-assignment.md) use engine-owned signed authority and scoped
   drafts. Six company engines retain reviewed repairs; Qonto stays excluded.
-  Support/Mario share the approved company space while private mail/tasks stay
+  Support and a staff member’s personal mailbox share the approved company space while private mail/tasks stay
   isolated. Provider Sent/All Mail remains dedup truth.
 - [Interactive completion](execution-plans/2026-10-22-interactive-send-completion.md)
   and [exact draft lifecycle](draft-lifecycle.md) retain scoped installed proof.

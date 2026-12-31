@@ -111,8 +111,8 @@ No production customer draft is used for this proof.
 - Separate newly authored content from quoted history.
 - Compare exact normalized authored content against Sent; keep fuzzy similarity
   informational only.
-- Add the UID 1049 shape as a synthetic regression fixture: a short new follow-up
-  above a long quoted Sent message must not be classified as duplicate.
+- Add the captured follow-up draft's shape as a synthetic regression fixture:
+  a short new follow-up above a long quoted Sent message must not be classified as duplicate.
 
 ## Milestone 4 — exact external reconciliation
 

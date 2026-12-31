@@ -14,24 +14,25 @@ wrong verdicts found while measuring it.
 ## Scope of the reference clone
 
 51 engine drafts + 12 Gmail drafts → **54 logical rows, 25 unique recipients,
-38 thread keys, 4 readable mailboxes** (`production@`, `mario.alemi@`,
-`ivan.marchese@`, `riccardo.cargnel@`).
+38 thread keys, 4 readable mailboxes** (`production@`, staff personal mailbox A,
+staff personal mailbox B, staff personal mailbox C). Mailbox identifiers in
+the measurements are shown as roles or neutral example addresses.
 
 ## Root cause — one contact is also one of the mailboxes
 
-**`riccardo.cargnel@cafe124.it` is both a draft recipient and one of the 4
-fan-out mailboxes.** Measured on his All Mail folder (scratchpad
+**The address of staff personal mailbox C is both a draft recipient and one of
+the 4 fan-out mailboxes.** Measured on his All Mail folder (scratchpad
 `probe_anomaly.py`):
 
 ```
 messages in folder (ALL):                 35,944
-FROM riccardo.cargnel@cafe124.it:         21,637   ← his own entire sent history
+FROM staff personal mailbox C:            21,637   ← his own entire sent history
 all 24 other contacts combined:               49
 ```
 
-`inbound_since_on(M, "riccardo.cargnel@cafe124.it", after)` run against
-riccardo's **own** mailbox searches `FROM riccardo` (`cs/gmail_archive.py:276`,
-unbounded — no `SINCE`) and matches every message he has ever sent, then issues
+`inbound_since_on(M, "staff-mailbox-c@example.test", after)` run against
+staff personal mailbox C searches `FROM staff-mailbox-c@example.test`
+(`cs/gmail_archive.py:276`, unbounded — no `SINCE`) and matches every message he has ever sent, then issues
 **one `_hdr()` FETCH round trip per UID** (`:279-280`, literally
 `for uid in ids: h = _hdr(M, uid)`).
 
@@ -71,8 +72,8 @@ already in the fan. So the exclusion drops only:
 left the `sent` side alone on the grounds that it "touches the side the send
 gates read" — that reason died with the location decision below: `reconcile`
 gets its own reader and never touches the gates. And the measured design
-already excludes self on both (`probe_bulk2.py` shows riccardo's Sent read at
-24 addresses). So `sent_to_on(M_riccardo, riccardo)` goes too: a self-addressed
+already excludes self on both (`probe_bulk2.py` shows the Sent read on mailbox C
+at 24 addresses). So `sent_to_on(M_staff_c, staff_c)` goes too: a self-addressed
 message passes the date re-filter at `cs/draft_state.py:411-416` and yields a
 false `superseded`. That is a **third** verdict correction, and criterion 2
 accounts for it explicitly.
@@ -85,14 +86,14 @@ the result, bucketed by address in memory. Measured end to end
 (`probe_bulk2.py`, `SINCE` = oldest draft − 3d = 79 days back, uncapped):
 
 ```
-production@cafe124.it     Sent  TO    25 addrs     34 uids   0.7s + 0.3s
-production@cafe124.it     All   FROM  25 addrs     36 uids   0.7s + 0.2s
-mario.alemi@cafe124.it    Sent  TO    25 addrs     62 uids   0.6s + 0.6s
-mario.alemi@cafe124.it    All   FROM  25 addrs     89 uids   0.5s + 0.3s
-ivan.marchese@cafe124.it  Sent  TO    25 addrs     38 uids   0.6s + 0.2s
-ivan.marchese@cafe124.it  All   FROM  25 addrs    101 uids   0.6s + 0.8s
-riccardo.cargnel@…        Sent  TO    24 addrs      3 uids   0.4s + 0.1s  ← self excluded
-riccardo.cargnel@…        All   FROM  24 addrs     31 uids   0.4s + 0.2s  ← self excluded
+production mailbox         Sent  TO    25 addrs     34 uids   0.7s + 0.3s
+production mailbox         All   FROM  25 addrs     36 uids   0.7s + 0.2s
+staff personal mailbox A   Sent  TO    25 addrs     62 uids   0.6s + 0.6s
+staff personal mailbox A   All   FROM  25 addrs     89 uids   0.5s + 0.3s
+staff personal mailbox B   Sent  TO    25 addrs     38 uids   0.6s + 0.2s
+staff personal mailbox B   All   FROM  25 addrs    101 uids   0.6s + 0.8s
+staff personal mailbox C   Sent  TO    24 addrs      3 uids   0.4s + 0.1s  ← self excluded
+staff personal mailbox C   All   FROM  24 addrs     31 uids   0.4s + 0.2s  ← self excluded
 
 TOTAL: 7.2s
 ```
@@ -102,8 +103,8 @@ trips are bounded by (mailbox × folder), not by contacts or drafts, which is
 what criterion 3 requires.
 
 **Two changes produce that reduction, not one.** The self-exclusion removes
-riccardo's 21,637; the uncapped `SINCE` removes a further slice — in his All
-Mail the other 24 contacts go from 49 UIDs unbounded to 31 under the 79-day
+the 21,637 self-matches; the uncapped `SINCE` removes a further slice — in his
+All Mail the other 24 contacts go from 49 UIDs unbounded to 31 under the 79-day
 bound. Do not attribute the whole drop to the exclusion.
 
 **The bucketing predicate is `To` + `Cc`, and this was settled by measurement
@@ -191,9 +192,9 @@ UIDs with no record of which address matched which.
 the deepest contacts in production's Sent (`probe_residual.py`):
 
 ```
-domi.farrar@gmail.com          8 uids   13.47s
-violeta@metaview.ai            6 uids   12.85s
-riccardo.cargnel@cafe124.it    6 uids   12.66s
+External contact A         8 uids   13.47s
+External contact B         6 uids   12.85s
+Staff personal mailbox C   6 uids   12.66s
 ```
 
 ~1.5s per body. Then the decisive measurement (`probe_chunked_bodies.py`):
@@ -448,8 +449,8 @@ In scope, `cs-kernel` only:
      zero, the Sent one from 42 to zero;
    - the `date > composed_at` restriction, because the derived `SINCE` bound
      legitimately drops older messages — 49 UIDs unbounded versus 31 bounded in
-     riccardo's All Mail for the other 24 contacts. None of those 18 can change
-     a verdict: each predates `min(composed_at) − 3d` and so cannot satisfy
+     All Mail of staff personal mailbox C for the other 24 contacts. None of
+     those 18 can change a verdict: each predates `min(composed_at) − 3d` and so cannot satisfy
      `date > composed_at`. A raw-UID assertion would fail on them with no
      licence to relax it, which is exactly the trap this criterion is meant to
      set for a narrowing implementation, not for the intended one.

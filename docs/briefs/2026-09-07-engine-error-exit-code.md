@@ -14,7 +14,7 @@ what a successful turn does.
 
 `cs ask` is the primary source for any fact that leaves the desk inside a
 message (`124-cs/CLAUDE.md` § 9). On the `124-cs` clone it has been failing on
-the `production@cafe124.it` profile with a context overflow that grew over time
+the Café 124 production profile with a context overflow that grew over time
 — `~/.124-cs/cs_operator.log` records 214,065 tokens, then "~240–284k", then
 276,181, and 647,427 today.
 
@@ -26,8 +26,8 @@ built on no retrieved precedent — reported by the operator as answering "senza
 guardare le mail passate".
 
 **The exit code is why this ran for months without escalation.** Every tick
-recorded the failure in prose — *"blocca il grounding del triage"*, *"è il
-motivo per cui non ho potuto fondare la risposta a Bitossi"* — and every tick
+recorded the failure in prose — *"blocca il grounding del triage"*, a report that a
+customer reply could not be grounded — and every tick
 exited 0. A defect that reports itself as success is one no monitor can catch,
 and any future fix to the engine can regress the same way, silently.
 

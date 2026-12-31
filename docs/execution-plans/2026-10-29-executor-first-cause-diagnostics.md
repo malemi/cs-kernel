@@ -467,7 +467,7 @@ A later finished functional candidate must follow normal immutable release/adopt
 The current installed0.69.1 FULL remains failed. Its first technical discovery
 hold was one required peer's missing Sent/archive correspondence, separate from
 30 legitimate human holds and the later context-capacity refusal. Exact native
-E13 recovery ofUID11403/UIDVALIDITY5 committed one row; independent verification
+E13 recovery of the recorded Sent UID with UIDVALIDITY5 committed one row; independent verification
 matches all34 fields and preserves all33 preexisting tables. The normal installed
 peer-merged read now has three complete human-verification observations, with
 no automatic reply authority. Historical ingestion cause remains unproved.
