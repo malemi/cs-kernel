@@ -307,7 +307,50 @@ safety suites and the read-only commands, `cs campaign pending` among them, and 
 **Current operational pin** (both maintained clones, 2026-12-30): **`v0.81.0`**.
 Both clones install the public tag at `9993c055` and `cs verify-install` matches the installed
 files. Both set the workset limit to four. FULL candidate and installed identity/printed-step
-acceptance pass on both. Café roster readback: active on both Café accounts, manifest commit `30a8202e313bc40b02f4ce725872baed7fcd42b7`; Support roster remains empty. Ordinary cron and colleague-answer acceptance remain pending.
+acceptance pass on both. Two roster entries match the settings of both engine
+accounts on the subscription clone. The API-key clone has an empty roster.
+The rollback target is `v0.80.0` at `1373773f`.
+
+### v0.81.0 acceptance (2026-12-31)
+
+Qualified. Faster preparation and observed colleague recognition pass.
+Useful ordinary drafting remains unproved.
+The candidate `2c522e6` passes FULL on dev96 before the tag, with empty rosters.
+Both reports end with exit 0 at 20:53:23 and 21:12:06 UTC on 30 December
+(`full81.resumed.log`).
+Both verify all 179 package files with zero mismatches and check 50 threads.
+`unanswered` exits 3 with `assignment_incomplete` on both.
+The subscription clone preserves Sent 574→574 and Drafts 6→6. Its review and
+unanswered passes take 468s and 317s. The API-key clone preserves Sent
+4322→4322 and Drafts 9→9. Its passes take 253s and 59s.
+The installed identity and printed-step checks exit 0 at 21:34:01 and 21:34:12 UTC.
+
+The first ordinary runs on 31 December use v0.81.0 and dev96. The retained
+ordinary-run record is `runs.20261231.md`.
+
+| Clone and start (UTC) | Duration | Exit | Examined | Deferred | Held roots + unrooted | New drafts |
+|---|---:|---:|---:|---:|---:|---:|
+| Subscription, 06:00 | 26m40s | 0 | 4 | 41 | 30+2 | 0 |
+| API key, 06:50 | 13m08s | 0 | 4 | 11 | 20+5 | 0 |
+
+Review/unanswered preparation falls from the preceding day's measured
+2336/1255s to 529/347s on the subscription clone, and from 1522/491s to 144/57s
+on the API-key clone. `unanswered` still exits 3 on both. The subscription
+clone has two bounded-read classification failures and two ancestry conflicts.
+The API-key clone has unavailable reply sources on two accounts.
+
+- **Exact-root coverage — observed, partial:** one colleague answer is recognized in discovery and one conversation enters colleague review and is excluded from selection. Four original cases lack attributed answers: two original roots are absent with related tasks deferred or held, one root is absent from discovery with an existing ready draft held for incomplete evidence, and one root is absent from discovery, review and workset. The review projection does not reproduce the recognized answer's author and date.
+- **No false settlement — observed, partial:** the sole colleague-answered customer's latest recorded inbound predates the answer. Wider absence of false settlement remains unverified.
+- **Later mail — qualified:** a later message from a different correspondent on the same root stays open. Same-sender reopening remains unexercised.
+- **Preserved drafts and tasks — proven for the roster change:** all 30 pre-roster open tasks and all six drafts survive. Two additions bring the task count to 32. The six drafts remain identical and ready. FULL mail counts are unchanged.
+- **No colleague reply sources — proven for selection:** neither roster address appears as a workset customer or selected recipient. No draft attempt exercises the final reply-source guard.
+- **Daily watch — qualified:** state records daily and held mail on 31 December. The outgoing content and receipt remain unverified; earlier sending receipts are absent.
+- **Empty roster — observed:** classifications remain identical except for one discovery escalation retained in review. Four selected conversations rotate among earlier deferred work; no change is attributable to the empty roster.
+
+No new draft is confirmed in the seven judged runs from the afternoon of 30
+December. The first subscription run uses four untouched earlier reservations. Four waiting tasks are deferred so far; three hold the next rotation tickets and the fourth was selected on 28 December. The next ordinary runs show whether drafts follow.
+Incomplete source and assignment evidence continues to hold other waiting work.
+The ordinary customer-draft acceptance stays open.
 
 **Historical operational pin** (2026-12-25): **`v0.80.0` on both clones**, at `1373773f`.
 FULL candidate acceptance passes.

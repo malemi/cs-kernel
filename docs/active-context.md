@@ -19,10 +19,24 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
   `9993c0551670e88689dabd9b10c1b026b1f5fbe2`. Both set
   `operator_workset_limit = 4`; FULL candidate acceptance on both with engine
   dev96 and installed identity and printed-step acceptance pass with the
-  documented assignment-read qualification. Café roster readback: active on both Café accounts, manifest commit `30a8202e313bc40b02f4ce725872baed7fcd42b7`; Support roster remains empty.
-  Ordinary cron and colleague-answer acceptance remain pending.
+  documented assignment-read qualification. The subscription clone has two roster entries mirrored to both engine accounts. The API-key clone has an empty roster.
+  The kernel rollback target is `v0.80.0` (`1373773fbfdb72d396aa799ebb6bad1c53ac720a`).
+  Pause and clear the roster before rollback. Use the cohort installer rollback.
   Main also contains nine independent embedded Desktop modules, covered by the
   [integration plan](execution-plans/2026-11-25-mailbox-main-integration.md).
+- The first ordinary runs on v0.81.0 and dev96 (31 December) exit 0 in 26m40s
+  and 13m08s respectively. Both examine four conversations. The subscription
+  clone defers 41 and holds 30 roots plus two unrooted records. The API-key
+  clone defers 11 and holds 20 roots plus five unrooted records.
+  Review/unanswered preparation falls from 2336/1255s to 529/347s and from
+  1522/491s to 144/57s respectively.
+  Acceptance remains qualified ([release evidence](../CHANGELOG.md#v0810-acceptance-2026-12-31)).
+  - Exact-root coverage — one answer is recognized and one conversation enters colleague review; four original cases lack attributed answers. Review attribution remains unverified.
+  - False settlement — the sole recognized answer is newer than its customer's latest recorded inbound.
+  - Later mail — a later same-root message from another correspondent stays open. Same-sender reopening is unexercised.
+  - Drafts and tasks — all 30 pre-roster tasks and six identical ready drafts survive; two tasks are added.
+  - Colleague sources — neither roster address is a workset customer or selected recipient. The final draft guard remains unexercised.
+  - Daily watch — the 31 December state records daily and held mail; content and receipt remain unverified. The empty-roster comparison shows no attributable change.
 - All seven hosted engines run `0.1.57.dev96`
   from the `mrcall-desktop` commit `9262a788ef1166880cbf8487096f082610339899`.
   Four roll back to dev95 and three to dev94; use the recorded per-engine rollback scripts.
@@ -45,28 +59,30 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 - Each clone's scheduled operator uses its own reviewed Claude Code 2.1.296 copy
   and the settings written by the kernel.
   [Build and settings contract](operator-runtime.md#the-scheduled-run-build-settings-and-engine-methods).
-- One maintained clone runs on the Claude subscription at 06:00 UTC daily, in
-  draft mode, until 30 December. A one-time cron entry at 06:45 UTC on 30 December
-  restores its schedule every two hours from 06:00 to 18:00 UTC and installs
-  subscription mail analysis.
+- One maintained clone runs on the Claude subscription every two hours from
+  06:00 to 18:00 UTC in draft mode. Subscription mail analysis runs every ten
+  minutes under a separate lock. It does not honor `CS_PAUSE` or the operator lock.
 - The other maintained clone runs at 06:50, 10:50, 14:50 and 18:50 UTC in draft
   mode on an API key with a cap of USD 8 per run. All campaigns are excluded.
   The signup cron line remains commented out.
 - The [workset delivery plan](execution-plans/2026-12-25-more-customers-per-run.md)
-  owns the first ordinary runs on the installed four-place workset: 14:50 UTC
-  on 25 December and 06:00 UTC on 26 December. Neither has a verdict yet.
+  owns acceptance of the four-place workset. The first subscription run uses four earlier reservations. Four waiting tasks are deferred so far; three hold the next rotation tickets and the fourth was selected on 28 December. Following runs show whether drafts follow. No new draft is confirmed on v0.81.0.
 - The ten-minute problem collector writes the inbox on both clones. The engine log
   backlog can delay engine problems, reported as `collector-lag`.
   [Monitoring contract](operator-observability.md).
 
 ## Unresolved
 
-- Scheduled drafting across two mailboxes uses marked reads. The installed release
-  needs ordinary-run acceptance of independent-root projection concurrency,
-  activated colleague-answer discovery on Café and empty-roster acceptance on Support. Human handling and watch
-  reporting remain available for unresolved conversations.
-  `cs unanswered --json` exits 3 when assignment authority is incomplete and lists
-  held work under `human_work` in `--all-buckets`.
+- Scheduled drafting across two mailboxes uses marked reads. The faster
+  preparation and observed colleague recognition pass, but full ordinary
+  acceptance remains open. Human handling and watch reporting remain available
+  for unresolved conversations. `cs unanswered --json` exits 3 on both clones
+  with incomplete assignment authority. The subscription clone has two bounded-read
+  classification failures and two `CONFLICTING_RFC_ANCESTRY` conflicts.
+  The API-key clone has `REPLY_SOURCE_UNAVAILABLE` on two accounts.
+  `--all-buckets` lists held work under `human_work`.
+- The approved useful-partial-draft instruction change is unreleased and
+  absent from v0.81.0. Release awaits the clone owner's agreement.
 - The signup and win-back scripts `ext/signup_outreach.py` and `ext/winback_outreach.py`
   in the four-run clone import a module removed in kernel `v0.75.0`. Both fail and are off.
   The clone's harness backlog owns their repair and the missing human-takeover check.
@@ -96,7 +112,7 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
 
 ## Next
 
-- Judge the first ordinary cron-started runs of both clones on v0.81.0.
-- Judge ordinary runs and daily mail with the Café colleague roster and empty Support list; record timing and acceptance.
+- Judge further ordinary runs for useful drafts, exact-root coverage and
+  preserved tasks and drafts. Repair the technical holds in a subsequent delivery.
+- Release the useful-partial-draft instruction change after owner agreement.
 - Repair log retention and the outreach scripts under their owning backlogs.
-- On 30 December verify the restored two-hourly schedule and mail analysis job.

@@ -5,7 +5,7 @@ brief: ../briefs/2026-12-25-more-customers-per-run.md
 ---
 # More waiting customers per scheduled run: execution plan
 
-## Delivered state
+## Delivered state, 2026-12-25
 
 M1–M5 are delivered in the public `v0.79.0` tag
 (`515198fd6ae8024b74fa4c5d00c4521f74752fcc`). Kernel gates pass, both
@@ -18,12 +18,22 @@ and Sent, and 50 and 45 accepted checks (five existing drafts on the latter).
 Release-order exception: the tag precedes FULL so that collaudo runs against
 the exact installed public release, before any scheduled run uses it.
 
-M6 remains active. The first scheduled runs on this release begin at 14:50 UTC
-on 25 December and 06:00 UTC on 26 December; neither has a verdict. The
-rollback target is the verified installation baseline `v0.78.2`
+At the 25 December checkpoint M6 is active. The first scheduled runs on this
+release begin at 14:50 UTC on 25 December and 06:00 UTC on 26 December. The
+checkpoint has no verdict for either run. The rollback target is the verified
+installation baseline `v0.78.2`
 (`a2906edb80f4c633f298e41e8742e1217524fe14`). A rollback of the initial
 installation restores both clones cleanly; the installed-release recheck
 and ordinary-run acceptance remain separate.
+
+## Ordinary-run acceptance, 2026-12-31
+
+Both clones now run v0.81.0 with engine dev96. The two ordinary runs complete
+with four selected conversations each. Preparation is faster. Four waiting
+customer tasks are deferred so far. The first subscription run uses four untouched earlier reservations. Three waiting tasks hold the next tickets and the fourth was selected on 28 December. Started attempts rotate to the tail. Following runs show whether drafts follow. No new draft is confirmed
+in the seven judged runs since the afternoon of 30 December. The assignment
+read qualification persists. M6 remains open for useful waiting-work delivery,
+per-root coverage and preservation evidence. See the [release acceptance](../../CHANGELOG.md#v0810-acceptance-2026-12-31).
 
 The implementation and acceptance steps below define the delivery. Existing
 tests remain gates. Use anonymized complete inventories for diagnosis.

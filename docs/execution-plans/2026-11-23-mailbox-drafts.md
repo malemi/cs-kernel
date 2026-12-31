@@ -11,7 +11,7 @@ The governing approved execution plan is
 Its reviewed November 24 IMAP amendment and current operator authorization govern
 transport, ownership, spending and installed acceptance. This leaf adds no scope.
 
-## Current public installation and component disposition
+## Public installation and component disposition as of 2026-11-25
 
 The kernel's fresh M1 integration, cumulative BOTH-clone FULL, documentation
 criticism and separate final revision 2 are APPROVED under the governing
@@ -20,7 +20,7 @@ previous kernel REVISE. The immutable public `v0.76.1` tag identifies
 `6b5fa007c8c0fa98c0d5f5a05a76052eea3f3d0f`; its reviewed release branch preserves
 independent public main `25099365`. The postpublication anchor is `92617671`.
 
-Both normal clones install that actual public HTTPS tag. The corrected R2
+Both normal clones installed that actual public HTTPS tag on that date. The corrected R2
 adoption transaction exits zero at
 `kernel-public-adoption-v0761-r2/public-1795595197386138089/activation-1795595471558100350/`
 under the November 24 private evidence root. Default ordinary console and Python

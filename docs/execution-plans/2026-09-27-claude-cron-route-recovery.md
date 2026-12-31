@@ -4,10 +4,10 @@ status: completed
 
 # Claude Code cron route recovery
 
-## Current delivery status
+## Delivery status as of 2026-10-01
 
 Scheduled recovery shipped in `v0.47.0`; send-mode launcher support shipped
-in `v0.48.0`. Both maintained clones now report `0.49.0`, with $4 OpenRouter
+in `v0.48.0`. Both maintained clones reported `0.49.0` on that date, with $4 OpenRouter
 fallback budgets. Historical acceptance sections below retain their dated
 observations; they do not describe the current installation.
 
