@@ -38,6 +38,18 @@ Prepublication FULL uses the exact frozen local release commit and clean built
 artifact; record that candidate state, then complete public-tag provenance after
 publication. Keep the same tested code and truthful version throughout.
 
+An independent subscription analysis job can use the live clone environment
+even when the operator is paused. Capture its active cron entry, suspend it
+and drain the whole job before modifying that environment, including on
+rollback. Follow the restoration check in the clone upgrade procedure below.
+For engine switches, suspend the associated analysis cron, hold its lock and
+wait for engine preparation to finish. The dev96 forward move script performs
+these steps and verifies restoration. Its rollback can proceed when a bounded
+wait expires, so confirm drainage independently before using it.
+Check the original cron entry after a
+failed move too. A FULL candidate check in a separate environment leaves the
+installed environment intact and needs no analysis suspension.
+
 ## The sweep — mandatory at every release AND every clone upgrade
 
 Run in the kernel repo and in EVERY clone. Match ALL versions from `0.1.0`
@@ -113,6 +125,16 @@ owner. Not before.
 
 ## Upgrade (each clone) — in order
 
+Before changing the installed environment, inspect the clone's operator and
+analysis cron entries. Pause and drain the operator. If the analysis entry is
+active, record its exact line and remove it with `cs analysis uninstall`.
+Verify its removal. Wait for the full analysis job to release `analysis.lock`,
+including any successive backlog batches. Hold the lock through installation
+or rollback to exclude a new lock-bound job. Prevent manual analysis starts
+during this window. The cohort installer itself excludes only the operator.
+Keep the recorded analysis entry suspended until the live environment passes
+the installation checks or recovery restores a verified working environment.
+
 1. **`cs update` — that is the whole upgrade** (since `v0.9.2`). It offers
    the newest tag (`Found new tag … Update? [y/N]`); on "y" it re-pins,
    runs `uv pip install`, re-execs on the new kernel and refreshes the
@@ -137,5 +159,11 @@ owner. Not before.
    init_data is `--pin`'s since `v0.29.0`; verify rather than edit it.
 5. **Run the sweep** on the clone. Fix every LIVE mismatch now.
 6. `cs whoami` proof call; re-collaudo per the tag's CHANGELOG tier.
+   Restore each previously active analysis cron with `cs analysis install` and
+   verify that its line matches the saved original. If the original is custom,
+   restore that exact line. Leave previously disabled jobs disabled. Check that
+   the analysis job can run after releasing the analysis lock and restore the
+   operator's prior pause state. Apply the same restoration checks after verified
+   rollback or recovery.
 7. Commit by explicit path; after BOTH clones: update the CHANGELOG
    operational-pin marker in the kernel.

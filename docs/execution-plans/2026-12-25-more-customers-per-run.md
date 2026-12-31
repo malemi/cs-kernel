@@ -117,15 +117,24 @@ retains ownership across kill/failure; any interrupted installation remains paus
 
 ## M6. Proof in use and rollback
 
-Wait for the next ordinary cron-started tick on each clone (second clone 06:00 UTC daily until 30 December; support clone 06:50/10:50/14:50/18:50 UTC). Capture start/end, tag
+Wait for the next ordinary cron-started tick on each clone (subscription clone every two hours from 06:00 to 18:00 UTC; support clone 06:50/10:50/14:50/18:50 UTC). Capture start/end, tag
 and actual payload, effective limit, full inventory and selected order, independently proven dispositions and draft IDs, unfinished/held/deferred counts and
 reasons, usage/cost and time, unchanged Sent and send receipts. Verify the 28 signup records cause zero conversation holds; covered human records remain
 reported, newer inbound can enter, and any unworked places lead the next eligible run. No manual tick substitutes. A result with no draft requires a verified
 reason for each selected root and evidence of reaching real waiting work; otherwise keep acceptance open and diagnose. If the tick is interrupted, observe its
 next cron successor for recovery. No budget or schedule increase.
 
-Run `install-kernel.sh --rollback v0.78.2 a2906edb80f4c633f298e41e8742e1217524fe14` under both locks using the durable install journal or completed receipt.
-Recover partial dirty installs and already-repinned clones from each original Git head and exact dependency lock, including removal of the new field even
-if the pin says v0.78.2. Preflight both against original/deployed commits and current HEAD before edits; reverse installation delta, refuse overlapping changes,
-retain later wrapper/settings/other nonconflicting edits, rebuild from old lock, restamp and verify before explicit commit/push. Restore pause ownership after
-both verifications; keep pauses on failure. Verify the next scheduled tick and actual pin marker. Old cursor remains usable; all current effect guards apply.
+For a rollback of the current delivery, pause and clear the colleague roster.
+Suspend and drain any active analysis job according to the [release procedure](../release-procedure.md#upgrade-each-clone--in-order).
+Use the release-specific installer transaction for each affected cohort:
+`install-kernel.sh --cohort cafe --rollback v0.81.0 9993c0551670e88689dabd9b10c1b026b1f5fbe2`
+or the same command with `--cohort support`. The tag and commit identify the
+transaction to reverse. Its journal or receipt supplies the baseline `v0.80.0`
+(`1373773fbfdb72d396aa799ebb6bad1c53ac720a`). Recover partial installs and
+already-repinned clones against their recorded original/deployed commits and
+exact dependency locks. Reverse the installation delta and preserve later
+nonconflicting edits. Refuse overlapping changes. Rebuild, restamp and verify
+before committing and pushing. Restore installer-owned pauses and the suspended
+analysis entry after verification. Keep pauses on failure. Keep dev96 until both
+old kernel pins are restored. Verify the next scheduled tick and reconcile the
+actual pin marker and version sweep on both clones. The old cursor remains usable.

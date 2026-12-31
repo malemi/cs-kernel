@@ -7,9 +7,10 @@ status: completed
 ## Delivery status as of 2026-10-01
 
 Scheduled recovery shipped in `v0.47.0`; send-mode launcher support shipped
-in `v0.48.0`. Both maintained clones reported `0.49.0` on that date, with $4 OpenRouter
-fallback budgets. Historical acceptance sections below retain their dated
-observations; they do not describe the current installation.
+in `v0.48.0`. Both maintained clones pin `v0.49.0` in their historical Git records.
+The delivery lead records that version running on 2026-10-01 with $4 OpenRouter
+fallback budgets. The historical runtime receipts are unavailable for independent
+verification. Historical acceptance sections below retain their dated observations.
 
 MrCall's primary-key launcher and deterministic missing/restored-key notices
 were published as clone commit `49770d3`. Its live $4 OpenRouter probe completed

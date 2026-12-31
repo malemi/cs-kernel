@@ -22,7 +22,8 @@ available. Logging does not establish current customer-mail reliability.
 |---|---|---|---|
 | Claude Code operator reasoning/tool selection | Primary authentication uses the Claude subscription or an API key. Optional fallback: explicit manifest model and saved OpenRouter key supplied to that process | Primary account limits or fallback key limit; the engine ledger does not cover either | Wrapper checks `~/.<slug>-cs/CS_PAUSE`; the local supervisor checks before/after intake and before fallback; does not terminate a running process |
 | Pydantic scheduled reasoning/tool selection | Explicit executor API provider/model/key binding; Anthropic or the existing OpenRouter Anthropic Messages route; no reuse of a Claude subscription login | Separate soft target and supervisor-admitted ceiling, conservative request reservations and retained uncertainty; neither the engine ledger nor session quota covers it | Same wrapper and supervisor pause boundaries; timeout/cancellation cleanup revalidates owned process identities |
-| Engine analysis, memory, task judgement and contextual generation | Active engine profile `LLM_PROVIDER`, model preset/role overrides and personal key or MrCall credits | Engine profile's daily reservation ledger | Preparation pause/automatic-update settings govern processing; budget zero refuses new paid engine requests |
+| Engine-paid analysis, memory, task judgement and contextual generation | Active engine profile `LLM_PROVIDER`, model preset/role overrides and personal key or MrCall credits | Engine profile's daily reservation ledger | Preparation pause/automatic-update settings govern paid processing; budget zero refuses new paid engine requests |
+| Subscription mail analysis (`cs analysis run`) | Authenticated engine RPC for the clone profile and the operator's Claude subscription login for model answers | Subscription quota. Backlog stops at its weekly utilization ceiling or when utilization is unknown. The job rejects API credentials and answers reporting paid extra usage | Separate analysis cron and `analysis.lock`. `CS_PAUSE`, the operator lock and the engine's paid-preparation pause leave this path eligible |
 | Kernel direct classification | Clone/provider env and `model_config.py`, independent of engine profile | Direct provider billing; no engine reservation or daily cap | Not disabled globally by `CS_LLM_ROUTE=engine`; caller-specific guards apply |
 
 An operator tick can spend on three separate billing paths: its selected host reasons, commands request
@@ -122,6 +123,38 @@ records concern the scheduled run, including its email-intake prerequisite.
 The [delivery plan](execution-plans/2026-10-13-operator-actionable-diagnostics.md)
 records its diagnostic contract; current filesystem adoption is covered by the
 [logging plan](execution-plans/2026-10-23-debug-logs-hybrid-monitor.md).
+
+## Independent subscription mail analysis
+
+`cs analysis install` installs a ten-minute cron entry for the clone.
+It uses a nonblocking exclusive lock on `<state_dir>/analysis.lock` for the whole
+job and appends its output to `analysis.log`. `cs analysis uninstall` removes
+the entry. A scheduled agent cannot run these commands or `cs analysis run`.
+The subscription clone enables this job. The API-key clone leaves it off.
+
+The job connects through the clone's authenticated engine session. The engine's
+`preparation.external_start`, `preparation.external_next` and
+`preparation.external_answer` endpoints retain control of its mail-analysis
+pipeline and task changes. The job answers individual model requests using
+`[analysis].model` and the operator's Claude subscription OAuth login. It uses
+an isolated Claude process with no tools or MCP servers. The job rejects API
+credentials in its environment before calling Claude. It checks the returned
+startup event for absence of an API key and rejects the answer when the events
+report paid extra usage or quota rejection. It attempts token renewal and stops or waits when the login is
+unusable. The engine's paid-provider daily ledger and the operator tick's
+per-run API budget do not fund these model answers.
+
+Every run prioritizes new mail from `[analysis].new_since`. Backlog processing
+uses `[analysis].backlog_since`, the configured local-time window and
+`week_ceiling`. It stops the backlog if the weekly utilization is unknown or
+reaches that ceiling. The ceiling applies to backlog processing. New-mail
+batches remain subject to the subscription's own quota.
+
+Within an engine, external analysis shares the pipeline's one-run admission. It can run
+while paid engine preparation is paused. It can change tasks during an operator
+tick and does not create mailbox drafts or send mail. Suspend its cron and drain
+the entire job before replacing the clone environment or switching its engine.
+See the [upgrade procedure](release-procedure.md#upgrade-each-clone--in-order).
 
 ## Pydantic executor authority and evidence
 
@@ -646,6 +679,9 @@ operator's standing instructions stays an interactive gesture.
   replace the generic draft-only wrapper and its send permissions.
 - Check that clone's pause marker and running processes separately. A scheduled
   entry plus absent pause marker proves eligibility, not a successful recent tick.
+- Check the independent `cs-analysis:<slug>` cron entry, its `analysis.lock`,
+  `analysis.log` and engine preparation status. Inspect the subscription login
+  and quota separately from operator and engine API billing.
 - Inspect the actual Claude model/auth configuration without printing credentials.
 - Inspect engine `usage.today`, saved model policy and preparation status through
   authenticated RPC; report which profile was checked.
@@ -654,6 +690,8 @@ operator's standing instructions stays an interactive gesture.
 
 Pausing the wrapper does not stop the independent engine daemon. Pausing engine
 preparation does not disable the cron, Claude reasoning or direct classifiers.
+Both pauses leave subscription mail analysis eligible. Remove its cron entry
+and wait for the job to finish to stop this independent path.
 No single existing control is a global spending or process kill switch.
 
 ## Retained hosted development acceptance

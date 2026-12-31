@@ -31,22 +31,24 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
   Review/unanswered preparation falls from 2336/1255s to 529/347s and from
   1522/491s to 144/57s respectively.
   Acceptance remains qualified ([release evidence](../CHANGELOG.md#v0810-acceptance-2026-12-31)).
-  - Exact-root coverage — one answer is recognized and one conversation enters colleague review; four original cases lack attributed answers. Review attribution remains unverified.
+  - Exact-root coverage — one answer is recognized and one conversation enters colleague review. Four original cases lack attributed answers. The observed review projection omits the recognized answer's attribution.
   - False settlement — the sole recognized answer is newer than its customer's latest recorded inbound.
   - Later mail — a later same-root message from another correspondent stays open. Same-sender reopening is unexercised.
   - Drafts and tasks — all 30 pre-roster tasks and six identical ready drafts survive; two tasks are added.
   - Colleague sources — neither roster address is a workset customer or selected recipient. The final draft guard remains unexercised.
-  - Daily watch — the 31 December state records daily and held mail; content and receipt remain unverified. The empty-roster comparison shows no attributable change.
+  - Daily watch — both last-mail dates are 31 December in the watch state. Content and receipt remain unverified. The empty-roster comparison shows no attributable change.
 - All seven hosted engines run `0.1.57.dev96`
   from the `mrcall-desktop` commit `9262a788ef1166880cbf8487096f082610339899`.
-  Four roll back to dev95 and three to dev94; use the recorded per-engine rollback scripts.
+  The recorded rollback scripts target dev95 for four engines and dev94 for three.
+  Check artifact availability before rollback.
   A person can answer the selected mail from any mailbox of the profile. The draft
   stays in the primary mailbox. `cs draft-reply` needs `person_reply: 1` and compares
   nothing with Gmail. Upgrade the engine first and roll it back last.
   [Draft contract](draft-lifecycle.md).
-- The engine closes a task because its conversation is answered only in the
-  step after mail sync. It requires a verified later reply and leaves the task
-  open whenever closure is uncertain. An unsent draft closes nothing.
+- The post-sync task closure checks for a verified later reply from the profile's
+  own addresses and holds uncertain cases. Paid task reanalysis can also close
+  a task on its model's decision that the conversation is answered.
+  Colleague-answer discovery preserves tasks and drafts. An unsent draft alone closes nothing.
 - Both clones pass live draft acceptance and real exchanges between controlled
   addresses with a foreign Reply-To, one from another sender and one from the
   clone's own mailbox: the draft, delivery and task closure pass. Outlook mail, an older participant and supplied text with Cc pass

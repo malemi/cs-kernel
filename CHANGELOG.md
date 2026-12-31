@@ -10,8 +10,9 @@ limit. Unanswered work precedes fully covered conversations in projection order.
 **Colleague answers.** The exact `[knobs].colleague_addresses` roster excludes
 colleague senders from customer selection. Complete provider evidence of a
 later, nonautomatic reply to the latest customer message on its exact root
-marks that customer answered. Review shows the author and time and qualifies
-fully covered drafts as superseded. Partial coverage and later customer mail
+marks that customer answered. Discovery records the reply's author and time.
+Review qualifies fully covered drafts as superseded and shows that attribution
+in their verdict signal. Partial coverage and later customer mail
 remain actionable. Existing drafts, tasks, authority checks and draft-only
 operation remain in force.
 
@@ -339,12 +340,12 @@ on the API-key clone. `unanswered` still exits 3 on both. The subscription
 clone has two bounded-read classification failures and two ancestry conflicts.
 The API-key clone has unavailable reply sources on two accounts.
 
-- **Exact-root coverage — observed, partial:** one colleague answer is recognized in discovery and one conversation enters colleague review and is excluded from selection. Four original cases lack attributed answers: two original roots are absent with related tasks deferred or held, one root is absent from discovery with an existing ready draft held for incomplete evidence, and one root is absent from discovery, review and workset. The review projection does not reproduce the recognized answer's author and date.
-- **No false settlement — observed, partial:** the sole colleague-answered customer's latest recorded inbound predates the answer. Wider absence of false settlement remains unverified.
-- **Later mail — qualified:** a later message from a different correspondent on the same root stays open. Same-sender reopening remains unexercised.
+- **Exact-root coverage — observed, partial:** the 31 December read-only acceptance analysis records one colleague answer in discovery and one conversation in colleague review excluded from selection. Four original cases lack attributed answers: two original roots are absent with related tasks deferred or held, one root is absent from discovery with an existing ready draft held for incomplete evidence, and one root is absent from discovery, review and workset. The review projection does not reproduce the recognized answer's author and date.
+- **No false settlement — observed, partial:** the acceptance analysis records that the sole colleague-answered customer's latest inbound predates the answer. Wider absence of false settlement remains unverified.
+- **Later mail — qualified:** the acceptance analysis records a later message from a different correspondent on the same root that stays open. Same-sender reopening remains unexercised.
 - **Preserved drafts and tasks — proven for the roster change:** all 30 pre-roster open tasks and all six drafts survive. Two additions bring the task count to 32. The six drafts remain identical and ready. FULL mail counts are unchanged.
-- **No colleague reply sources — proven for selection:** neither roster address appears as a workset customer or selected recipient. No draft attempt exercises the final reply-source guard.
-- **Daily watch — qualified:** state records daily and held mail on 31 December. The outgoing content and receipt remain unverified; earlier sending receipts are absent.
+- **No colleague reply sources — proven for selection:** neither roster address appears as a workset customer or selected recipient. The acceptance analysis records no draft attempt exercising the final reply-source guard.
+- **Daily watch — qualified:** the watch's state records 31 December as both the last daily-mail date and the last held-mail date. The acceptance analysis finds no retained outgoing content or receipt and no earlier sending receipts for 28–30 December.
 - **Empty roster — observed:** classifications remain identical except for one discovery escalation retained in review. Four selected conversations rotate among earlier deferred work; no change is attributable to the empty roster.
 
 No new draft is confirmed in the seven judged runs from the afternoon of 30
@@ -1796,9 +1797,9 @@ four conversations rejoined.
 
 **`cs escalated --also` records one takeover across every address a contact
 writes from.** The ledger is keyed by address, so a customer who writes from a
-second mailbox arrived as a stranger: a takeover recorded on one of Maurizio
-Costa's addresses left the other unguarded, it passed every check, and a draft
-was composed to a man a human was already answering. `--also` is repeatable,
+second mailbox arrived as a stranger: a takeover recorded on one of a
+customer's addresses left the other unguarded. It passed every check, and a draft
+was composed to a customer a human was already answering. `--also` is repeatable,
 writes one row per address — the shape every reader already consults, so no
 reader learns about aliases — and `--undo` releases all of them, naming any
 address that held no record.
@@ -2408,8 +2409,8 @@ The two new CLI flags are backward-compatible structured read surfaces:
 
 ### Fixed — high-recall sources were mistaken for the operator's agenda
 
-A live mario124 review called a bank newsletter, successful billing/export
-notifications, and an empty 2020 draft work for the operator. None of the
+A live review of a secondary profile called a bank newsletter, successful
+billing/export notifications, and an empty 2020 draft work for the operator. None of the
 underlying sources promised that: `unanswered` proves only that Gmail has no
 later Sent reply in that conversation, a task proves only that a ledger row
 exists, and draft `ready` proves only that no invalidation signal fired.
@@ -2448,8 +2449,8 @@ classifies all seven incident cases correctly (7/7).
 Live read-only evidence used the candidate source directly through each
 clone's existing environment, without installing or stamping either clone.
 Both profiles passed `cs whoami`; both resolved `cs config` without duplicate
-declarations. On mario124, the detailed review, all unanswered buckets, and a
-full-thread read completed against the real engine/mailbox. On mrcall, the
+declarations. On the secondary profile, the detailed review, all unanswered
+buckets, and a full-thread read completed against the real engine/mailbox. On mrcall, the
 existing aggregate `cs review --json` path exceeded its explicit 300-second
 timeout after authentication; that known engine-latency defect is recorded,
 not reported as a pass. The changed task-row projection adds no RPC, and its
@@ -2460,8 +2461,8 @@ shape is covered by gate 43. Nothing was written or sent during these reads.
 Run `cs update` from each clone and accept `v0.35.0`. It re-pins, installs,
 and stamps the new review command. No manifest field is added. Confirm
 `cs --version` reports `0.35.0`, then run the clone's read-only re-test before
-trusting the new agenda. The real mario124 mailbox remains the final operator
-acceptance surface; this release does not upgrade it automatically.
+trusting the new agenda. The secondary profile's real mailbox remains the final
+operator acceptance surface; this release does not upgrade it automatically.
 
 ## v0.34.0 — 2026-08-28
 
@@ -2957,9 +2958,9 @@ that *quoted* a customer's five-day-old symptom
 `reason` field as present-tense state, without ever calling
 `emails.list_by_thread` on that customer's thread. A later run (session
 `65df4f07`, 15:54) inherited that task, treated its `reason` as evidence,
-grafted an unrelated same-day fix (given to a *different* customer,
-`pcrapide.be`) onto the inherited clause, and escalated
-`info@fortunatoassicurazioni.it` to the operator on a claim his own mail never
+grafted an unrelated same-day fix (given to a *different* customer) onto the
+inherited clause, and escalated
+the affected customer to the operator on a claim their own mail never
 made. The 22/8 thread was only opened at 16:22 — after the operator
 challenged the escalation — and it was closed: our 22/8 11:16 reply was the
 last message in it, the customer never re-raised it, and both engine tasks on
@@ -2972,7 +2973,7 @@ candidate that survived the Sent-archive check (genuinely unanswered) **AND
 you intend to draft**, read the real bodies." An item headed for ESCALATE sat
 outside that condition, so the skill permitted naming a customer to the
 operator on a task title alone. The asymmetry is provable in the same run:
-the other candidate that day (GB Dental) *was* draft-bound, so the skill
+the other customer that day *was* draft-bound, so the skill
 called `emails.list_by_thread` three times, read the bodies, and judged
 correctly — the gate is what made the difference, not the model or the
 customer. The rewritten § 2 removes the condition: every survivor gets its
@@ -3102,9 +3103,8 @@ says so.
 
 **Why.** `v0.25.0` split the queue and put twenty-two rows in *answered, then
 they wrote again*, which the operator was then expected to read in full. He
-read one and asked the question this release answers: *"l'ultimo messaggio suo
-è 'Va bene, la ringrazio tanto'. Da quando si risponde ai ringraziamenti per
-un task completato?"* A bucket of twenty-two somebody must eyeball is the same
+read one and questioned why a customer's courtesy acknowledgement of a completed
+task still required an answer. A bucket of twenty-two somebody must eyeball is the same
 failure the split was supposed to fix, wearing a different label.
 
 **Where the fix went, and why not here.** The kernel could see that we had
@@ -3141,9 +3141,9 @@ thread-level "settled" flag would have silenced that request.
 
 **`handled` no longer expires on a thank-you, and that is the same bug in its
 other costume.** The record means "resolved out of band", and any later inbound
-re-opened it. The operator phoned `cinziacamorali.er@gmail.com` and recorded it
-at 19:58; she wrote *"Va bene, la ringrazio tanto"* the next morning, and the
-record expired on a courtesy — putting her back on the queue the day after it
+re-opened it. The operator phoned a customer and recorded the handling
+at 19:58. The customer sent a courtesy acknowledgement the next morning, and
+the record expired on that courtesy. The contact returned to the queue the day after it
 was closed. A record is a statement about the CONTACT, so it is now dated
 against the contact's newest message that actually OWES something. A real
 request still re-opens the contact exactly as before, and with no engine answer
@@ -3156,30 +3156,23 @@ unless the control is re-run against the same snapshot):
 - headline **11 → 11**, byte-identical rows. Nothing entered the queue and
   nothing left it.
 - *answered, then they wrote again* **22 → 9**. Eleven moved to the new
-  section — `studioconsulenza.pusceddu`, `info@guitaracademy.it`,
-  `dantonioordinazioni`, `spedicato1986`, `studiodentisticofoli`,
-  `info@maxpho.com`, `valerio.tavolazzi`, `andrea.inverardi`, `lucianobaldetti`,
-  `direzione@acquos.it`, `info@mediaship.it` — each one a bare "ok" or a
-  thank-you after our answer. `stefanoappiano@gmail.com` moved to *automatic*
-  instead: his courtesy thread stopped being his strongest, and an
-  `Auto-Submitted` holiday notice on another thread took its place, which is the
-  roll-up working. `cinziacamorali.er@gmail.com` moved to *handled out of band*,
-  where the operator's own phone call had put her.
+  section, each with a bare acknowledgement or a thank-you after our answer.
+  One other customer moved to *automatic* instead: the courtesy thread stopped
+  being the customer's strongest, and an `Auto-Submitted` holiday notice on
+  another thread took its place, which is the roll-up working. Another customer
+  moved to *handled out of band*, where the operator's own phone call had put them.
 - the rows that DESERVE an answer did not move, and the ones kept in *resumed*
-  are kept for a stated reason: a question mark (`studiocasavecchia`,
-  `info@labaitacase`), a request with a date (`avv.vincenzorusso`,
-  `luragoderba`, `info@clinicaborgarello`), a body over the length bound
-  (`amministrazioni.lamonica`, `info@gildapotenza`, `studiominozzi`), an
-  attachment (`amedeo.lauritano`). The last two classes include courtesies the
+  are kept for a stated reason: a question mark (two customers), a request with
+  a date (three customers), a body over the length bound (three customers), or an
+  attachment (one customer). The last two classes include courtesies the
   screen refuses to judge — a false POSITIVE, which costs a glance.
 - at `--days 90` the headline is **30 → 30**, also byte-identical, and
-  `direzione@acquos.it` stays at **71d** on "Richiesta informazioni sulle nuove
-  funzionalità". His June thread is decided by the deterministic screen, reason
-  `no_prior_answer`, with no model involved: our own autoresponder is not an
-  answer, so nothing there is eligible to be called a courtesy. At `--days 45`
-  that thread is outside the window and his only in-window conversation IS the
-  August courtesy, so he moves — the window, not the classifier, is what decides
-  which acquos row you see.
+  a customer's request about new functionality stays at **71d**. The June thread
+  is decided by the deterministic screen, reason `no_prior_answer`, with no model
+  involved: our own autoresponder is not an answer, so nothing there is eligible
+  to be called a courtesy. At `--days 45` that thread is outside the window and
+  the customer's only in-window conversation IS the August courtesy, so the row
+  moves — the window, not the classifier, is what decides which row you see.
 
 **Cost.** The classification measured **15.4 s** at `--days 45` (121
 conversations, 93 of them decided by the engine's deterministic screen and never
@@ -3214,7 +3207,7 @@ headers. Two new output sections; rows move between sections; nothing is
 dropped. **Re-collaudo: FULL, both clones** — it touches `gmail_archive`, and
 the failure class either way is a real customer's mail.
 
-**Why.** The operator found a customer's "All right, thank you very much"
+**Why.** The operator found a customer's courtesy acknowledgement
 raised as work needing an answer and objected that Desktop had already fixed
 the problem. The engine has classified auto-replies since the auto-ack incidents of
 2026-06/07 — `zylch/utils/auto_reply_detector.py`, and every consumer already
@@ -3237,8 +3230,8 @@ judgement from headers, badly, and getting a different answer.
   already asked for MESSAGE-ID, REFERENCES and IN-REPLY-TO on both sides.
 - *A later thread closed an older one.* Helping somebody today marked an older,
   never-answered conversation of theirs as done. On the live mailbox this was
-  hiding genuine work at 19–36 days from four contacts, one of them a "richiesta
-  contatto telefonico" nobody ever replied to.
+  hiding genuine work at 19–36 days from four contacts, including one request
+  for a phone call that nobody ever replied to.
 - *A closing courtesy headed the queue.* Reported now under **answered, then
   they wrote again** — and this is NOT intent detection. There is no keyword
   list for gratitude and there must not be: the sweep only asks whether a human
@@ -3264,8 +3257,8 @@ rather than a preference. Gate 38 checks both files carry it.
 reached leaves every conversation read exactly as before, and the verb SAYS so
 on its last line. Nothing here fails closed.
 
-**What did NOT change, and why.** Two live autoresponders (`gildains@…`,
-`info@stufasmart.it`) stay in the headline: their mail carries **no**
+**What did NOT change, and why.** Two live autoresponders at customer addresses
+stay in the headline: their mail carries **no**
 `Auto-Submitted` / `X-Autoreply` / `Precedence` / `Return-Path` — verified
 against raw Gmail headers — so there is nothing for the engine to classify and
 nothing the kernel may invent. Per the charter that is an ENGINE question
@@ -5714,7 +5707,7 @@ observed — `docs/ARCHITECTURE.md` applied, `manifest.toml` and
 - `_hdr()` and `_fetch_headers()` add both fields, so a caller can thread a reply
   from any of the existing header readers, not only from `thread_with`.
 
-- **Re-collaudo:** `mrcall-cs` (batch-2 Centralix→Vonage conversational loop) —
+- **Re-collaudo:** `mrcall-cs` (batch-2 provider-migration conversational loop) —
   full (live send + live IMAP read). Other clones: static — the two send-path
   parameters are optional and default to the v0.3.4 behaviour, and `thread_with`
   is purely additive.
@@ -5754,7 +5747,7 @@ observed — `docs/ARCHITECTURE.md` applied, `manifest.toml` and
   cs-SMTP send then mark `sent`. Gates: pack required (loud refusal), contact
   NOT already `sent`, **Sent-archive dedup first** (never re-mail), `CS_PAUSE`,
   `RATE_CAP` (send path).
-- **Re-collaudo:** `mrcall-cs` (batch-2 Centralix→Vonage campaign uses it) — full
+- **Re-collaudo:** `mrcall-cs` (batch-2 provider-migration campaign uses it) — full
   (live send). Other clones: static (new additive verb, no behaviour change to
   existing verbs).
 
@@ -5789,7 +5782,7 @@ observed — `docs/ARCHITECTURE.md` applied, `manifest.toml` and
 - **Known residuals (non-blocking, tracked):** `customer`/`find-document` keep
   neutral example placeholders — baking the mother clone's real customer names
   into the shared template would leak them to every clone; `campaign-tick` still
-  emits the `Ciao MrCaller!` product-autoresponder example in a non-mother
+  emits the reference clone's product-autoresponder greeting in a non-mother
   render (needs a future `manifest` field for company autoresponder signatures).
 - **Clones must re-collaudo:** full tier — this makes `.claude/` safely
   template-ownable. Re-pin to `v0.3.2`, `cs update` to adopt `.claude/`
@@ -5848,9 +5841,9 @@ observed — `docs/ARCHITECTURE.md` applied, `manifest.toml` and
 ### Added — `cs tasks create` / `cs tasks close` + triage reconciles the sweep against the engine ledger
 - **Why:** the deterministic `cs unanswered` sweep only sees support@'s own
   Gmail Sent folder, so an item answered from a DIFFERENT mailbox (e.g. Mario's
-  personal `mario.alemi@` account) still gets re-flagged as unanswered
-  (incident 2026-07-17: Eva Fani). And when the engine's own detection never
-  turned a real inbound into a task, the operator had no write-path to record it.
+  personal mailbox) still gets re-flagged as unanswered (customer incident
+  2026-07-17). And when the engine's own detection never turned a real inbound
+  into a task, the operator had no write-path to record it.
   We need a place to record "handled" / "seen" that the sweep can reconcile
   against: the engine task ledger.
 - **What:** `cs tasks` becomes a verb-with-subactions. Bare `cs tasks` is

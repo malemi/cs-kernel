@@ -3,6 +3,23 @@
 Enforcement / tooling gaps: what check is missing and what class of error it
 would prevent. Delete an entry as the enforcement lands.
 
+- [ ] **The stamped clone architecture omits the v0.81.0 contracts and mislabels schedules.**
+  Discovered: 2026-12-31, in both clone documentation reviews. Update
+  `cs/templates/project/docs/ARCHITECTURE.md.j2` with the negotiated scheduled
+  draft projection limits of four independent roots per engine and eight globally,
+  including sequential fallback. Describe `[knobs].colleague_addresses`, mirrored
+  `COLLEAGUE_ADDRESSES` engine settings, `scheduled_colleague_answers: 1`, the
+  normalized roster's SHA-256 binding and refusal if the roster changes.
+  Explain that a verified colleague answer excludes covered work from scheduled
+  selection while preserving tasks and drafts. Post-sync automatic task closure
+  requires evidence of the profile's own reply. Explain the `superseded` draft
+  verdict, complete recipient coverage and preservation of partially covered drafts.
+  Describe the dev96 protective hold on reopened conversations when required Sent
+  ancestry or recovered witnesses are unavailable. The cron row appends the fixed
+  phrase "every 2h, business hours, weekdays" to any rendered schedule. Render the
+  declared schedule accurately and retain the instruction to verify the installed
+  crontab. Verify both clone renders against the runtime and draft contracts.
+
 - [ ] **Read-proof capture gaps remain.** Discovered: 2026-12-24. Individual
   failed or refused reads are run notices in the ordinary Claude judge, subject
   to the scheduled RPC read allowlist and existing required inventory and effect

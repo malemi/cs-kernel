@@ -131,6 +131,11 @@ unavailable engine also holds the request without dispatch. An empty roster
 retains the existing admission. Recovery of a previously admitted operation
 retains its recovery-only boundary.
 
+With a configured roster the engine also checks current answer evidence again
+inside the mailbox effect policy immediately before writing the draft. A verified
+colleague reply that covers the selected customer's latest inbound refuses the
+effect with `scheduled_answered`. The roster check brackets this answer check.
+
 For scheduled drafting, engines advertising `scheduled_copy_reads: 1` accept the marked
 discovery and selected-source reads. The primary source must still be verified before composition,
 and independent peer observations must be complete. Older engines retain their unmarked read

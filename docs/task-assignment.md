@@ -192,10 +192,17 @@ inbound with their human. No address-wide handled cutoff overrides these identit
 
 The [ordinary assignment recovery](execution-plans/2026-10-15-ordinary-assignment-recovery.md)
 implementation prioritizes useful inbound work using the existing engine
-classification, then newest receipt first. Each authenticated actor admits one
-active projection RPC; other actors advance independently. At most four reads
-run globally, including reserved timed-out work. Required canonical observations
-retain their originating root's priority before later historical roots.
+classification, then newest receipt first. The default admits one active
+projection RPC per authenticated actor and at most four reads globally, including
+reserved timed-out work. In scheduled draft mode with multiple roots, the kernel
+probes eligible engines for `scheduled_copy_reads: 1` and
+`scheduled_projection_parallelism: 4`. A supporting engine admits up to four
+independent roots with at most eight reads globally across the batch. Each parallel
+connection confirms capability. Token refresh and failed parallel admission with
+confirmed worker cleanup fall back to sequential reads for that account. Legacy lanes retain one read per
+account and share a four-read limit within the global limit. Unresolved timeouts
+hold the affected account and retain their reservations. Required canonical observations retain their originating
+root's priority before later historical roots.
 
 Assignment projection has a 120-second engine deadline and 150-second caller
 limit. Bulk projection explicitly selects 150-second requests and 180-second
