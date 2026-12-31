@@ -315,7 +315,7 @@ The rollback target is `v0.80.0` at `1373773f`.
 ### v0.81.0 acceptance (2026-12-31)
 
 Qualified. Faster preparation and observed colleague recognition pass.
-Useful ordinary drafting remains unproved.
+Useful ordinary drafting is demonstrated on both clones. Full acceptance remains open.
 The candidate `2c522e6` passes FULL on dev96 before the tag, with empty rosters.
 Both reports end with exit 0 at 20:53:23 and 21:12:06 UTC on 30 December
 (`full81.resumed.log`).
@@ -326,13 +326,17 @@ unanswered passes take 468s and 317s. The API-key clone preserves Sent
 4322→4322 and Drafts 9→9. Its passes take 253s and 59s.
 The installed identity and printed-step checks exit 0 at 21:34:01 and 21:34:12 UTC.
 
-The first ordinary runs on 31 December use v0.81.0 and dev96. The retained
-ordinary-run record is `runs.20261231.md`.
+Five ordinary runs on 31 December use v0.81.0 and dev96. The retained
+ordinary-run records are `runs.20261231.md`, `runs.20261231b.md` and
+`runs.20261231c.md`.
 
 | Clone and start (UTC) | Duration | Exit | Examined | Deferred | Held roots + unrooted | New drafts |
 |---|---:|---:|---:|---:|---:|---:|
 | Subscription, 06:00 | 26m40s | 0 | 4 | 41 | 30+2 | 0 |
 | API key, 06:50 | 13m08s | 0 | 4 | 11 | 20+5 | 0 |
+| Subscription, 08:00 | 37m36s | 0 | 4 | 41 | 30+2 | 2 |
+| Subscription, 10:00 | 27m55s | 0 | 4 | 37 | 33+3 | 0 |
+| API key, 10:50 | 19m47s | 0 | 4 | 13 | 18+5 | 1 |
 
 Review/unanswered preparation falls from the preceding day's measured
 2336/1255s to 529/347s on the subscription clone, and from 1522/491s to 144/57s
@@ -343,15 +347,22 @@ The API-key clone has unavailable reply sources on two accounts.
 - **Exact-root coverage — observed, partial:** the 31 December read-only acceptance analysis records one colleague answer in discovery and one conversation in colleague review excluded from selection. Four original cases lack attributed answers: two original roots are absent with related tasks deferred or held, one root is absent from discovery with an existing ready draft held for incomplete evidence, and one root is absent from discovery, review and workset. The review projection does not reproduce the recognized answer's author and date.
 - **No false settlement — observed, partial:** the acceptance analysis records that the sole colleague-answered customer's latest inbound predates the answer. Wider absence of false settlement remains unverified.
 - **Later mail — qualified:** the acceptance analysis records a later message from a different correspondent on the same root that stays open. Same-sender reopening remains unexercised.
-- **Preserved drafts and tasks — proven for the roster change:** all 30 pre-roster open tasks and all six drafts survive. Two additions bring the task count to 32. The six drafts remain identical and ready. FULL mail counts are unchanged.
-- **No colleague reply sources — proven for selection:** neither roster address appears as a workset customer or selected recipient. The acceptance analysis records no draft attempt exercising the final reply-source guard.
-- **Daily watch — qualified:** the watch's state records 31 December as both the last daily-mail date and the last held-mail date. The acceptance analysis finds no retained outgoing content or receipt and no earlier sending receipts for 28–30 December.
+- **Preserved drafts and tasks — proven for the roster change:** all 30 pre-roster open tasks and all six drafts survive. Two additions bring the task count to 32. The six drafts remain identical and ready. Later readback confirms two additional drafts. The API-key clone retains all 45 earlier tasks and nine identical drafts, with one additional draft. Its full primary Sent inventory is unchanged across the 10:50 run. The subscription clone lacks an equivalent paired inventory. FULL mail counts are unchanged.
+- **No colleague reply sources — proven for selection:** neither roster address appears as a workset customer or selected recipient. Three ordinary drafting effects are now confirmed. A refusal at the final reply-source guard for a roster source remains unexercised.
+- **Daily watch — qualified:** the watch's state records 31 December as both the last daily-mail date and the last held-mail date. The acceptance analysis finds no retained outgoing content or receipt and no earlier sending receipts for 28–30 December. The repaired renderer covers colleague-review rows; the first daily mail with the repair is due on 1 January.
 - **Empty roster — observed:** classifications remain identical except for one discovery escalation retained in review. Four selected conversations rotate among earlier deferred work; no change is attributable to the empty roster.
 
-No new draft is confirmed in the seven judged runs from the afternoon of 30
-December. The first subscription run uses four untouched earlier reservations. Four waiting tasks are deferred so far; three hold the next rotation tickets and the fourth was selected on 28 December. The next ordinary runs show whether drafts follow.
-Incomplete source and assignment evidence continues to hold other waiting work.
-The ordinary customer-draft acceptance stays open.
+The first subscription run uses four untouched earlier reservations. Three
+early-ticket tasks receive places at 08:00 and two yield drafts. The remaining
+task needs a human decision. The fourth waiting task remains deferred after
+its 28 December selection. The API-key clone creates one draft at 10:50.
+All three drafts are confirmed by mailbox readback. One requires human
+correction or confirmation of a promise before sending. Dev96 passes operational
+acceptance. Incomplete source and assignment evidence continues to hold other
+waiting work. Full ordinary acceptance remains open for per-root dispositions,
+research, complete no-effect and preservation evidence, and receipt of
+outstanding questions by the accountable people. The approved partial-draft
+instruction change is absent from the installed tag.
 
 **Historical operational pin** (2026-12-25): **`v0.80.0` on both clones**, at `1373773f`.
 FULL candidate acceptance passes.

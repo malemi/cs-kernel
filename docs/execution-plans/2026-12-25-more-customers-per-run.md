@@ -28,12 +28,27 @@ and ordinary-run acceptance remain separate.
 
 ## Ordinary-run acceptance, 2026-12-31
 
-Both clones now run v0.81.0 with engine dev96. The two ordinary runs complete
-with four selected conversations each. Preparation is faster. Four waiting
-customer tasks are deferred so far. The first subscription run uses four untouched earlier reservations. Three waiting tasks hold the next tickets and the fourth was selected on 28 December. Started attempts rotate to the tail. Following runs show whether drafts follow. No new draft is confirmed
-in the seven judged runs since the afternoon of 30 December. The assignment
-read qualification persists. M6 remains open for useful waiting-work delivery,
-per-root coverage and preservation evidence. See the [release acceptance](../../CHANGELOG.md#v0810-acceptance-2026-12-31).
+Both clones now run v0.81.0 with engine dev96. The five ordinary runs on
+31 December exit 0 with four selected conversations each. Preparation is
+faster. The first subscription run uses four untouched earlier reservations.
+Three waiting tasks with early rotation tickets receive places in the 08:00
+run. Two yield drafts and one needs a human decision. The fourth waiting
+task remains deferred after its earlier selection on 28 December. Started
+attempts rotate to the tail. The API-key clone creates one draft in the
+10:50 run. All three drafts are confirmed by mailbox readback. One draft
+requires correction or confirmation of a promise before sending.
+
+The observed inventories preserve 30 earlier open tasks and six identical
+drafts on the subscription clone, with two additional tasks and two new drafts.
+The API-key clone preserves 45 earlier tasks and nine identical drafts and
+adds one draft. Its primary Sent inventory is unchanged across the 10:50 run.
+The subscription clone lacks equivalent paired full Sent evidence.
+
+The assignment-read qualification persists. M6 remains open for every named
+obligation, per-conversation research, complete no-effect and preservation
+proof, and verified delivery of outstanding questions to people. The approved
+partial-draft instruction change is absent from the installed tag.
+See the [release acceptance](../../CHANGELOG.md#v0810-acceptance-2026-12-31).
 
 The implementation and acceptance steps below define the delivery. Existing
 tests remain gates. Use anonymized complete inventories for diagnosis.

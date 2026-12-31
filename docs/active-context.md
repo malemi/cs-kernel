@@ -34,13 +34,12 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
   - Exact-root coverage — one answer is recognized and one conversation enters colleague review. Four original cases lack attributed answers. The observed review projection omits the recognized answer's attribution.
   - False settlement — the sole recognized answer is newer than its customer's latest recorded inbound.
   - Later mail — a later same-root message from another correspondent stays open. Same-sender reopening is unexercised.
-  - Drafts and tasks — all 30 pre-roster tasks and six identical ready drafts survive; two tasks are added.
-  - Colleague sources — neither roster address is a workset customer or selected recipient. The final draft guard remains unexercised.
-  - Daily watch — both last-mail dates are 31 December in the watch state. Content and receipt remain unverified. The empty-roster comparison shows no attributable change.
+  - Drafts and tasks — all 30 pre-roster open tasks and six identical ready drafts survive in the subscription clone; two tasks and two drafts are added. The API-key clone preserves all 45 earlier tasks and nine identical drafts and adds one draft. Its full primary Sent inventory is unchanged across the drafting run; the subscription clone lacks paired full Sent evidence.
+  - Colleague sources — neither roster address is a workset customer or selected recipient. Three ordinary drafts are confirmed, but a roster-source refusal at the final guard remains unexercised.
+  - Daily watch — both last-mail dates are 31 December in the watch state. The watch now renders colleague-review rows. Its first daily mail with the repair is due on 1 January. Content and receipt remain unverified. The empty-roster comparison shows no attributable change.
 - All seven hosted engines run `0.1.57.dev96`
   from the `mrcall-desktop` commit `9262a788ef1166880cbf8487096f082610339899`.
-  The recorded rollback scripts target dev95 for four engines and dev94 for three.
-  Check artifact availability before rollback.
+  Dev96 passes operational acceptance on 31 December and is the predecessor for the next engine release. The verified historical rollback scripts target dev95 for four engines and dev94 for three. Dev95 no longer needs retention for this delivery.
   A person can answer the selected mail from any mailbox of the profile. The draft
   stays in the primary mailbox. `cs draft-reply` needs `person_reply: 1` and compares
   nothing with Gmail. Upgrade the engine first and roll it back last.
@@ -62,13 +61,12 @@ Durable rules live in the [kernel charter](kernel-charter.md), release history i
   and the settings written by the kernel.
   [Build and settings contract](operator-runtime.md#the-scheduled-run-build-settings-and-engine-methods).
 - One maintained clone runs on the Claude subscription every two hours from
-  06:00 to 18:00 UTC in draft mode. Subscription mail analysis runs every ten
-  minutes under a separate lock. It does not honor `CS_PAUSE` or the operator lock.
+  06:00 to 18:00 UTC in draft mode. Subscription mail analysis has a separate lock and does not honor `CS_PAUSE` or the operator lock. Its ten-minute schedule is suspended from 31 December at 11:48 UTC because failed task reanalysis repeats without a bound. The repair belongs to the engine.
 - The other maintained clone runs at 06:50, 10:50, 14:50 and 18:50 UTC in draft
   mode on an API key with a cap of USD 8 per run. All campaigns are excluded.
   The signup cron line remains commented out.
 - The [workset delivery plan](execution-plans/2026-12-25-more-customers-per-run.md)
-  owns acceptance of the four-place workset. The first subscription run uses four earlier reservations. Four waiting tasks are deferred so far; three hold the next rotation tickets and the fourth was selected on 28 December. Following runs show whether drafts follow. No new draft is confirmed on v0.81.0.
+  owns acceptance of the four-place workset. The first subscription run uses four earlier reservations. Three early-ticket tasks receive places in the 08:00 run; two yield drafts and one needs a human decision. The fourth waiting task remains deferred after its earlier selection on 28 December. The API-key clone creates one draft in the 10:50 run. All five ordinary runs exit 0. Three drafts are confirmed by readback. One needs correction or confirmation of a promise before sending. Full acceptance remains open for all named dispositions, research, preservation and no-effect proof, outstanding questions delivered to people, and the unreleased instruction change.
 - The ten-minute problem collector writes the inbox on both clones. The engine log
   backlog can delay engine problems, reported as `collector-lag`.
   [Monitoring contract](operator-observability.md).
