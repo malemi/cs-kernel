@@ -74,6 +74,7 @@ class IntegrationTests(ExecutorTests):
         text=text.replace("'assignment_audit':[]","'assignment_audit':[], 'operational_fixture_discovery':[]")
         self.integration_case=case
         model=FIXTURE_MODEL
+        missing_source = case in ('missing-source-root', 'missing-source-unknown', 'missing-source-contradictory-review')
         if case in ('held-root','held-member','held-malformed','held-peer','r3-already-classified'):
             text=text.replace("'open':[]", "'open':[{'thread_key':'<fixture-root@fixture.test>','email':'contact@fixture.test','_workset_revision':'f'*64}]")
             text+='''
@@ -91,7 +92,7 @@ projection.update(state='needs-assignment',reason=__REASON__,reply_evidence=[dic
                 if case=='held-peer':os.environ['CS_ACCOUNTS']='colleague:fixture-peer'
                 if case=='held-malformed':text+="\nprojection.update(authority_complete=False,hold_scope='exact_observed_message')\n"
 
-        if case in ('worked-root','draft-root','send-root','repair-mark'):
+        if case in ('worked-root','draft-root','send-root','repair-mark') or missing_source:
             text=text.replace('cli.cmd_tasks_create = effect','original_tasks_create = cli.cmd_tasks_create\ncli.cmd_tasks_create = effect')
             text=text.replace("'open':[]", "'open':[{'thread_key':'<fixture-root@fixture.test>','email':'contact@fixture.test','_workset_revision':'f'*64}]")
             text+='''
@@ -117,7 +118,7 @@ cli.cmd_tasks_create=original_tasks_create
 '''
             model=model.replace("seen = set()", "queue.extend([['assignment','status','<fixture-root@fixture.test>','--json'],['rpc','emails.list_by_thread','{\"thread_id\":\"<fixture-root@fixture.test>\"}'],['dossier','contact@fixture.test'],['history','contact@fixture.test','--json'],['contacted','contact@fixture.test']])\nseen = set()")
             model=model.replace("else:content=[dict(type='text',text='Fixture complete')]", "elif not globals().get('did_task'):\n  globals()['did_task']=True\n  content=[dict(type='tool_use',id='record-task',name='run_cs',input={'argv':['tasks','create','--email','contact@fixture.test','--title','Needs human answer','--event-id','<fixture-root@fixture.test>','--thread-id','<fixture-root@fixture.test>','--json']})]\n else:content=[dict(type='text',text='Fixture complete')]")
-        if case in ('draft-root','send-root'):
+        if case in ('draft-root','send-root') or missing_source:
             state_path=str(self.base/'draft-backend.json')
             text+='''
 from pathlib import Path
@@ -152,6 +153,32 @@ cli.rpc.call_sync=draft_call
             model=model.replace(task,repr(['reply-send' if case=='send-root' else 'draft-reply','Reply grounded in the fixture body','--thread-id','<fixture-root@fixture.test>','--source-id','71993202-46d4-4431-ac39-43fd0b68b051']))
             if case=='send-root':
                 os.environ.update(CS_TRIAGE_MODE='send',CS_HEADLESS_SEND='1')
+        if missing_source:
+            second = '<second-root@example.test>'
+            second_source = '71993202-46d4-4431-ac39-43fd0b68b052'
+            text = text.replace("'_workset_revision':'f'*64}]", "'_workset_revision':'f'*64},"
+                                "{'thread_key':"+repr(second)+",'email':'second@example.test','_workset_revision':'e'*64}]")
+            text = text.replace("thread_key=root,message_id=root,date=", "thread_key=root if email=='contact@fixture.test' else "+repr(second)+",message_id=root if email=='contact@fixture.test' else "+repr(second)+",date=")
+            text = text.replace("if method=='emails.list_by_thread':return dict(emails=[dict(id='71993202-46d4-4431-ac39-43fd0b68b051',message_id=root,body='Fixture full original message body',from_email='contact@fixture.test',date='2026-10-28T00:00:00+00:00')])", """if method=='emails.list_by_thread':
+  first=params['thread_id']==root
+  return dict(emails=[dict(id='71993202-46d4-4431-ac39-43fd0b68b051' if first else __SOURCE__,message_id_header=params['thread_id'],body='Fixture full original message body',from_email='contact@fixture.test' if first else 'second@example.test',date='2026-10-28T00:00:00+00:00')])""".replace('__SOURCE__',repr(second_source)))
+            text = text.replace("dict(mailbox_reply=1,mailbox_drafts=1)", "dict(mailbox_reply=1,mailbox_drafts=1,scheduled_missing_source_hold=1)")
+            text = text.replace("dict(calls=[],draft=None,sent=[])", "dict(calls=[],draft=None,sent=[],tasks=[dict(id='fixture-task',thread_key=root,contact_email='contact@fixture.test',action_required=True,completed_at=None,created_at='2026-10-28T00:00:00+00:00')])")
+            text = text.replace("def draft_call(settings,method,params=None,**kw):", "def draft_call(settings,method,params=None,**kw):\n if method=='tasks.list':return load_state()['tasks']")
+            text = text.replace("  assert params['thread_key']==root and params['source_email_id']=='71993202-46d4-4431-ac39-43fd0b68b051'", """  first=params['thread_key']==root
+  assert params['source_email_id']==('71993202-46d4-4431-ac39-43fd0b68b051' if first else __SOURCE__)
+  if first:
+   state=load_state();state['calls'].append(dict(method=method,params=params));state_path.write_text(json.dumps(state))
+   if type(params.get('missing_source_hold_version')) is not int or params['missing_source_hold_version']!=1:
+    raise cli.rpc.EngineError(-32030,'imap_source_inventory_incomplete')
+   return dict(ok=True,state='mailbox_source_missing',cause='mailbox_source_missing',mode='draft',request_key=params['request_key'],thread_key=root,source_email_id=params['source_email_id'],source_message_id=root,missing_source_hold_version=1,effect_certainty=__CERTAINTY__,review={'reason':'Source '+root+__REASON__})""".replace('__SOURCE__',repr(second_source)).replace('__CERTAINTY__',repr('unknown' if case=='missing-source-unknown' else 'not-dispatched')).replace('__REASON__',repr(' is present in the eligible source inventory. A draft was created.' if case=='missing-source-contradictory-review' else ' is missing from the eligible source inventory.')))
+            text = text.replace("thread_id=root,to_addresses=['contact@fixture.test']", "thread_id=params['thread_key'],to_addresses=['second@example.test']")
+            text = text.replace("in_reply_to=root,references=[root]", "in_reply_to=params['thread_key'],references=[params['thread_key']]")
+            reads = [['assignment','status',second,'--json'], ['rpc','emails.list_by_thread',json.dumps({'thread_id':second})],
+                     ['dossier','second@example.test'], ['history','second@example.test','--json'], ['contacted','second@example.test']]
+            model = model.replace('seen = set()', f'queue.extend({reads!r})\nseen = set()')
+            next_reply = ['draft-reply','Reply grounded in the fixture body','--thread-id',second,'--source-id',second_source]
+            model = model.replace("else:content=[dict(type='text',text='Fixture complete')]", "elif not globals().get('did_second'):\n  globals()['did_second']=True\n  content=[dict(type='tool_use',id='second-draft',name='run_cs',input={'argv':"+repr(next_reply)+"})]\n else:content=[dict(type='text',text='Fixture complete')]")
         if case=='r3-already-classified':
             text=text.replace("campaign.list_campaigns = lambda settings: []","real_campaign_list = campaign.list_campaigns\ncampaign.list_campaigns = lambda settings: []")
             text=text.replace("campaign.pending = lambda settings, **kw: {'campaigns':[]}","real_campaign_pending = campaign.pending\ncampaign.pending = lambda settings, **kw: {'campaigns':[]}")
@@ -258,7 +285,7 @@ campaign.reconcile=lambda settings,contact_id,**kw:dict(ok=True,email='contact@f
         self.receipt=self.private/'supervisor.json'
         os.environ.update(CS_OPERATOR_ACCEPTANCE_RECEIPT=str(self.receipt),CS_OPERATOR_ACCEPTANCE_NONCE='e'*32)
 
-    def launch(self):
+    def launch(self, *, expect_failure=False):
         # Reject malformed bootstrap/backend before any executor launch.
         fixture=self.base/'fixture-services'
         for name in ('sitecustomize.py','fixture_backend.py'):
@@ -298,8 +325,11 @@ campaign.reconcile=lambda settings,contact_id,**kw:dict(ok=True,email='contact@f
             path=Path(failed['executor_proof']['journal']['path'])
             rows=[decode(r)['payload'] for r in path.read_bytes().splitlines()]
             result.stdout += '\n'+str({k:rows[-1][k] for k in ('terminal','phase_outcomes','diagnostic')})+' retained='+str(self.base)
-        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertEqual(result.returncode,1 if expect_failure else 0,result.stdout+result.stderr)
         receipt=json.loads(self.receipt.read_text())[-1]
+        if expect_failure:
+            self.assertFalse(receipt['clean_terminal'])
+            return receipt
         self.assertTrue(receipt['clean_terminal'],receipt.get('executor_facts'))
         packet=dict(receipt=receipt,nonce='e'*32,owner='fixture-owner',owned=observed,
             required_phases=['identity','configuration','tasks','review','discovery','campaigns'],source=preflight)
@@ -575,6 +605,110 @@ campaign.reconcile=lambda settings,contact_id,**kw:dict(ok=True,email='contact@f
         self.assertTrue(state['draft']['id'].startswith('gmail:'))
         self.assertEqual(state['sent'],[])
         self.assertEqual([call['params']['mode'] for call in state['calls']],['draft'])
+
+    def test_selected_root_missing_source_hold_continues_to_another_draft(self):
+        from cs.operator_workset import _hash
+        self.setup_integration('missing-source-root')
+        receipt=self.launch()
+        facts=receipt['executor_facts']
+        self.assertEqual(facts['selected_root_count'],2)
+        self.assertEqual({row['reason'] for row in facts['work_outcomes']}, {'mailbox_source_missing','draft_prepared'})
+        state=json.loads((self.base/'draft-backend.json').read_text())
+        self.assertEqual([call['params']['thread_key'] for call in state['calls']],
+                         ['<fixture-root@fixture.test>','<second-root@example.test>'])
+        self.assertEqual(state['draft']['thread_id'],'<second-root@example.test>')
+        self.assertEqual(state['draft']['in_reply_to'],'<second-root@example.test>')
+        self.assertEqual(state['sent'],[])
+        self.assertEqual([(task['action_required'],task['completed_at']) for task in state['tasks']],[(True,None)])
+        self.assertFalse(any(row['argv'][:2]==['tasks','create'] for row in facts['tool_proofs']))
+        cursor=json.loads((self.home/'.cs/operator-workset/cursor-v2.json').read_text())
+        run,=cursor['runs'].values()
+        self.assertEqual(run['limit'],4)
+        self.assertEqual(run['completed'], {_hash('<fixture-root@fixture.test>'):'needs_review',
+                                           _hash('<second-root@example.test>'):'draft_prepared'})
+
+    def test_selected_root_missing_source_unknown_effect_stops_run(self):
+        self.setup_integration('missing-source-unknown')
+        receipt=self.launch(expect_failure=True)
+        state=json.loads((self.base/'draft-backend.json').read_text())
+        self.assertEqual(len(state['calls']),1)
+        self.assertEqual((state['draft'],state['sent']),(None,[]))
+        self.assertEqual([(task['action_required'],task['completed_at']) for task in state['tasks']],[(True,None)])
+        rows=[decode(raw)['payload'] for raw in Path(receipt['executor_proof']['journal']['path']).read_bytes().splitlines()]
+        self.assertTrue(any(row['kind']=='tool_end' and row['exit_code']==5 for row in rows))
+
+    def test_selected_root_missing_source_contradictory_review_stops_run(self):
+        self.setup_integration('missing-source-contradictory-review')
+        receipt=self.launch(expect_failure=True)
+        state=json.loads((self.base/'draft-backend.json').read_text())
+        self.assertEqual(len(state['calls']),1)
+        self.assertEqual((state['draft'],state['sent']),(None,[]))
+        self.assertEqual([(task['action_required'],task['completed_at']) for task in state['tasks']],[(True,None)])
+        rows=[decode(raw)['payload'] for raw in Path(receipt['executor_proof']['journal']['path']).read_bytes().splitlines()]
+        self.assertTrue(any(row['kind']=='tool_end' and row['exit_code']==5 for row in rows))
+
+    def test_selected_root_missing_source_accounting_rejects_receipt_mutations(self):
+        from cs.operator_dossier import _marker
+        from cs.operator_executor_work import selected_roots
+        from cs.config import Settings
+
+        root='<fixture-root@fixture.test>'
+        source='71993202-46d4-4431-ac39-43fd0b68b051'
+        contact='contact@fixture.test'
+        nonce='fixture-nonce'
+        key='cs:'+sha256(json.dumps(['draft',nonce,root],separators=(',',':')).encode())
+        original=dict(id=source,message_id_header=root,body='Fixture full original message body')
+        hold=dict(ok=True,state='mailbox_source_missing',cause='mailbox_source_missing',mode='draft',
+                  request_key=key,thread_key=root,source_email_id=source,source_message_id=root,
+                  missing_source_hold_version=1,effect_certainty='not-dispatched',
+                  review={'reason':f'Source {root} is missing from the eligible source inventory.'})
+        projection=dict(version=1,actor_uid='fixture-owner',source_owner_uid='fixture-owner',space_id='fixture-space',
+                        thread_key=root,state='normal',reason='fixture current source',complete=True,hold_auto_reply=False,
+                        task=None,events=[],covered_inbound=[],current_inbound=[],covered_message_ids=[],
+                        current_message_ids=[root],reply_evidence=[])
+        discovery=self.private/'discovery.json'
+        discovery.write_bytes(canonical(dict(discovery=dict(triage_workset={'selected':[{'thread_key':root,'revision':'f'*64}]},
+                                                            open=[{'thread_key':root,'email':contact}]))))
+        discovery.chmod(0o600)
+        marker=_marker(self.private,root,contact)
+        marker.write_bytes(canonical({'contact':contact}));marker.chmod(0o600)
+        def proof(argv,value):
+            return dict(tool_id=str(len(results)),argv=argv,exit_code=0,stdout=canonical(value))
+        results=[]
+        results.append(proof(['assignment','status',root,'--json'],projection))
+        results.append(proof(['rpc','emails.list_by_thread',json.dumps({'thread_id':root})],{'emails':[original]}))
+        results.extend(proof([command,contact],{}) for command in ('dossier','history','contacted'))
+        results.append(proof(['draft-reply','Answer','--thread-id',root,'--source-id',source],hold))
+        with patch('cs.config.load',return_value=Settings(engine_owner_uid='fixture-owner')),patch('cs.operator_dossier.require_effect_allowed'):
+            self.assertEqual(selected_roots(self.private,'fixture-owner',nonce,results,send_mode='draft')[0]['reason'],
+                             'mailbox_source_missing')
+            for changes in ({'request_key':'foreign'},{'source_message_id':'<foreign@example.test>'},
+                            {'thread_key':'<foreign@example.test>'},{'source_email_id':'foreign'},
+                            {'mode':'send'},{'cause':'foreign'},{'effect_certainty':'unknown'},
+                            {'missing_source_hold_version':True},{'draft_id':'fabricated'},
+                            {'review':{'reason':f'Source {root} is present in the eligible source inventory. A draft was created.'}}):
+                with self.subTest(changes=changes), self.assertRaises(ValueError):
+                    selected_roots(self.private,'fixture-owner',nonce,[*results[:-1],{
+                        **results[-1],'stdout':canonical(hold|changes)}],send_mode='draft')
+            suffix = '@example.test>'
+            for mid in ('<one..two@example.test>', '<one,two@example.test>',
+                        *('<' + 'a' * (size - len(suffix) - 1) + suffix for size in (999, 16015))):
+                changed_body = {**results[1], 'stdout': canonical({'emails':[original|{'message_id_header':mid}]})}
+                changed_hold = {**results[-1], 'stdout': canonical(hold|{'source_message_id':mid,
+                                    'review':{'reason':f'Source {mid} is missing from the eligible source inventory.'}})}
+                with self.subTest(length=len(mid)), self.assertRaises(ValueError):
+                    selected_roots(self.private,'fixture-owner',nonce,[results[0],changed_body,*results[2:-1],changed_hold],send_mode='draft')
+            mid = '<' + 'a' * (998 - len(suffix) - 1) + suffix
+            changed_body = {**results[1], 'stdout': canonical({'emails':[original|{'message_id_header':mid}]})}
+            changed_hold = {**results[-1], 'stdout': canonical(hold|{'source_message_id':mid,
+                                'review':{'reason':f'Source {mid} is missing from the eligible source inventory.'}})}
+            self.assertEqual(selected_roots(self.private,'fixture-owner',nonce,
+                [results[0],changed_body,*results[2:-1],changed_hold],send_mode='draft')[0]['reason'], 'mailbox_source_missing')
+            alternative = {**original, 'message_id': root}
+            del alternative['message_id_header']
+            changed_body = {**results[1], 'stdout': canonical({'emails':[alternative]})}
+            with self.assertRaises(ValueError):
+                selected_roots(self.private,'fixture-owner',nonce,[results[0],changed_body,*results[2:]],send_mode='draft')
 
     def test_selected_root_actual_direct_send_disposition(self):
         self.setup_integration('send-root')

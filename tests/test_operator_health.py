@@ -125,6 +125,14 @@ with patch.object(cli.config,'load',return_value=Settings(engine_owner_uid='owne
     if case=='packs_failed': use('cs campaign packs','Exit code 1'+chr(10)+'unavailable','packs',True)
     if case=='background_refused': use('cs dossier fixture@example.test','Exit code 3'+chr(10)+'refused','background',True,True)
     if case=='send_success': use('.venv/bin/python -m cs draft-send exact-full-id','sent and recorded','send')
+    if case=='draft_missing':
+        receipt=dict(ok=True,state='mailbox_source_missing',cause='mailbox_source_missing',mode='draft',
+                     missing_source_hold_version=1,effect_certainty='not-dispatched',request_key='fixture-key',
+                     thread_key='<missing@example.test>',source_email_id='71993202-46d4-4431-ac39-43fd0b68b051',
+                     source_message_id='<missing@example.test>',review={'reason':'Source <missing@example.test> is missing from the eligible source inventory.'})
+        use('cs draft-reply fixture --thread-id '+shlex.quote(receipt['thread_key'])+' --source-id '+receipt['source_email_id'],json.dumps(receipt),'missing')
+        use('cs draft-reply fixture --thread-id '+shlex.quote('<next@example.test>')+' --source-id 71993202-46d4-4431-ac39-43fd0b68b052',
+            json.dumps(dict(ok=True,state='completed',draft_id='fixture-draft',effect_certainty='verified',current_draft={'exists':True})),'next')
     if case=='send_pending':
         print(json.dumps({'type':'assistant','message':{'content':[{'type':'tool_use','id':'send-pending','name':'Bash','input':{'command':'.venv/bin/python -m cs draft-send exact-full-id'}}]}}))
     if case in ('draft_failed','chat_failed','send_failed','mixed_send'):
@@ -173,7 +181,7 @@ with tempfile.TemporaryDirectory() as temporary:
             recovery, '_mail_intake', intake), patch('cs.operational_inbox.record_notice', record), patch.object(
             recovery.send_mail, 'send', side_effect=AssertionError('technical SMTP forbidden')) as send, patch(
             'smtplib.SMTP', side_effect=AssertionError('SMTP socket forbidden')) as smtp:
-        for case in ('empty', 'human', 'candidate', 'large', 'ancestry', 'late_chat', 'send_success'):
+        for case in ('empty', 'human', 'candidate', 'large', 'ancestry', 'late_chat', 'send_success', 'draft_missing'):
             os.environ['HEALTH_CASE'] = case
             assert recovery.run(str(binary), ['Write']) == 0, case
         for case, expected in [('dec24',0),('read_same',1),('read_other',0),('read_recovered',0),

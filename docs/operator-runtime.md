@@ -457,6 +457,12 @@ operator; separate custom prompts do not acquire these scheduling restrictions.
 Incomplete workset evidence is a technical health failure using existing symbolic
 notices. No model is needed for scheduling, checking or alerting.
 
+A valid negotiated `mailbox_source_missing` draft receipt completes that root's
+turn as `needs_review`, with no mailbox effect. The native and structured
+executors retain the bound request and source Message-ID and continue with
+other selected roots. Unknown effects still fail the run. See
+[the scheduled draft contract](draft-lifecycle.md#a-scheduled-session-replies).
+
 ### When a part cannot be read
 
 A scheduled run goes on with the parts that were read, and its report names the

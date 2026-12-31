@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 
 def selected_roots(directory, owner, nonce, results, *, send_mode, final=True, target_root=None):
+    from .interactive_draft import MISSING_SOURCE, _nonce_key, missing_source_claim, valid_missing_source_hold
     from .operator_executor_protocol import decode
     from .operator_executor_evidence import read_private
     from .operator_workset import _row_addresses
@@ -95,13 +96,20 @@ def selected_roots(directory, owner, nonce, results, *, send_mode, final=True, t
                     continue
                 receipt = decode(result["stdout"])
                 source = argv[argv.index("--source-id") + 1]
+                source_rows = [message for message in messages if message.get("id") == source]
                 if (receipt.get("ok") is not True or receipt.get("mode") != send_mode
                         or receipt.get("thread_key") != root or receipt.get("source_email_id") != source
-                        or not any(message.get("id") == source for message in messages)
+                        or not source_rows
                         or not receipt.get("request_key")):
                     raise ValueError("selected_root_reply_receipt_invalid")
                 state = receipt.get("state")
-                if state in ("answered", "draft_exists") and receipt.get("effect_certainty") == "not-dispatched":
+                if missing_source_claim(receipt):
+                    if (len(source_rows) != 1 or any(flag in argv for flag in ("--operation-id", "--request-key"))
+                            or not valid_missing_source_hold(receipt, mode=send_mode, root=root, source_id=source,
+                                request_key=_nonce_key(send_mode, nonce, root), source=source_rows[0])):
+                        raise ValueError("selected_root_reply_receipt_invalid")
+                    found.append((result, "held", MISSING_SOURCE))
+                elif state in ("answered", "draft_exists") and receipt.get("effect_certainty") == "not-dispatched":
                     found.append((result, "held", state))
                 elif state == "needs_review" and receipt.get("operation_id") and receipt.get("review"):
                     found.append((result, "held", state))

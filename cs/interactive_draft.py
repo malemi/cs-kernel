@@ -10,8 +10,10 @@ from __future__ import annotations
 import dataclasses
 import functools
 import hashlib
+import html
 import json
 import os
+import re
 import socket
 import sys
 from email.utils import getaddresses
@@ -24,7 +26,7 @@ from . import config, invocation, observability_operations, reply_refusals, rpc,
 from . import observability_causal as causal
 from .addr_match import AddrSet
 from .observability_producers import emit, observe
-from .thread_key import normalize_key
+from .thread_key import normalize_key, unescape_ids
 
 # What a person may add to a request. A scheduled session may use none of it.
 PERSON_OPTIONS = {"body_file": "--body-file", "cc": "--cc", "replace": "--replace", "check": "--check"}
@@ -35,6 +37,9 @@ OWN_ADDRESSES = 100
 # Raised before the request leaves this machine, so nothing can have happened.
 NOT_SENT = (config.ConfigError, ConnectionRefusedError, socket.gaierror, InvalidHandshake)
 INVALID_PARAMS, METHOD_NOT_FOUND = -32602, -32601
+MISSING_SOURCE = "mailbox_source_missing"
+_ID_ATOM = r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+"
+_ID_DOT_ATOM = rf"{_ID_ATOM}(?:\.{_ID_ATOM})*"
 
 
 def _preparation_scope(function):
@@ -74,14 +79,155 @@ def _key(args, mode, identity):
         return args.operation_id
     context = json.loads(os.environ.get("CS_OPERATOR_HEALTH_CONTEXT") or "{}")
     if mode in ("send-draft", "trash") or context.get("nonce"):
-        material = json.dumps([mode, context.get("nonce"), identity], separators=(",", ":"))
-        return "cs:" + hashlib.sha256(material.encode()).hexdigest()
+        return _nonce_key(mode, context.get("nonce"), identity)
     return str(uuid4())
 
 
-def _report(settings, command, value, root=None):
+def _nonce_key(mode, nonce, identity):
+    material = json.dumps([mode, nonce, identity], separators=(",", ":"))
+    return "cs:" + hashlib.sha256(material.encode()).hexdigest()
+
+
+def missing_source_claim(value, *, negotiated=False):
+    return (value.get("state") == MISSING_SOURCE or "missing_source_hold_version" in value
+            or value.get("cause") == MISSING_SOURCE and (negotiated or value.get("ok") is True))
+
+
+def _canonical_uuid(value):
+    try:
+        return str(UUID(value)) == value
+    except (ValueError, AttributeError, TypeError):
+        return False
+
+
+def _valid_reservations(value):
+    return isinstance(value, list) and len(value) <= 1 and all(_canonical_uuid(item) for item in value)
+
+
+def _valid_message_id(value, maximum=998):
+    return isinstance(value, str) and len(value) <= maximum and bool(re.fullmatch(rf"<{_ID_DOT_ATOM}@{_ID_DOT_ATOM}>", value))
+
+
+def _valid_source_alias(value):
+    if not isinstance(value, str):
+        return False
+    plain = unescape_ids(value)
+    return _valid_message_id(plain, 16384) and value in (plain, html.escape(plain, quote=False), html.escape(plain))
+
+
+def valid_missing_source_hold(value, *, mode, root, source_id, request_key, source=None, recovery=False):
+    """Check the versioned no-effect receipt before attaching any local identity."""
+    fields = {"ok", "state", "cause", "missing_source_hold_version", "effect_certainty", "mode",
+              "request_key", "thread_key", "source_email_id", "source_message_id", "review"}
+    admitted = {"operation_id", "generation_operation_id", "reservation_ids", "result"}
+    if (not isinstance(value, dict) or not fields <= value.keys() <= fields | admitted
+            or value["ok"] is not True or mode != "draft" or value["mode"] != mode
+            or value["state"] != MISSING_SOURCE or value["cause"] != MISSING_SOURCE
+            or type(value["missing_source_hold_version"]) is not int or value["missing_source_hold_version"] != 1
+            or value["effect_certainty"] != "not-dispatched" or not request_key or value["request_key"] != request_key
+            or value["thread_key"] != root or value["source_email_id"] != source_id):
+        return False
+    if not _canonical_uuid(source_id) or not _valid_message_id(root):
+        return False
+    message_id = value["source_message_id"]
+    review = value["review"]
+    if (not _valid_message_id(message_id)
+            or review != {"reason": f"Source {message_id} is missing from the eligible source inventory."}):
+        return False
+    if source is not None and (source.get("id") != source_id
+            or source.get("message_id_header") != message_id
+            or source.get("message_id", message_id) != message_id):
+        return False
+    if not admitted & value.keys():
+        return not recovery
+    if not admitted <= value.keys():
+        return False
+    operation = value.get("operation_id")
+    reservations = value["reservation_ids"]
+    return (_canonical_uuid(operation) and value["generation_operation_id"] == operation
+            and _valid_reservations(reservations)
+            and value.get("result") == {"cause": MISSING_SOURCE, "stage": "context", "effect_certainty": "not-dispatched"})
+
+
+_PRE_DISPATCH_STAGES = {"context": "reply_context_check_failed", "generation": "reply_generation_failed",
+                        "review": "reply_review_recording_failed", "addressing": "reply_addressing_failed"}
+_PRE_DISPATCH_CAUSES = {
+    "structured_draft_required", "structured_reply_decision_required", "incomplete_or_tool_generation_refused",
+    "generation_response_too_large", "bounded_plain_draft_body_required", "bounded_internal_review_required",
+    "review_reason_not_string", "review_reason_blank", "review_reason_invalid_utf8", "review_reason_too_large",
+    "review_missing_facts_not_array", "review_missing_facts_too_many", "review_fact_not_string",
+    "review_fact_blank", "review_fact_invalid_utf8", "review_fact_too_large", "reply_generation_provider_error",
+    "reply_generation_budget_or_provider_refusal", "authorized_context_changed", "current_instruction_versions_required",
+    "exact_source_required", "scheduled_answered", "scheduled_draft_exists", "profile_binding_changed",
+    "colleague_roster_mismatch", "current_profile_mismatch", "published_identity_and_procedures_required",
+    "instructions_changed_before_private_commit", "correspondence_changed_before_private_commit",
+    "native_review_profile_mismatch", "native_review_source_scope_held", "exact_authorized_mailbox_required",
+    "exact_source_headers_required", "one_external_source_sender_required", "exact_authorized_context_required",
+    "generation_context_too_large", "exact_ordinary_thread_correspondence_required", "bounded_thread_correspondence_required",
+    "bounded_published_instruction_bundle_required", "instruction_content_integrity", "instruction_revision_identity_required",
+    "duplicate_instruction_path", "locked_company_instruction_accessor_required", "locked_instruction_company_mismatch",
+    "operation_not_claimed_or_already_completed", "reply_operation_cancelled",
+}
+
+
+def _valid_review_text(value, maximum):
+    return isinstance(value, str) and bool(value.strip()) and len(value.encode("utf-8")) <= maximum
+
+
+def _valid_no_effect_receipt(value, mode, source_id, *, allow_preadmission):
+    if not value["ok"] and value.get("effect_certainty") in ("unknown", "unconfirmed"):
+        return True
+    if allow_preadmission and value.get("effect_certainty") == "not-dispatched":
+        common = {"ok", "state", "request_key", "effect_certainty"}
+        if value["ok"] and value.get("state") in ("answered", "draft_exists") and value.keys() == common:
+            return True
+        if value.keys() == common | {"cause"}:
+            return not value["ok"] and value.get("state") == "refused" and value["cause"] == "colleague_roster_mismatch"
+        if value.keys() == common | {"cause", "review"}:
+            return (value["ok"] and value.get("state") == "needs_review" and value["cause"] == "reply_to_requires_review"
+                    and value["review"] == {"reason": "The customer asks for a reply at another address."})
+    fields = {"ok", "state", "mode", "request_key", "operation_id", "generation_operation_id", "source",
+              "result", "review", "current_draft", "correspondence", "context_changed", "context_status", "reservation_ids"}
+    failure_fields = {"cause", "effect_certainty", "stage", "mailbox_operation_id"}
+    source, failure = value.get("source"), value.get("result")
+    operation = value.get("operation_id")
+    if (not value.keys() <= fields | failure_fields or value.get("mode") != mode or not _canonical_uuid(operation)
+            or value.get("generation_operation_id") != operation or not isinstance(source, dict)
+            or not source.keys() <= {"id", "thread_id", "from_email", "subject"} or source.get("id") != source_id
+            or not _valid_source_alias(source.get("thread_id"))
+            or not _valid_reservations(value.get("reservation_ids")) or value.get("current_draft") is not None):
+        return False
+    state, review = value.get("state"), value.get("review")
+    if state == "needs_review":
+        return (value["ok"] is True and failure is None and not failure_fields & value.keys()
+                and isinstance(review, dict) and review.keys() == {"reason", "missing_facts"}
+                and _valid_review_text(review["reason"], 4096)
+                and isinstance(review["missing_facts"], list)
+                and len(review["missing_facts"]) <= 20
+                and all(_valid_review_text(fact, 1024) for fact in review["missing_facts"]))
+    if (review is not None or not isinstance(failure, dict) or failure.get("effect_certainty") != "not-dispatched"
+            or not isinstance(failure.get("cause"), str) or {key: value[key] for key in failure_fields & value.keys()} != failure):
+        return False
+    cause = failure["cause"]
+    common = {"cause", "effect_certainty"}
+    if failure.keys() == common | {"stage"}:
+        stage = failure["stage"]
+        if not isinstance(stage, str) or stage not in _PRE_DISPATCH_STAGES:
+            return False
+        if stage == "context" and cause in ("scheduled_answered", "scheduled_draft_exists"):
+            return value["ok"] is True and state == cause.removeprefix("scheduled_")
+        return (value["ok"] is False and state == "failed_before_dispatch"
+                and (cause == _PRE_DISPATCH_STAGES[stage] or cause in _PRE_DISPATCH_CAUSES
+                     or cause == MISSING_SOURCE and stage == "context"))
+    if failure.keys() == common | {"mailbox_operation_id"} and _canonical_uuid(failure["mailbox_operation_id"]):
+        return ((value["ok"] is True and state == "answered" and cause == "scheduled_answered")
+                or (value["ok"] is False and state == "failed_before_dispatch" and cause == "colleague_roster_mismatch"))
+    return False
+
+
+def _report(settings, command, value, root=None, *, recovery_outcome=False):
     if not (causal.selected() and value.get("effect_certainty") == "not-dispatched" and not value.get("ok")):
-        observability_operations.record(settings, value, command=command, root=root)
+        observability_operations.record(settings, value, command=command, root=root, recovery_outcome=recovery_outcome)
     print(json.dumps(value, ensure_ascii=False, sort_keys=True))
     return 0 if value.get("ok") is True else 5 if value.get("effect_certainty") in ("unknown", "unconfirmed") else 3
 
@@ -127,7 +273,10 @@ def _scheduled_reply(settings, args, mode):
     command = "reply-send" if mode == "send" else "draft-reply"
     root = args.thread_id
     key = _key(args, mode, root)
+    explicit_key = bool(getattr(args, "operation_id", None))
+    prior_key = mode == "draft" and (explicit_key or key.startswith("cs:"))
     attempted = False
+    recovery = False
     try:
         if mode == "send" and (not scheduled() or settings.cs_triage_mode.lower() != "send"
                 or os.environ.get("CS_HEADLESS_SEND") != "1" or settings.pause_path.exists()):
@@ -140,16 +289,22 @@ def _scheduled_reply(settings, args, mode):
         if not root or normalize_key(root) != root:
             raise ValueError("exact RFC thread is required")
         source_id = getattr(args, "source_id", None)
-        recovery = False
         try:
             task_assignment.guard(settings, root)
         except Exception:
-            if not (source_id and getattr(args, "operation_id", None)):
+            if not (source_id and explicit_key):
+                if source_id and prior_key:
+                    recovery = attempted = True
+                    attempted = _capability(settings, "scheduled_missing_source_hold", args.timeout)
                 raise
             recovery = True
+            attempted = mode == "draft"
         if not source_id:
             raise ValueError("a scheduled reply requires --source-id")
+        attempted = attempted or prior_key
         caps = _require(settings, "mailbox_reply", args.timeout)
+        negotiated = mode == "draft" and _supports(caps, "scheduled_missing_source_hold")
+        attempted = mode == "draft" and (recovery or negotiated and prior_key)
         if str(UUID(source_id)) != source_id:
             raise ValueError("exact source email ID required")
         params = {"thread_key": root, "source_email_id": source_id, "request_key": key, "mode": mode}
@@ -158,9 +313,12 @@ def _scheduled_reply(settings, args, mode):
         if args.message:
             params["request_text"] = args.message
         params.update(operator_origin="scheduled_operator", operator_origin_version=1)
+        if negotiated:
+            params["missing_source_hold_version"] = 1
+        source = None
         if not recovery:
             from .operator_dossier import require_local_effect_allowed
-            require_local_effect_allowed(settings, root, source_id, timeout=args.timeout)
+            source = require_local_effect_allowed(settings, root, source_id, timeout=args.timeout)
             roster = getattr(settings, 'colleague_address_set', set())
             if roster:
                 if not _supports(caps, "scheduled_colleague_answers"):
@@ -168,11 +326,22 @@ def _scheduled_reply(settings, args, mode):
                 canonical = json.dumps(sorted(roster), separators=(",", ":"), ensure_ascii=True)
                 params["colleague_roster_sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
         print(f"Reply request key {key}", file=sys.stderr)
-        attempted = not recovery
+        attempted = mode == "draft" or not recovery
         result = rpc.call_sync(settings, "drafts.compose_reply", params, timeout=args.timeout)
         if not isinstance(result, dict) or type(result.get("ok")) is not bool or result.get("request_key") != key:
             raise ValueError("reply operation returned an invalid receipt")
-        if result["ok"]:
+        hold = missing_source_claim(result, negotiated=negotiated)
+        if hold:
+            if not (params.get("missing_source_hold_version") == 1 and valid_missing_source_hold(
+                    result, mode=mode, root=root, source_id=source_id, request_key=key, source=source, recovery=recovery)):
+                raise ValueError("reply operation returned an invalid missing-source receipt")
+        elif (mode == "draft" and (recovery or negotiated or prior_key
+                                   or {"generation_operation_id", "reservation_ids", "result"} & result.keys())
+              and (not result["ok"] or result.get("state") in ("answered", "draft_exists", "needs_review")
+                   or result.get("effect_certainty") == "not-dispatched")
+              and not _valid_no_effect_receipt(result, mode, source_id, allow_preadmission=not recovery)):
+            raise ValueError("reply operation returned an unproven recovery receipt")
+        elif result["ok"]:
             if result.get("state") in ("draft_exists", "answered", "needs_review"):
                 pass
             elif mode == "send":
@@ -180,9 +349,10 @@ def _scheduled_reply(settings, args, mode):
                     raise ValueError("direct send lacks a confirmed Sent receipt")
             elif result.get("state") != "completed" or not result.get("draft_id") or result.get("current_draft", {}).get("exists") is not True:
                 raise ValueError("prepared mailbox draft is no longer available")
-        result = {k: result[k] for k in ("ok", "state", "cause", "operation_id", "request_key",
-                  "draft_id", "message_id", "effect_certainty", "current_draft", "review") if k in result}
-        result.update(thread_key=root, source_email_id=source_id, mode=mode)
+        if not hold:
+            result = {k: result[k] for k in ("ok", "state", "cause", "operation_id", "request_key",
+                      "draft_id", "message_id", "effect_certainty", "current_draft", "review") if k in result}
+            result.update(thread_key=root, source_email_id=source_id, mode=mode)
     except Exception as exc:
         result = {"ok": False, "cause": str(exc), "request_key": key,
                   "effect_certainty": "unknown" if attempted else "not-dispatched"}
@@ -190,12 +360,15 @@ def _scheduled_reply(settings, args, mode):
         state = result.get("state")
         if (state == "completed" or state in ("answered", "draft_exists")
                 and result.get("effect_certainty") == "not-dispatched"
-                or state == "needs_review" and result.get("operation_id") and result.get("review")):
+                or state == "needs_review" and result.get("operation_id") and result.get("review") or state == MISSING_SOURCE):
             from .operator_workset import complete_root
-            complete_root(settings, root, "draft_prepared" if state == "completed" else state)
+            complete_root(settings, root, {"completed": "draft_prepared", MISSING_SOURCE: "needs_review"}.get(state, state))
     if result.get("ok") and result.get("state") == "completed":
         _prepared(settings, root, generated=True)
-    return _report(settings, command, result, root)
+    recovery_outcome = recovery and mode == "draft" and (
+        result.get("state") == MISSING_SOURCE and result.get("ok") is True
+        or not result.get("ok") and result.get("effect_certainty") in ("unknown", "unconfirmed"))
+    return _report(settings, command, result, root, recovery_outcome=recovery_outcome)
 
 
 def _prepared(settings, root, *, generated):

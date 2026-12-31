@@ -20,7 +20,7 @@ ASSIGNMENT_AUTHORITY_REASONS = frozenset({
 })
 
 PAIRS = {
-    "exact_draft_operation": {'sent_confirmed', 'mailbox_draft_available', 'mailbox_draft_trashed', 'unsupported_operation', 'explicit_operator_request', 'assignment_hold', 'automatic_manual_hold', 'changed_snapshot', 'review_verified', 'operation_not_dispatched', 'mirror_retired', 'sent_verified_cleanup_pending', 'thread_conflict', 'local_send_hold', 'operation_held', 'colleague_roster_mismatch', 'saved_unpublished', 'uncertain_provider_outcome'},
+    "exact_draft_operation": {'sent_confirmed', 'mailbox_draft_available', 'mailbox_draft_trashed', 'unsupported_operation', 'explicit_operator_request', 'assignment_hold', 'automatic_manual_hold', 'changed_snapshot', 'review_verified', 'operation_not_dispatched', 'mirror_retired', 'sent_verified_cleanup_pending', 'thread_conflict', 'local_send_hold', 'operation_held', 'colleague_roster_mismatch', 'mailbox_source_missing', 'saved_unpublished', 'uncertain_provider_outcome'},
     "assignment_peer_projection": {"remote_invalid_params", "remote_error", "REPLY_SOURCE_UNAVAILABLE", "SOURCE_UNAVAILABLE", "SOURCE_OWNER_REQUIRED", "PRIMARY_MAILBOX_REQUIRED", "PROJECTION_SOURCE_UNAVAILABLE", "PROJECTION_CLEANUP_FAILED", "projection_invalid", "transport_unavailable", "alias_authority_conflict", "alias_scope_unavailable", "unknown"} | ASSIGNMENT_AUTHORITY_REASONS,
     "assignment_peer_reply": {"SENT_REPLY_NOT_SYNCED", "SENT_ARCHIVE_PRESENT_UNSCOPED",
         "SENT_ARCHIVE_MULTIPLE_UNSCOPED", "SENT_ARCHIVE_UNKNOWN", "SENT_SCOPED_MULTIPLE",

@@ -348,6 +348,16 @@ The checks `draft_source_body` and `draft_source_identity` belong to a deleted
 comparison with Gmail. Nothing emits them. The registry still reads them,
 because retained events use them and an unknown name counts as a damaged log.
 
+A scheduled draft's validated `mailbox_source_missing` disposition records the
+finite `exact_draft_operation` cause with status `held` and effect certainty
+`none`. Its private command result identifies the exact root, source UUID,
+source Message-ID and request key. It consumes the selected root's turn while
+leaving its task open. During scheduled draft recovery or a local refusal with
+prior-key uncertainty, the earlier assignment hold remains recorded, and the
+bound missing-source receipt or unresolved effect supplies the terminal cause
+and certainty. Failed or uncertain
+operations retain their existing failure events and run-health checks.
+
 ## Ten-minute collection and technical notices
 
 The installed cron runs a dedicated wrapper under `*/10 * * * *` on both clones.

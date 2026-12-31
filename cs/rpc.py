@@ -41,6 +41,13 @@ SCHEDULED_COPY_READS = frozenset({"emails.list_by_thread", "emails.needs_reply",
 ORIGIN_FIELDS = {"operator_origin": "scheduled_operator", "operator_origin_version": 1}
 
 
+def _unique_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate RPC JSON key")
+    return result
+
+
 class EngineError(RuntimeError):
     """JSON-RPC error response from the engine."""
 
@@ -136,8 +143,8 @@ class EngineClient:
         try:
             async for raw in self._ws:
                 try:
-                    frame = json.loads(raw)
-                except ValueError:
+                    frame = json.loads(raw, object_pairs_hook=_unique_object)
+                except (json.JSONDecodeError, UnicodeDecodeError):
                     continue
                 if frame.get("id") is not None and (
                     "result" in frame or "error" in frame
@@ -250,6 +257,8 @@ class EngineClient:
                     timeout=min(1.0, max(.001, timeout/10), max(.001, deadline-time.monotonic())))
             except asyncio.TimeoutError:
                 pass
+        if self._recv_task is not None and self._recv_task.done():
+            raise ConnectionError("engine response reader stopped")
         if copy_read and self._copy_reads and isinstance(params, dict):
             params = {**params, **ORIGIN_FIELDS}
         store = None

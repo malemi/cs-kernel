@@ -142,7 +142,24 @@ and independent peer observations must be complete. Older engines retain their u
 contract. An existing draft with unverified authored text remains held for review.
 
 A scheduled result can exit 0 without a draft: `needs_review` keeps the operation
-and its review. Only `completed` with `current_draft.exists` and a `draft_id`
+and its review. A scheduled draft caller also negotiates
+`scheduled_missing_source_hold: 1` and sends `missing_source_hold_version: 1`
+when supported, including on recovery. `mailbox_source_missing` exits 0 only
+with the matching version, request key, draft mode, exact root and source UUID,
+usable source RFC Message-ID and not-dispatched certainty. The Message-ID agrees
+with the selected source read when available. It names the source missing from
+the eligible inventory and records a review disposition for that root. The task
+stays open for fresh evidence in later natural runs under the existing workset
+order. A malformed receipt, lost response or unresolved prior effect remains
+uncertain. A scheduled draft replay validates the original admitted receipt before
+projecting local identities, including when the current assignment guard passes.
+A retained source thread alias must be a valid Message-ID in its plain or exact
+legacy escaped form.
+A potentially reused request key retains uncertainty on a failed capability read
+or negotiated local check. An older engine's genuine legacy receipts and generic
+inventory refusal retain their previous dispositions.
+
+Only `completed` with `current_draft.exists` and a `draft_id`
 names a draft to read, edit or send. An uncertain generation without a mailbox
 receipt returns the same operation and uncertainty when it is recovered: no draft
 lookup, no second model call.

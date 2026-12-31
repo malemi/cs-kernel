@@ -22,6 +22,7 @@ CAUSES = {
     "exact_send_operation_held": "operation_held",
     "thread_operation_held": "operation_held",
     "colleague_roster_mismatch": "colleague_roster_mismatch",
+    "mailbox_source_missing": "mailbox_source_missing",
     "exact_send_not_dispatched": "operation_not_dispatched",
     "exact_sent_verified": "sent_verified_cleanup_pending",
     "automatic_manual_hold": "automatic_manual_hold",
@@ -39,7 +40,7 @@ def summary():
     return state.get("operation_summary") if state else None
 
 
-def record(settings, value, *, command, root=None):
+def record(settings, value, *, command, root=None, recovery_outcome=False):
     try:
         if not isinstance(value, dict):
             return
@@ -60,7 +61,8 @@ def record(settings, value, *, command, root=None):
                 cause = "operation_held"
         if certainty in {"unknown", "unconfirmed"} and not value.get("ok"):
             cause, certainty = "uncertain_provider_outcome", "unknown"
-        if cause in {"automatic_manual_hold", "assignment_hold", "local_send_hold", "operation_held", "colleague_roster_mismatch"}:
+        if (cause in {"automatic_manual_hold", "assignment_hold", "local_send_hold", "operation_held", "colleague_roster_mismatch"}
+                or cause == "mailbox_source_missing" and state == cause and value.get("ok") is True and certainty == "not-dispatched"):
             status, reason, outcome = "held", "policy-hold", "held"
         elif value.get("ok") is True:
             status, reason, outcome = "verified", "none", "accepted"
@@ -80,9 +82,14 @@ def record(settings, value, *, command, root=None):
         if cause == "explicit_operator_request":
             status = "accepted"
         previous = summary()
-        if previous and causal.selected() and causal.selected()["outcome"] != "accepted":
+        selected = causal.selected()
+        prior_operation = previous["metadata"].get("causal") if previous else None
+        replaces_assignment = (recovery_outcome and prior_operation is not None
+                               and prior_operation["check"] == "exact_draft_operation"
+                               and prior_operation["cause"] in ("assignment_hold", "automatic_manual_hold"))
+        if previous and selected and selected["outcome"] != "accepted" and not replaces_assignment:
             return
-        decision = causal.decision(check, cause, layer="exact_draft", command=command, outcome=outcome, replace=bool(causal.selected() and causal.selected()["outcome"] == "accepted"),
+        decision = causal.decision(check, cause, layer="exact_draft", command=command, outcome=outcome, replace=bool(replaces_assignment or selected and selected["outcome"] == "accepted"),
             engine_saved="engine-saved" in stages, review_visible="mailbox-draft-available" in stages,
             sent_verified="sent-confirmed" in stages or "sent" in stages, operator_requested=value.get("audit_reason") == "explicit_operator_request")
         metadata = {"command": command, "draft_id": value.get("draft_id"), "root_id": value.get("root") or root,
@@ -94,6 +101,9 @@ def record(settings, value, *, command, root=None):
         state = causal._STATE.get()
         if state is not None:
             state["operation_summary"] = {"status": status, "reason": reason, "effect_certainty": certainty, "metadata": metadata}
+            if recovery_outcome:
+                metadata["causal"] = causal.selected()
+                state["reply_summary"] = state["operation_summary"]
     except Exception:
         pass
 

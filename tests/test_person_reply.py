@@ -4,6 +4,7 @@ The engine is synthetic and answers in the shape of the `person_reply` contract.
 Every cause is produced once and must reach the person as a sentence and a next
 step that works, whatever the mail contained.
 """
+import asyncio
 import contextlib
 import hashlib
 import html
@@ -11,6 +12,7 @@ import io
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 import shlex
 import socket
 import tempfile
@@ -18,13 +20,21 @@ import unittest
 from unittest.mock import patch
 
 from cs import config, interactive_draft, operator_executor_tools as executor, reply_refusals, rpc, state, task_assignment
-from person_reply_fixture import (COLLEAGUE, CUSTOMER, HANDLE, OTHER_ID, OWN, ROOT, SOURCE_ID, Engine, mail, refusal,
+from person_reply_fixture import (COLLEAGUE, CUSTOMER, HANDLE, OTHER_ID, OWN, ROOT, SOURCE_ID, TARGET, Engine, mail, refusal,
                                   result, run, settings)
 
 BASE = ('Answer', '--thread-id', ROOT)
 NEW_HANDLE = 'gmail:' + 'b' * 64 + ':native'
 EXISTING = {'id': HANDLE, 'to': [CUSTOMER], 'cc': [], 'subject': 'Re: Question', 'updated_at': '2026-10-22T10:00:00+00:00'}
 ANSWERABLE = [{'id': OTHER_ID, 'from_email': COLLEAGUE, 'date': '2026-10-22T09:36:44+00:00', 'subject': 'Question'}]
+
+
+def missing_source(params, **changes):
+    return dict(ok=True, state='mailbox_source_missing', cause='mailbox_source_missing',
+                missing_source_hold_version=1, mode='draft', effect_certainty='not-dispatched',
+                request_key=params['request_key'], thread_key=params['thread_key'],
+                source_email_id=params['source_email_id'], source_message_id=TARGET,
+                review={'reason': f'Source {TARGET} is missing from the eligible source inventory.'}) | changes
 
 # A conversation ID as the engine stores it, in every form that mail has brought.
 STORED = {
@@ -492,6 +502,664 @@ class Scheduled(unittest.TestCase):
         self.assertEqual(engine.composed(), [{
             'thread_key': ROOT, 'source_email_id': SOURCE_ID, 'request_key': 'K', 'mode': 'draft',
             'request_text': 'Answer', 'operator_origin': 'scheduled_operator', 'operator_origin_version': 1}])
+
+    def test_scheduled_missing_source_wire_rejects_duplicate_keys(self):
+        from cs import operator_workset
+
+        cases = (('capability', 'scheduled_missing_source_hold', 0),
+                 ('probe', 'scheduled_missing_source_hold', 0),
+                 ('receipt', 'effect_certainty', 'unknown'), ('receipt', 'ok', False),
+                 ('receipt', 'state', 'uncertain'), ('receipt', 'source_email_id', OTHER_ID),
+                 ('receipt', 'missing_source_hold_version', 1), ('review', 'reason', 'Source present'),
+                 ('envelope', 'result', None), ('clean', None, None))
+        for stage, field, earlier in cases:
+            calls = []
+
+            def repeated(raw):
+                return '{' + json.dumps(field) + ':' + json.dumps(earlier) + ',' + raw[1:]
+
+            class Wire:
+                def __init__(self):
+                    self.replies = asyncio.Queue()
+
+                def __aiter__(self):
+                    return self
+
+                async def __anext__(self):
+                    return await self.replies.get()
+
+                async def send(self, raw):
+                    request = json.loads(raw)
+                    calls.append(request)
+                    if request['method'] == 'system.capabilities':
+                        payload = json.dumps({'mailbox_reply': 1, 'scheduled_missing_source_hold': 1})
+                        if stage == 'capability' or stage == 'probe' and len(calls) == 2:
+                            payload = repeated(payload)
+                    else:
+                        assert request['method'] == 'drafts.compose_reply'
+                        receipt = missing_source(request['params'])
+                        payload = json.dumps(receipt)
+                        if stage == 'receipt':
+                            payload = repeated(payload)
+                        elif stage == 'review':
+                            review = json.dumps(receipt['review'])
+                            payload = payload.replace(review, repeated(review))
+                    frame = '{"jsonrpc":"2.0","id":' + str(request['id']) + ',"result":' + payload + '}'
+                    if stage == 'envelope' and request['method'] == 'drafts.compose_reply':
+                        frame = repeated(frame)
+                    await self.replies.put(frame)
+
+                async def close(self):
+                    pass
+
+            async def connect(*args, **kwargs):
+                return Wire()
+
+            with self.subTest(stage=stage, field=field), patch.object(rpc.websockets, 'connect', side_effect=connect), \
+                    patch.object(rpc.auth, 'get_id_token', return_value='fixture-token'), \
+                    patch.object(task_assignment, 'guard'), patch.object(operator_workset, 'complete_root') as complete:
+                reply = run(SimpleNamespace(call=rpc.call_sync), *BASE, '--source-id', SOURCE_ID,
+                            '--timeout', '1', env=self.ENV)
+                composed = [call for call in calls if call['method'] == 'drafts.compose_reply']
+                if stage == 'capability':
+                    self.assertEqual((reply.code, composed), (3, []))
+                elif stage == 'probe':
+                    self.assertEqual([call['method'] for call in calls], ['system.capabilities'] * 2)
+                    self.assertEqual((reply.code, reply.value['effect_certainty']), (5, 'unknown'))
+                elif stage == 'clean':
+                    self.assertEqual(len(composed), 1)
+                    self.assertEqual((reply.code, reply.value['effect_certainty']), (0, 'not-dispatched'))
+                    complete.assert_called_once()
+                    continue
+                else:
+                    self.assertEqual(len(composed), 1)
+                    self.assertEqual((reply.code, reply.value['effect_certainty']), (5, 'unknown'))
+                complete.assert_not_called()
+
+    def test_scheduled_missing_source_hold_requires_admissible_original_identity(self):
+        from cs import operator_workset
+
+        caps = {'mailbox_reply': 1, 'scheduled_missing_source_hold': 1, 'scheduled_colleague_answers': 1}
+        suffix = '@example.test>'
+        for size in (998, 999, 16015):
+            mid = '<' + 'a' * (size - len(suffix) - 1) + suffix
+            for read_source in (False, True):
+                with self.subTest(size=size, read_source=read_source), patch.object(task_assignment, 'guard'), \
+                        patch.object(operator_workset, 'complete_root') as complete:
+                    engine = Engine(rows=[mail(message_id_header=mid)], capabilities=caps,
+                                    answer=lambda params: missing_source(params, source_message_id=mid,
+                                        review={'reason': f'Source {mid} is missing from the eligible source inventory.'}))
+                    reply = run(engine, *BASE, '--source-id', SOURCE_ID, env=self.ENV,
+                                changes={'colleague_addresses': COLLEAGUE} if read_source else {})
+                    self.assertEqual(len(engine.composed()), 1)
+                    self.assertEqual((reply.code, reply.value['effect_certainty'], complete.call_count),
+                                     (0, 'not-dispatched', 1) if size == 998 else (5, 'unknown', 0))
+
+        row = mail(message_id=TARGET)
+        del row['message_id_header']
+        with patch.object(task_assignment, 'guard'), patch.object(operator_workset, 'complete_root') as complete:
+            engine = Engine(rows=[row], capabilities=caps, answer=missing_source)
+            reply = run(engine, *BASE, '--source-id', SOURCE_ID, env=self.ENV,
+                        changes={'colleague_addresses': COLLEAGUE})
+            self.assertEqual(len(engine.composed()), 1)
+            self.assertEqual((reply.code, reply.value['effect_certainty'], complete.call_count), (5, 'unknown', 0))
+
+    def test_scheduled_missing_source_hold_requires_exact_receipt(self):
+        from cs import operator_workset
+        from cs.observability import store_for
+
+        caps = {'mailbox_reply': 1, 'scheduled_missing_source_hold': 1}
+        for alias in ('--operation-id', '--request-key'):
+            with self.subTest(alias=alias), tempfile.TemporaryDirectory() as home, \
+                    patch.object(task_assignment, 'guard'), patch.object(operator_workset, 'complete_root') as complete:
+                engine = Engine(answer=missing_source, capabilities=caps)
+                reply = run(engine, *BASE, '--source-id', SOURCE_ID, alias, 'fixture-key', env=self.ENV, home=home)
+                self.assertEqual(reply.code, 0)
+                self.assertEqual(reply.value, missing_source(engine.composed()[0]))
+                self.assertEqual(engine.composed()[0]['missing_source_hold_version'], 1)
+                self.assertEqual(engine.methods(), ['system.capabilities', 'drafts.compose_reply'])
+                self.assertEqual(complete.call_args.args[1:], (ROOT, 'needs_review'))
+                with patch.dict(os.environ, {'HOME': home}):
+                    events = store_for(settings()).events()['events']
+                holds = [e for e in events if e.get('causal', {}).get('cause') == 'mailbox_source_missing']
+                self.assertTrue(holds)
+                self.assertTrue(all(e['status'] == 'held' and e['effect_certainty'] == 'none'
+                                    and e['causal']['outcome'] == 'held' for e in holds))
+
+        amendments = ({'request_key': 'foreign'}, {'thread_key': '<foreign@example.test>'},
+                      {'source_email_id': OTHER_ID}, {'mode': 'send'}, {'cause': 'unknown'},
+                      {'state': 'needs_review'}, {'ok': False}, {'effect_certainty': 'unknown'},
+                      {'source_message_id': None}, {'source_message_id': 'invalid'},
+                      {'source_message_id': '<first@example.test> <second@example.test>'},
+                      {'source_message_id': '<first@@example.test>'}, {'source_message_id': '<id\x00@example.test>'},
+                      {'missing_source_hold_version': True}, {'missing_source_hold_version': '1'},
+                      {'missing_source_hold_version': None}, {'draft_id': HANDLE},
+                      {'message_id': TARGET}, {'current_draft': {'exists': True}}, {'created': True},
+                      {'review': {'reason': f'The source {TARGET} is missing from the eligible source inventory.',
+                                  'draft_id': HANDLE}},
+                      {'review': {'reason': 'A different source is missing.'}})
+        for changes in amendments:
+            with self.subTest(changes=changes), patch.object(operator_workset, 'complete_root') as complete:
+                engine = Engine(answer=lambda params: missing_source(params, **changes), capabilities=caps)
+                reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID)
+                self.assertEqual((reply.code, reply.value['effect_certainty']), (5, 'unknown'))
+                complete.assert_not_called()
+
+        for version in (None, True, '1', 2):
+            with self.subTest(version=version):
+                capabilities = {'mailbox_reply': 1, 'scheduled_missing_source_hold': version}
+                engine = Engine(answer=missing_source, capabilities=capabilities)
+                reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID)
+                self.assertEqual(reply.code, 5)
+                self.assertNotIn('missing_source_hold_version', engine.composed()[0])
+
+        engine = Engine(answer=lambda _: rpc.EngineError(-32030, 'imap_source_inventory_incomplete'),
+                        capabilities={'mailbox_reply': 1})
+        reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID)
+        self.assertEqual((reply.code, reply.value['effect_certainty']), (5, 'unknown'))
+        self.assertNotIn('missing_source_hold_version', engine.composed()[0])
+
+        engine = Engine(answer=lambda params: refusal(params['request_key'], 'mailbox_source_missing',
+                        state='failed_before_dispatch'), capabilities={'mailbox_reply': 1})
+        reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID)
+        self.assertEqual((reply.code, reply.value['state'], reply.value['effect_certainty']),
+                         (3, 'failed_before_dispatch', 'not-dispatched'))
+        self.assertNotIn('missing_source_hold_version', engine.composed()[0])
+
+        engine = Engine(answer=missing_source, capabilities=caps)
+        with patch.object(task_assignment, 'guard'):
+            reply = run(engine, *BASE, '--source-id', SOURCE_ID, command='reply-send',
+                        env={**self.ENV, 'CS_HEADLESS_SEND': '1'}, changes={'cs_triage_mode': 'send'})
+        self.assertEqual(reply.code, 5)
+        self.assertNotIn('missing_source_hold_version', engine.composed()[0])
+
+        for message_id, expected in ((TARGET, 0), ('<foreign@example.test>', 5), (None, 5)):
+            with self.subTest(message_id=message_id), patch.object(task_assignment, 'guard'):
+                engine = Engine(rows=[mail(message_id_header=message_id)], answer=missing_source,
+                                capabilities={**caps, 'scheduled_colleague_answers': 1})
+                reply = run(engine, *BASE, '--source-id', SOURCE_ID, env=self.ENV,
+                            changes={'colleague_addresses': COLLEAGUE})
+                self.assertEqual(reply.code, expected)
+                self.assertEqual(engine.methods(), ['system.capabilities', 'emails.list_by_thread', 'drafts.compose_reply'])
+
+    def test_scheduled_missing_source_hold_recovery_preserves_prior_uncertainty(self):
+        held = task_assignment.AssignmentUnavailable('held')
+        caps = {'mailbox_reply': 1, 'scheduled_missing_source_hold': 1}
+        operation = '71993202-46d4-4431-ac39-43fd0b68b053'
+        admitted = dict(operation_id=operation, generation_operation_id=operation,
+                        reservation_ids=['71993202-46d4-4431-ac39-43fd0b68b055'],
+                        result={'cause': 'mailbox_source_missing', 'stage': 'context',
+                                'effect_certainty': 'not-dispatched'})
+        for alias in ('--operation-id', '--request-key'):
+            engine = Engine(answer=lambda params: missing_source(params, **admitted), capabilities=caps)
+            reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID, alias, 'fixture-key', guard=held)
+            self.assertEqual(reply.code, 0)
+            self.assertEqual(reply.value['operation_id'], admitted['operation_id'])
+            self.assertEqual(reply.value['result'], admitted['result'])
+            self.assertEqual(reply.value['reservation_ids'], admitted['reservation_ids'])
+            self.assertTrue(engine.composed()[0]['recover_only'])
+            self.assertEqual(engine.composed()[0]['missing_source_hold_version'], 1)
+            for answer in (missing_source, lambda params: missing_source(params, effect_certainty='unknown'),
+                           lambda params: missing_source(params, **(admitted | {'generation_operation_id': 'foreign'})),
+                           lambda params: missing_source(params, **(admitted | {'result': {'stage': 'writer'}})),
+                           lambda _: rpc.EngineError(-32030, 'imap_source_inventory_incomplete'),
+                           lambda _: TimeoutError('no receipt')):
+                reply, _ = self.tick(Engine(answer=answer, capabilities=caps), *BASE, '--source-id', SOURCE_ID,
+                                     alias, 'fixture-key', guard=held)
+                self.assertEqual((reply.code, reply.value['effect_certainty']), (5, 'unknown'))
+
+        for alias in ('--operation-id', '--request-key'):
+            with self.assertRaisesRegex(executor.Refusal, 'unsupported_flag'):
+                executor.validate_argv(['draft-reply', 'Answer', '--thread-id', ROOT, '--source-id', SOURCE_ID,
+                                        alias, 'fixture-key'],
+                                       type('Config', (), {'additional_denied': (), 'founder_enabled': False})())
+
+    def test_scheduled_missing_source_hold_rejects_invalid_rfc_identity_and_review(self):
+        from cs import operator_workset
+
+        caps = {'mailbox_reply': 1, 'scheduled_missing_source_hold': 1}
+        identities = ('<one..two@example.test>', '<one,two@example.test>', '<.one@example.test>',
+                      '<one@example..test>', '<one@example.test.>', '<é@example.test>', '<one@[127.0.0.1]>')
+        mutations = [{'source_message_id': mid,
+                      'review': {'reason': f'Source {mid} is missing from the eligible source inventory.'}}
+                     for mid in identities]
+        mutations.extend([{'review': {'reason': f'Source {TARGET} is present in the eligible source inventory. A draft was created.'}},
+                          {'review': {'reason': f'Source {TARGET} is missing from the eligible source inventory. A draft was created.'}}])
+        operation = '71993202-46d4-4431-ac39-43fd0b68b053'
+        reservation = '71993202-46d4-4431-ac39-43fd0b68b055'
+        for reservations in (['foreign'], [reservation, reservation],
+                             [reservation, '71993202-46d4-4431-ac39-43fd0b68b056']):
+            mutations.append(dict(operation_id=operation, generation_operation_id=operation,
+                                  reservation_ids=reservations,
+                                  result={'cause': 'mailbox_source_missing', 'stage': 'context',
+                                          'effect_certainty': 'not-dispatched'}))
+        for changes in mutations:
+            with self.subTest(changes=changes), patch.object(operator_workset, 'complete_root') as complete:
+                engine = Engine(answer=lambda params: missing_source(params, **changes), capabilities=caps)
+                reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID)
+                self.assertEqual((reply.code, reply.value['effect_certainty']), (5, 'unknown'))
+                self.assertEqual(len(engine.composed()), 1)
+                complete.assert_not_called()
+
+    def test_scheduled_missing_source_hold_rejects_malformed_matching_root(self):
+        from cs import operator_workset
+
+        caps = {'mailbox_reply': 1, 'scheduled_missing_source_hold': 1}
+        suffix = '@example.test>'
+        roots = ('<one..two@example.test>', '<one,two@example.test>',
+                 '<' + 'a' * (998 - len(suffix)) + suffix)
+        for root in roots:
+            with self.subTest(root=root), patch.object(operator_workset, 'complete_root') as complete:
+                engine = Engine(answer=missing_source, capabilities=caps)
+                reply, _ = self.tick(engine, 'Answer', '--thread-id', root, '--source-id', SOURCE_ID)
+                self.assertEqual((reply.code, reply.value['effect_certainty']), (5, 'unknown'))
+                self.assertEqual(len(engine.composed()), 1)
+                self.assertEqual(engine.composed()[0]['thread_key'], root)
+                complete.assert_not_called()
+
+        root = '<' + 'a' * (997 - len(suffix)) + suffix
+        engine = Engine(answer=missing_source, capabilities=caps)
+        reply, _ = self.tick(engine, 'Answer', '--thread-id', root, '--source-id', SOURCE_ID)
+        self.assertEqual((reply.code, reply.value['effect_certainty']), (0, 'not-dispatched'))
+
+    def test_scheduled_draft_recovery_observes_final_effect_after_real_assignment_guard(self):
+        from cs.observability import diagnostic_id, store_for
+
+        projection = dict(thread_key=ROOT, state='assigned', reason='Fixture assignment', hold_auto_reply=True)
+        caps = {'mailbox_reply': 1, 'scheduled_missing_source_hold': 1}
+        operation = '71993202-46d4-4431-ac39-43fd0b68b053'
+        admitted = dict(operation_id=operation, generation_operation_id=operation,
+                        reservation_ids=['71993202-46d4-4431-ac39-43fd0b68b055'],
+                        result={'cause': 'mailbox_source_missing', 'stage': 'context',
+                                'effect_certainty': 'not-dispatched'})
+        cases = ((lambda params: missing_source(params, **admitted), 0, 'mailbox_source_missing', 'held', 'none'),
+                 (lambda _: rpc.EngineError(-32030, 'imap_source_inventory_incomplete'), 5,
+                  'uncertain_provider_outcome', 'unknown-effect', 'unknown'))
+        for answer, code, cause, status, certainty in cases:
+            with self.subTest(cause=cause), tempfile.TemporaryDirectory() as home, \
+                    patch.object(task_assignment, 'project', return_value=projection):
+                engine = Engine(answer=answer, capabilities=caps)
+                reply = run(engine, *BASE, '--source-id', SOURCE_ID, '--request-key', 'fixture-key',
+                            env=self.ENV, home=home)
+                self.assertEqual(reply.code, code)
+                self.assertTrue(engine.composed()[0]['recover_only'])
+                with patch.dict(os.environ, {'HOME': home}):
+                    events = store_for(settings()).events()['events']
+                assignment = [event for event in events if event.get('causal', {}).get('cause') == 'assignment_hold']
+                self.assertTrue(assignment)
+                self.assertEqual((assignment[0]['stage'], assignment[0]['status'], assignment[0]['effect_certainty']),
+                                 ('authority', 'held', 'none'))
+                observed = [event for event in events if event.get('causal', {}).get('cause') == cause]
+                self.assertTrue(observed)
+                final = next(event for event in observed if event['stage'] == 'generation')
+                self.assertEqual((final['status'], final['effect_certainty']), (status, certainty))
+                self.assertEqual(final['causal']['refs']['cause_event_id'], diagnostic_id(observed[0]['event_id']))
+                cli_final = next(event for event in observed if event['stage'] == 'cli')
+                self.assertEqual((cli_final['status'], cli_final['effect_certainty']), (status, certainty))
+
+        with tempfile.TemporaryDirectory() as home, patch.object(task_assignment, 'project', return_value=projection):
+            engine = Engine(capabilities=caps)
+            reply = run(engine, *BASE, '--source-id', SOURCE_ID, env=self.ENV, home=home)
+            self.assertEqual((reply.code, engine.calls), (3, []))
+            with patch.dict(os.environ, {'HOME': home}):
+                events = store_for(settings()).events()['events']
+            final = next(event for event in events if event['stage'] == 'generation' and event['status'] != 'start')
+            self.assertEqual((final['status'], final['effect_certainty'], final['causal']['cause']),
+                             ('held', 'none', 'assignment_hold'))
+
+    def test_scheduled_draft_recovery_rejects_unproven_negative_receipt(self):
+        projection = dict(thread_key=ROOT, state='assigned', reason='Fixture assignment', hold_auto_reply=True)
+        caps = {'mailbox_reply': 1}
+        operation = '71993202-46d4-4431-ac39-43fd0b68b053'
+        base = dict(ok=False, state='failed_before_dispatch', mode='draft', operation_id=operation,
+                    generation_operation_id=operation, source={'id': SOURCE_ID, 'thread_id': ROOT},
+                    reservation_ids=[])
+        failures = ({'cause': 'reply_context_check_failed', 'stage': 'context', 'effect_certainty': 'not-dispatched'},
+                    {'cause': 'colleague_roster_mismatch', 'mailbox_operation_id': '71993202-46d4-4431-ac39-43fd0b68b054',
+                     'effect_certainty': 'not-dispatched'},
+                    {'cause': 'mailbox_source_missing', 'stage': 'context', 'effect_certainty': 'not-dispatched'})
+        for failure in failures:
+            receipt = base | failure | {'result': failure}
+            with self.subTest(failure=failure), patch.object(task_assignment, 'project', return_value=projection):
+                engine = Engine(answer=lambda params: receipt | {'request_key': params['request_key']}, capabilities=caps)
+                reply = run(engine, *BASE, '--source-id', SOURCE_ID, '--request-key', 'fixture-key', env=self.ENV)
+                self.assertEqual((reply.code, reply.value['state'], reply.value['effect_certainty']),
+                                 (3, 'failed_before_dispatch', 'not-dispatched'))
+                self.assertTrue(engine.composed()[0]['recover_only'])
+
+        legitimate = base | failures[0] | {'result': failures[0]}
+        malformed = ({'ok': False}, {'ok': False, 'state': 'uncertain', 'effect_certainty': 'unexpected'},
+                     {'ok': False, 'state': 'refused', 'cause': 'reply_operation_not_found', 'effect_certainty': 'not-dispatched'},
+                     legitimate | {'result': None}, legitimate | {'generation_operation_id': 'foreign'},
+                     legitimate | {'source': {'id': OTHER_ID}}, legitimate | {'mode': 'send'},
+                     legitimate | {'result': failures[1]}, legitimate | {'draft_id': HANDLE})
+        for receipt in malformed:
+            with self.subTest(receipt=receipt), patch.object(task_assignment, 'project', return_value=projection):
+                engine = Engine(answer=lambda params: receipt | {'request_key': params['request_key']}, capabilities=caps)
+                reply = run(engine, *BASE, '--source-id', SOURCE_ID, '--request-key', 'fixture-key', env=self.ENV)
+                self.assertEqual((reply.code, reply.value['effect_certainty']), (5, 'unknown'))
+                self.assertTrue(engine.composed()[0]['recover_only'])
+
+        unknown_append = failures[0] | {'cause': 'source_create_unconfirmed'}
+        stage_mismatch = failures[0] | {'stage': 'generation'}
+        missing_stage_mismatch = failures[2] | {'stage': 'generation'}
+        extra = (legitimate | {'thread_key': '<foreign@example.test>'},
+                 legitimate | {'source_email_id': OTHER_ID},
+                 legitimate | {'source': {**base['source'], 'source_email_id': OTHER_ID}},
+                 legitimate | {'created': True}, legitimate | {'sent': True},
+                 legitimate | {'mailbox_operation': 'prepare:' + operation},
+                 legitimate | unknown_append | {'result': unknown_append},
+                 legitimate | stage_mismatch | {'result': stage_mismatch},
+                 legitimate | missing_stage_mismatch | {'result': missing_stage_mismatch},
+                 legitimate | {'reservation_ids': ['foreign']})
+        for receipt in extra:
+            with self.subTest(receipt=receipt), patch.object(task_assignment, 'project', return_value=projection):
+                engine = Engine(answer=lambda params: receipt | {'request_key': params['request_key']}, capabilities=caps)
+                reply = run(engine, *BASE, '--source-id', SOURCE_ID, '--request-key', 'fixture-key', env=self.ENV)
+                self.assertEqual((reply.code, reply.value['effect_certainty']), (5, 'unknown'))
+                self.assertTrue(engine.composed()[0]['recover_only'])
+
+    def test_scheduled_draft_recovery_requires_admitted_legacy_hold(self):
+        from cs import operator_workset
+
+        held = task_assignment.AssignmentUnavailable('held')
+        caps = {'mailbox_reply': 1}
+        operation = '71993202-46d4-4431-ac39-43fd0b68b053'
+        base = dict(ok=True, mode='draft', operation_id=operation, generation_operation_id=operation,
+                    source={'id': SOURCE_ID, 'thread_id': '<historical-root@example.test>'}, reservation_ids=[],
+                    current_draft=None, review=None)
+        review = base | {'state': 'needs_review', 'result': None,
+                         'review': {'reason': 'Fixture question is unresolved.', 'missing_facts': ['Fixture fact']}}
+        answered = {'cause': 'scheduled_answered', 'stage': 'context', 'effect_certainty': 'not-dispatched'}
+        existing = answered | {'cause': 'scheduled_draft_exists'}
+        locked = {'cause': 'scheduled_answered', 'effect_certainty': 'not-dispatched',
+                  'mailbox_operation_id': '71993202-46d4-4431-ac39-43fd0b68b054'}
+        holds = (review, base | answered | {'state': 'answered', 'result': answered},
+                 base | existing | {'state': 'draft_exists', 'result': existing},
+                 base | locked | {'state': 'answered', 'result': locked})
+        for receipt in holds:
+            with self.subTest(state=receipt['state']):
+                engine = Engine(answer=lambda params: receipt | {'request_key': params['request_key']}, capabilities=caps)
+                reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID, '--request-key', 'fixture-key', guard=held)
+                self.assertEqual(reply.code, 0)
+                self.assertTrue(engine.composed()[0]['recover_only'])
+        malformed = (review | {'operation_id': None}, review | {'effect_certainty': 'unknown'},
+                     review | {'draft_id': HANDLE}, review | {'review': None},
+                     holds[1] | {'effect_certainty': 'unknown'}, holds[1] | {'source': {'id': OTHER_ID}},
+                     holds[2] | {'result': None}, holds[3] | {'created': True})
+        for receipt in malformed:
+            with self.subTest(receipt=receipt), patch.object(operator_workset, 'complete_root') as complete:
+                engine = Engine(answer=lambda params: receipt | {'request_key': params['request_key']}, capabilities=caps)
+                reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID, '--request-key', 'fixture-key', guard=held)
+                self.assertEqual((reply.code, reply.value['effect_certainty']), (5, 'unknown'))
+                self.assertTrue(engine.composed()[0]['recover_only'])
+                complete.assert_not_called()
+
+    def test_scheduled_draft_replay_checks_admitted_no_effect_in_either_guard_branch(self):
+        from cs import operator_workset
+
+        operation = '71993202-46d4-4431-ac39-43fd0b68b053'
+        fields = dict(mode='draft', operation_id=operation, generation_operation_id=operation,
+                      source={'id': SOURCE_ID, 'thread_id': ROOT}, reservation_ids=[], current_draft=None,
+                      review=None)
+        failure = dict(cause='reply_context_check_failed', stage='context', effect_certainty='not-dispatched')
+        negative = fields | failure | dict(ok=False, state='failed_before_dispatch', result=failure)
+        answered = failure | {'cause': 'scheduled_answered'}
+        covered = fields | answered | dict(ok=True, state='answered', result=answered)
+        review = fields | dict(ok=True, state='needs_review', result=None,
+                               review={'reason': 'Fixture question is unresolved.', 'missing_facts': ['Fixture fact']})
+        unresolved = failure | {'cause': 'append_readback_unresolved'}
+        malformed = (negative | {'thread_key': '<foreign@example.test>'}, negative | {'source_email_id': OTHER_ID},
+                     negative | {'created': True}, negative | {'mailbox_operation': 'prepare:' + operation},
+                     negative | {'reservation_ids': ['foreign']}, negative | unresolved | {'result': unresolved},
+                     covered | {'draft_id': HANDLE}, covered | {'current_draft': {'exists': True}},
+                     review | {'created': True}, review | {'effect_certainty': 'unknown'},
+                     fields | dict(ok=True, state='completed', draft_id=HANDLE, current_draft={'exists': True},
+                                   result={'draft_id': HANDLE}, effect_certainty='not-dispatched'))
+        for negotiated in (False, True):
+            caps = {'mailbox_reply': 1} | ({'scheduled_missing_source_hold': 1} if negotiated else {})
+            for held in (False, True):
+                guard = task_assignment.AssignmentUnavailable('Fixture hold') if held else None
+                for receipt, expected in ((negative, 3), (covered, 0), (review, 0),
+                                          *((receipt, 5) for receipt in malformed)):
+                    with self.subTest(negotiated=negotiated, held=held, receipt=receipt), \
+                            patch.object(operator_workset, 'complete_root') as complete:
+                        engine = Engine(answer=lambda params: receipt | {'request_key': params['request_key']},
+                                        capabilities=caps)
+                        reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID, '--request-key',
+                                             'fixture-key', guard=guard)
+                        self.assertEqual(len(engine.composed()), 1)
+                        self.assertEqual(bool(engine.composed()[0].get('recover_only')), held)
+                        self.assertEqual(reply.code, expected)
+                        if expected == 5:
+                            self.assertEqual(reply.value['effect_certainty'], 'unknown')
+                            complete.assert_not_called()
+
+    def test_scheduled_draft_negotiated_negative_missing_source_requires_versioned_receipt(self):
+        from cs import operator_workset
+
+        operation = '71993202-46d4-4431-ac39-43fd0b68b053'
+        failure = dict(cause='mailbox_source_missing', stage='context', effect_certainty='not-dispatched')
+        legacy = dict(ok=False, state='failed_before_dispatch', mode='draft', operation_id=operation,
+                      generation_operation_id=operation, source={'id': SOURCE_ID, 'thread_id': ROOT},
+                      reservation_ids=[], result=failure, **failure)
+        for negotiated in (False, True):
+            caps = {'mailbox_reply': 1} | ({'scheduled_missing_source_hold': 1} if negotiated else {})
+            for held in (False, True):
+                guard = task_assignment.AssignmentUnavailable('Fixture hold') if held else None
+                with self.subTest(negotiated=negotiated, held=held), \
+                        patch.object(operator_workset, 'complete_root') as complete:
+                    engine = Engine(answer=lambda params: legacy | {'request_key': params['request_key']},
+                                    capabilities=caps)
+                    reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID, '--operation-id',
+                                         'fixture-key', guard=guard)
+                    self.assertEqual(bool(engine.composed()[0].get('recover_only')), held)
+                    self.assertEqual(bool(engine.composed()[0].get('missing_source_hold_version')), negotiated)
+                    self.assertEqual((reply.code, reply.value['effect_certainty']),
+                                     (5, 'unknown') if negotiated else (3, 'not-dispatched'))
+                    complete.assert_not_called()
+
+    def test_scheduled_draft_negotiated_receipt_checks_fresh_no_effect_claims(self):
+        from cs import operator_workset
+
+        caps = {'mailbox_reply': 1, 'scheduled_missing_source_hold': 1}
+        common = dict(effect_certainty='not-dispatched')
+        covered = common | dict(ok=True, state='answered')
+        review = common | dict(ok=True, state='needs_review', cause='reply_to_requires_review',
+                               review={'reason': 'The customer asks for a reply at another address.'})
+        refusal = common | dict(ok=False, state='refused', cause='colleague_roster_mismatch')
+        malformed = (covered | {'draft_id': HANDLE}, review | {'created': True},
+                     refusal | {'source_email_id': OTHER_ID}, covered | {'state': 'completed',
+                         'draft_id': HANDLE, 'current_draft': {'exists': True}},
+                     dict(ok=False, state='failed_before_dispatch', effect_certainty='not-dispatched',
+                          cause='reply_context_check_failed'))
+        for receipt, expected in ((covered, 0), (review, 0), (refusal, 3),
+                                  *((receipt, 5) for receipt in malformed)):
+            with self.subTest(receipt=receipt), patch.object(operator_workset, 'complete_root') as complete:
+                engine = Engine(answer=lambda params: receipt | {'request_key': params['request_key']},
+                                capabilities=caps)
+                reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID)
+                self.assertEqual(reply.code, expected)
+                if expected == 5:
+                    self.assertEqual(reply.value['effect_certainty'], 'unknown')
+                    complete.assert_not_called()
+
+    def test_scheduled_draft_negotiated_explicit_key_local_refusal_is_uncertain(self):
+        for negotiated in (False, True):
+            caps = {'mailbox_reply': 1} | ({'scheduled_missing_source_hold': 1} if negotiated else {})
+            for explicit in (False, True):
+                args = ('--request-key', 'fixture-key') if explicit else ()
+                with self.subTest(negotiated=negotiated, explicit=explicit), \
+                        patch('cs.operator_dossier.require_local_effect_allowed', side_effect=ValueError('Fixture source unavailable')):
+                    engine = Engine(capabilities=caps)
+                    reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID, *args)
+                    self.assertEqual(engine.methods(), ['system.capabilities'])
+                    self.assertEqual((reply.code, reply.value['effect_certainty']),
+                                     (5, 'unknown') if negotiated and explicit else (3, 'not-dispatched'))
+
+    def test_scheduled_draft_negotiated_nonce_key_local_refusal_is_uncertain(self):
+        caps = {'mailbox_reply': 1, 'scheduled_missing_source_hold': 1}
+        env = self.ENV | {'CS_OPERATOR_HEALTH_CONTEXT': json.dumps({'nonce': 'fixture-nonce'})}
+        with patch.object(task_assignment, 'guard'), \
+                patch('cs.operator_dossier.require_local_effect_allowed', side_effect=ValueError('Fixture source unavailable')):
+            engine = Engine(capabilities=caps)
+            reply = run(engine, *BASE, '--source-id', SOURCE_ID, env=env)
+        self.assertEqual(engine.methods(), ['system.capabilities'])
+        self.assertTrue(reply.value['request_key'].startswith('cs:'))
+        self.assertEqual((reply.code, reply.value['effect_certainty']), (5, 'unknown'))
+
+    def test_scheduled_draft_nonce_guard_refusal_checks_capability_without_composing(self):
+        env = self.ENV | {'CS_OPERATOR_HEALTH_CONTEXT': json.dumps({'nonce': 'fixture-nonce'})}
+        held = task_assignment.AssignmentUnavailable('Fixture hold')
+        for caps, expected in (({'mailbox_reply': 1}, (3, 'not-dispatched')),
+                               ({'mailbox_reply': 1, 'scheduled_missing_source_hold': 1}, (5, 'unknown')),
+                               (rpc.EngineError(-32030, 'Fixture capability unavailable'), (5, 'unknown'))):
+            with self.subTest(capabilities=caps), patch.object(task_assignment, 'guard', side_effect=held):
+                engine = Engine(capabilities=caps)
+                reply = run(engine, *BASE, '--source-id', SOURCE_ID, env=env)
+                self.assertEqual((reply.code, reply.value['effect_certainty']), expected)
+                self.assertEqual(engine.methods(), ['system.capabilities'])
+                self.assertFalse(engine.composed())
+
+    def test_scheduled_draft_nonce_guard_refusal_records_unknown_prior_effect(self):
+        from cs.observability import store_for
+
+        env = self.ENV | {'CS_OPERATOR_HEALTH_CONTEXT': json.dumps({'nonce': 'fixture-nonce'})}
+        projection = dict(thread_key=ROOT, state='assigned', reason='Fixture assignment', hold_auto_reply=True)
+        caps = {'mailbox_reply': 1, 'scheduled_missing_source_hold': 1}
+        with tempfile.TemporaryDirectory() as home, patch.object(task_assignment, 'project', return_value=projection):
+            engine = Engine(capabilities=caps)
+            reply = run(engine, *BASE, '--source-id', SOURCE_ID, env=env, home=home)
+            self.assertEqual((reply.code, reply.value['effect_certainty']), (5, 'unknown'))
+            self.assertFalse(engine.composed())
+            with patch.dict(os.environ, {'HOME': home}):
+                events = store_for(settings()).events()['events']
+            self.assertTrue(any(event.get('causal', {}).get('cause') == 'assignment_hold' for event in events))
+            for stage in ('generation', 'cli'):
+                final = next(event for event in events if event['stage'] == stage and event['status'] != 'start')
+                self.assertEqual((final['status'], final['effect_certainty']), ('unknown-effect', 'unknown'))
+
+    def test_scheduled_reply_prior_key_capability_error_preserves_uncertainty(self):
+        for mode, command in (('draft', 'draft-reply'), ('send', 'reply-send')):
+            for key_type in ('explicit', 'nonce', 'fresh'):
+                env = self.ENV | ({'CS_HEADLESS_SEND': '1'} if mode == 'send' else {})
+                if key_type == 'nonce':
+                    env['CS_OPERATOR_HEALTH_CONTEXT'] = json.dumps({'nonce': 'fixture-nonce'})
+                args = ('--request-key', 'fixture-key') if key_type == 'explicit' else ()
+                for error in (rpc.EngineError(-32030, 'Fixture capability unavailable'), TimeoutError('Fixture timeout')):
+                    with self.subTest(mode=mode, key_type=key_type, error=error), patch.object(task_assignment, 'guard'):
+                        engine = Engine(capabilities=error)
+                        reply = run(engine, *BASE, '--source-id', SOURCE_ID, *args, command=command, env=env,
+                                    changes={'cs_triage_mode': mode})
+                        uncertain = mode == 'draft' and key_type != 'fresh'
+                        self.assertEqual((reply.code, reply.value['effect_certainty']),
+                                         (5, 'unknown') if uncertain else (3, 'not-dispatched'))
+                        self.assertEqual(engine.methods(), ['system.capabilities'])
+
+    def test_scheduled_draft_replay_checks_legacy_review_bounds(self):
+        from cs import operator_workset
+
+        operation = '71993202-46d4-4431-ac39-43fd0b68b053'
+        admitted = dict(ok=True, state='needs_review', mode='draft', operation_id=operation,
+                        generation_operation_id=operation, source={'id': SOURCE_ID, 'thread_id': ROOT},
+                        reservation_ids=[], result=None, current_draft=None)
+        valid = {'reason': 'é' * 2048, 'missing_facts': ['é' * 512] * 20}
+        malformed = ({'reason': 'é' * 2049}, {'reason': '\ud800'}, {'missing_facts': ['Fixture fact'] * 21},
+                     {'missing_facts': ['é' * 513]}, {'missing_facts': ['\ud800']})
+        for held in (False, True):
+            guard = task_assignment.AssignmentUnavailable('Fixture hold') if held else None
+            for changes, expected in (({}, 0), *((changes, 5) for changes in malformed)):
+                with self.subTest(held=held, changes=list(changes), expected=expected), \
+                        patch.object(operator_workset, 'complete_root') as complete:
+                    engine = Engine(answer=lambda params: admitted | {'request_key': params['request_key'],
+                                                                      'review': valid | changes},
+                                    capabilities={'mailbox_reply': 1})
+                    reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID, '--request-key',
+                                         'fixture-key', guard=guard)
+                    self.assertEqual(reply.code, expected)
+                    if expected == 5:
+                        self.assertEqual(reply.value['effect_certainty'], 'unknown')
+                        complete.assert_not_called()
+
+    def test_scheduled_draft_replay_requires_valid_historical_source_alias(self):
+        from cs import operator_workset
+
+        operation = '71993202-46d4-4431-ac39-43fd0b68b053'
+        failure = dict(cause='reply_context_check_failed', stage='context', effect_certainty='not-dispatched')
+        admitted = dict(ok=False, state='failed_before_dispatch', mode='draft', operation_id=operation,
+                        generation_operation_id=operation, reservation_ids=[], result=failure, **failure)
+        distinct = "<another'&root@example.test>"
+        valid = (distinct, html.escape(distinct), html.escape(distinct, quote=False))
+        malformed = ('not a message id', '<bad..alias@example.test>', '&lt;bad..alias@example.test&gt;',
+                     '&lt;alias@example.test>', '<alias@example.test&gt;', '&LT;alias@example.test&GT;',
+                     html.escape(html.escape(distinct)))
+        for negotiated in (False, True):
+            caps = {'mailbox_reply': 1} | ({'scheduled_missing_source_hold': 1} if negotiated else {})
+            for held in (False, True):
+                guard = task_assignment.AssignmentUnavailable('Fixture hold') if held else None
+                for alias, expected in (*((alias, 3) for alias in valid), *((alias, 5) for alias in malformed)):
+                    with self.subTest(negotiated=negotiated, held=held, alias=alias), \
+                            patch.object(operator_workset, 'complete_root') as complete:
+                        receipt = admitted | {'source': {'id': SOURCE_ID, 'thread_id': alias}}
+                        engine = Engine(answer=lambda params: receipt | {'request_key': params['request_key']},
+                                        capabilities=caps)
+                        reply, _ = self.tick(engine, *BASE, '--source-id', SOURCE_ID, '--request-key',
+                                             'fixture-key', guard=guard)
+                        self.assertEqual((reply.code, reply.value['effect_certainty']),
+                                         (3, 'not-dispatched') if expected == 3 else (5, 'unknown'))
+                        complete.assert_not_called()
+
+    def test_scheduled_direct_send_recovery_error_retains_legacy_exit(self):
+        held = task_assignment.AssignmentUnavailable('held')
+        for capabilities, answer in (({'mailbox_reply': 1}, lambda _: rpc.EngineError(-32030, 'Fixture failure')),
+                                     ({'mailbox_reply': 1}, lambda _: TimeoutError('Fixture response lost')),
+                                     (rpc.EngineError(-32030, 'Fixture capability unavailable'), None)):
+            with self.subTest(capabilities=capabilities, answer=answer), patch.object(task_assignment, 'guard', side_effect=held):
+                engine = Engine(answer=answer, capabilities=capabilities)
+                reply = run(engine, *BASE, '--source-id', SOURCE_ID, '--request-key', 'fixture-key', command='reply-send',
+                            env={**self.ENV, 'CS_HEADLESS_SEND': '1'}, changes={'cs_triage_mode': 'send'})
+                self.assertEqual((reply.code, reply.value['effect_certainty']), (3, 'not-dispatched'))
+                if isinstance(capabilities, dict):
+                    self.assertTrue(engine.composed()[0]['recover_only'])
+                    self.assertNotIn('missing_source_hold_version', engine.composed()[0])
+
+    def test_scheduled_draft_recovery_observes_final_effect_after_projection_error(self):
+        from cs.observability import diagnostic_id, store_for
+
+        class ProjectErrorEngine(Engine):
+            def call(self, settings, method, params=None, timeout=None, **options):
+                if method == 'tasks.assignment.project':
+                    self.calls.append((method, params))
+                    raise rpc.EngineError(-32603, 'Fixture projection unavailable')
+                return super().call(settings, method, params, timeout, **options)
+
+        caps = {'mailbox_reply': 1, 'scheduled_missing_source_hold': 1}
+        operation = '71993202-46d4-4431-ac39-43fd0b68b053'
+        admitted = dict(operation_id=operation, generation_operation_id=operation, reservation_ids=[],
+                        result={'cause': 'mailbox_source_missing', 'stage': 'context',
+                                'effect_certainty': 'not-dispatched'})
+        cases = ((lambda params: missing_source(params, **admitted), 0, 'mailbox_source_missing', 'held', 'none'),
+                 (lambda _: rpc.EngineError(-32030, 'imap_source_inventory_incomplete'), 5,
+                  'uncertain_provider_outcome', 'unknown-effect', 'unknown'))
+        for answer, code, cause, status, certainty in cases:
+            with self.subTest(cause=cause), tempfile.TemporaryDirectory() as home:
+                engine = ProjectErrorEngine(answer=answer, capabilities=caps)
+                reply = run(engine, *BASE, '--source-id', SOURCE_ID, '--request-key', 'fixture-key',
+                            env=self.ENV, home=home)
+                self.assertEqual(reply.code, code)
+                self.assertEqual(engine.methods(), ['tasks.assignment.project', 'system.capabilities', 'drafts.compose_reply'])
+                self.assertTrue(engine.composed()[0]['recover_only'])
+                with patch.dict(os.environ, {'HOME': home}):
+                    events = store_for(settings()).events()['events']
+                self.assertTrue(any(event.get('causal', {}).get('check') == 'assignment_peer_projection' for event in events))
+                self.assertTrue(any(event.get('causal', {}).get('cause') == 'assignment_hold' for event in events))
+                observed = [event for event in events if event.get('causal', {}).get('cause') == cause]
+                self.assertTrue(observed)
+                final = next(event for event in observed if event['stage'] == 'generation')
+                self.assertEqual((final['status'], final['effect_certainty']), (status, certainty))
+                self.assertEqual(final['causal']['refs']['cause_event_id'], diagnostic_id(observed[0]['event_id']))
+                cli_final = next(event for event in observed if event['stage'] == 'cli')
+                self.assertEqual((cli_final['status'], cli_final['effect_certainty']), (status, certainty))
 
     def test_colleague_source_is_refused_even_on_older_engine(self):
         engine = Engine(rows=[mail(from_email=COLLEAGUE)], capabilities={'mailbox_reply': 1})

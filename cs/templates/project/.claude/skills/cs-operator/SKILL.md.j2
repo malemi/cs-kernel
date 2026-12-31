@@ -269,7 +269,13 @@ Complete its disposition or record its failure before starting the next root.
 Keep an existing draft for human review in both modes. Keep an already
 answered inbound held until a newer eligible inbound arrives.
 
-In draft mode, triage runs `cs draft-reply` for eligible mail. In send mode,
+In draft mode, triage runs `cs draft-reply` for eligible mail. A returned
+`state=mailbox_source_missing` with `effect_certainty=not-dispatched` holds
+that conversation. Report the exact `source_message_id` missing from the
+eligible source inventory and its mailbox owner, keep the task open and
+continue with the next eligible root. Stop on an uncertain effect and retain
+the original request key for recovery.
+In send mode,
 triage returns the exact selected RFC root, source email ID and grounded
 instruction to this parent without composing. Only the dedicated launcher with
 the explicit `reply-send` grant, effective send mode and `CS_HEADLESS_SEND=1`

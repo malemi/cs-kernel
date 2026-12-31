@@ -129,7 +129,8 @@ def require_local_effect_allowed(settings, root, source_id, *, timeout):
     """Check the exact reply sender against reserved contacts and current local ownership."""
     if workset._context(settings) is None:
         if getattr(settings, 'colleague_address_set', set()):
-            _current_reply_source(settings, root, source_id, timeout=timeout)
+            source, _ = _current_reply_source(settings, root, source_id, timeout=timeout)
+            return source
         return
     from .state import State
     from .addr_match import AddrSet
@@ -174,6 +175,7 @@ def require_local_effect_allowed(settings, root, source_id, *, timeout):
                 raise workset.WorksetError('scheduled contact handled; no newer proven inbound')
     finally:
         local.conn.close()
+    return source
 
 
 def _members(group):
