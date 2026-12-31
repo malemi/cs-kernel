@@ -9,8 +9,10 @@ reverses exactly those recorded edits, and nothing else, so the older binding
 can still be checked byte for byte. Every stage is bound by its postimage and
 preimage SHA-256; an edit must occur exactly once. Any other difference fails.
 
-The manifest records `review_state`; it does not claim a review that has not
-happened. The stage bytes still need a fresh review of the scheduled surfaces.
+The newer M1 manifest binds the approved scheduled missing-source guidance and
+RPC transport edits. Reverse that stage before exercising the earlier proofs.
+Each manifest records `review_state`; it does not claim a review that has not
+happened. The stage bytes still need a fresh integration review.
 """
 import hashlib
 import json
@@ -29,6 +31,11 @@ STAGES = (
 SELECTED_READ_STAGES = tuple(
     ("scheduled-selected-reads-" + skill, f"cs/templates/project/.claude/skills/{skill}/SKILL.md.j2")
     for skill in ("cs-triage-mail", "cs-campaign-tick")
+)
+M1_MANIFEST = MANIFEST.parent / "fixtures/technical-holds-m1-successor.json"
+M1_STAGES = (
+    ("m1-scheduled-missing-source-guidance", "cs/templates/project/.claude/skills/cs-operator/SKILL.md.j2"),
+    ("m1-rpc-response-identity", "cs/rpc.py"),
 )
 
 
@@ -82,6 +89,13 @@ def undo_stage(template, data, stages):
     return data
 
 
+def undo_m1(source, data, packet=None):
+    """Remove exactly the reviewed missing-source repair before older proofs."""
+    if packet is None:
+        packet = json.loads(M1_MANIFEST.read_text())
+    return undo_stage(source, data, load(packet, M1_STAGES))
+
+
 def before_mailbox(template, data):
     if template == "cs/templates/project/.claude/skills/cs-operator/SKILL.md.j2":
         previous = b"  its verdict), and any out-of-scope item from step 5 you declined to do.\n"
@@ -103,7 +117,8 @@ def before_mailbox(template, data):
 
 
 def undo(template, data, packet=None):
-    """Reverse selected-read guidance before the earlier interactive-reply stage."""
+    """Reverse the newest M1 stage, then the earlier scheduled-source stages."""
+    data = undo_m1(template, data)
     data = before_mailbox(template, data)
     selected = json.loads((MANIFEST.parent / "fixtures/selected-read-guidance.json").read_text())
     data = undo_stage(template, data, load(selected, SELECTED_READ_STAGES))

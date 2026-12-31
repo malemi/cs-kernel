@@ -19,6 +19,7 @@ from capabilities_shell import shell_parts, command_targets
 from capabilities_engine import validate_catalog_journey
 from capabilities_codex_session import capture_command_context
 from live_capabilities_skill import check_case
+from scheduled_m5_successor import undo_m1
 from capabilities_events import (audit_tools, final_text, loaded, read_coverage, require_host_success,
     require_debug_file, require_no_mcp, require_safe_requests, require_private_channels, require_scheduled, require_unchanged, secret_audit_text, source_snapshot, validate_cli_args)
 
@@ -604,16 +605,19 @@ The remaining file-authoring steps apply only when authority is `legacy`.
             self.assertEqual(ast.dump(modules[0], include_attributes=False),
                              ast.dump(modules[1], include_attributes=False))
 
-        require_preserved_rpc(current_rpc)
+        # Check M1 separately, then exercise the older proof and its own
+        # mutation controls on the accepted predecessor bytes.
+        prior_rpc = undo_m1(source, current_rpc)
+        require_preserved_rpc(prior_rpc)
         for changed in (
-            current_rpc + b'\nimport os\n',
-            current_rpc.replace(b'self._observability = False', b'self._observability = True', 1),
-            current_rpc.replace(b'import os\n', b'import os as renamed\n', 1),
-            current_rpc + b'\nimport math\n',
-            current_rpc + b'\nUNREVIEWED_CONSTANT = 1\n',
-            current_rpc.replace(b'"operator_origin_version": 1', b'"operator_origin_version": 2', 1),
-            current_rpc.replace(b"version_one('scheduled_copy_reads')", b"version_one('observability')", 1),
-            current_rpc + b'\ndef unreviewed_helper():\n    return 1\n',
+            prior_rpc + b'\nimport os\n',
+            prior_rpc.replace(b'self._observability = False', b'self._observability = True', 1),
+            prior_rpc.replace(b'import os\n', b'import os as renamed\n', 1),
+            prior_rpc + b'\nimport math\n',
+            prior_rpc + b'\nUNREVIEWED_CONSTANT = 1\n',
+            prior_rpc.replace(b'"operator_origin_version": 1', b'"operator_origin_version": 2', 1),
+            prior_rpc.replace(b"version_one('scheduled_copy_reads')", b"version_one('observability')", 1),
+            prior_rpc + b'\ndef unreviewed_helper():\n    return 1\n',
         ):
             with self.subTest(changed=changed[-80:]), self.assertRaises(AssertionError):
                 require_preserved_rpc(changed)

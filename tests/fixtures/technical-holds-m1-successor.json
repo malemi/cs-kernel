@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "review_state": "PENDING_FRESH_REVIEW",
+  "origin": "Reviewed M1 scheduled missing-source repair, integrated at 04bc533fedb5a7fc21b5d4810032ce637cd45ebd, against the v0.81.0 source. The successor ledger awaits integration review.",
+  "stages": [
+    {
+      "id": "m1-scheduled-missing-source-guidance",
+      "template": "cs/templates/project/.claude/skills/cs-operator/SKILL.md.j2",
+      "hashes": {
+        "before_sha256": "5cde418d188cb3fa7d1936c1873102e42a205b28d827771c25ed16eac82929c5",
+        "after_sha256": "ada63e86a934a5db0fb3b3126446a3eda4191f9a22c2a71262469ec2201d1ac5"
+      },
+      "edits": [
+        {
+          "before": "In draft mode, triage runs `cs draft-reply` for eligible mail. In send mode,\n",
+          "after": "In draft mode, triage runs `cs draft-reply` for eligible mail. A returned\n`state=mailbox_source_missing` with `effect_certainty=not-dispatched` holds\nthat conversation. Report the exact `source_message_id` missing from the\neligible source inventory and its mailbox owner, keep the task open and\ncontinue with the next eligible root. Stop on an uncertain effect and retain\nthe original request key for recovery.\nIn send mode,\n"
+        }
+      ]
+    },
+    {
+      "id": "m1-rpc-response-identity",
+      "template": "cs/rpc.py",
+      "hashes": {
+        "before_sha256": "46d36cd1e3a6727c38239b7202e027c2e3e88bbf8322e42c419e48a395c43a5d",
+        "after_sha256": "5c3a8a7f8df9158aa6a6045cd4d732c6c4034b23187d15b4a26a81b35a7ac5db"
+      },
+      "edits": [
+        {
+          "before": "\n\nclass EngineError(RuntimeError):\n",
+          "after": "\n\ndef _unique_object(pairs):\n    result = dict(pairs)\n    if len(result) != len(pairs):\n        raise ValueError(\"duplicate RPC JSON key\")\n    return result\n\n\nclass EngineError(RuntimeError):\n"
+        },
+        {
+          "before": "                    frame = json.loads(raw)\n                except ValueError:\n",
+          "after": "                    frame = json.loads(raw, object_pairs_hook=_unique_object)\n                except (json.JSONDecodeError, UnicodeDecodeError):\n"
+        },
+        {
+          "before": "            except asyncio.TimeoutError:\n                pass\n        if copy_read and self._copy_reads and isinstance(params, dict):\n",
+          "after": "            except asyncio.TimeoutError:\n                pass\n        if self._recv_task is not None and self._recv_task.done():\n            raise ConnectionError(\"engine response reader stopped\")\n        if copy_read and self._copy_reads and isinstance(params, dict):\n"
+        }
+      ]
+    }
+  ]
+}

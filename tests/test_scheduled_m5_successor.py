@@ -1,9 +1,11 @@
 """Refutation controls for the exact interactive-reply scheduled-source successors."""
 import copy
 import json
+import subprocess
 import unittest
 
-from scheduled_m5_successor import MANIFEST, ROOT, STAGES, before_mailbox, digest, load, undo
+from scheduled_m5_successor import (MANIFEST, M1_MANIFEST, M1_STAGES, ROOT, STAGES,
+                                    before_mailbox, digest, load, undo, undo_m1)
 
 SPELLINGS = (".venv/bin/python -m cs", ".venv/bin/python3 -m cs", ".venv/bin/cs",
              "python -m cs", "python3 -m cs", "cs")
@@ -34,7 +36,7 @@ class SuccessorTests(unittest.TestCase):
         self.exercise()
 
     def test_operator_daily_escalations_keep_unresolved_colleague_mail(self):
-        source = (ROOT / OPERATOR).read_bytes()
+        source = undo_m1(OPERATOR, (ROOT / OPERATOR).read_bytes())
         self.assertEqual(source.count(COLLEAGUE_REPORT), 1)
         before_mailbox(OPERATOR, source)
         for altered in (source.replace(COLLEAGUE_REPORT, b""),
@@ -42,6 +44,57 @@ class SuccessorTests(unittest.TestCase):
                         source.replace(b"every unresolved", b"some unresolved", 1)):
             with self.assertRaises(AssertionError):
                 before_mailbox(OPERATOR, altered)
+
+    def test_m1_stages_reverse_to_the_exact_released_preimages(self):
+        packet = json.loads(M1_MANIFEST.read_text())
+        for _, source in M1_STAGES:
+            with self.subTest(source=source):
+                original = (ROOT / source).read_bytes()
+                predecessor = subprocess.check_output(
+                    ["git", "show", "9993c0551670e88689dabd9b10c1b026b1f5fbe2:" + source], cwd=ROOT)
+                reviewed = subprocess.check_output(
+                    ["git", "show", "04bc533fedb5a7fc21b5d4810032ce637cd45ebd:" + source], cwd=ROOT)
+                self.assertEqual(original, reviewed)
+                self.assertEqual(undo_m1(source, original, packet), predecessor)
+
+    def test_m1_stages_reject_changed_bytes_and_bindings(self):
+        packet = json.loads(M1_MANIFEST.read_text())
+        for index, (_, source) in enumerate(M1_STAGES):
+            original = (ROOT / source).read_bytes()
+            stage = packet["stages"][index]
+            for edit in stage["edits"]:
+                after = edit["after"].encode()
+                for changed in (original + after, original.replace(after, edit["before"].encode(), 1),
+                                original.replace(after, after + b"unreviewed", 1), original + b"\n"):
+                    with self.subTest(source=source, edit=edit["before"]), self.assertRaises(AssertionError):
+                        undo_m1(source, changed, packet)
+            for field in ("before_sha256", "after_sha256"):
+                for mutation in ("missing", "corrupt", "swapped"):
+                    altered = copy.deepcopy(packet)
+                    hashes = altered["stages"][index]["hashes"]
+                    if mutation == "missing":
+                        del hashes[field]
+                    elif mutation == "corrupt":
+                        hashes[field] = "0" * 64
+                    else:
+                        hashes["before_sha256"], hashes["after_sha256"] = hashes["after_sha256"], hashes["before_sha256"]
+                    with self.subTest(source=source, field=field, mutation=mutation), self.assertRaises(AssertionError):
+                        undo_m1(source, original, altered)
+            for mutation in ("missing-stage", "wrong-id", "wrong-source", "missing-edit", "changed-edit"):
+                altered = copy.deepcopy(packet)
+                altered_stage = altered["stages"][index]
+                if mutation == "missing-stage":
+                    altered["stages"].pop(index)
+                elif mutation == "wrong-id":
+                    altered_stage["id"] = "foreign"
+                elif mutation == "wrong-source":
+                    altered_stage["template"] = "cs/other.py"
+                elif mutation == "missing-edit":
+                    altered_stage["edits"].pop()
+                else:
+                    altered_stage["edits"][0]["before"] += "unreviewed"
+                with self.subTest(source=source, mutation=mutation), self.assertRaises(AssertionError):
+                    undo_m1(source, original, altered)
 
     def test_permission_stage_moves_draft_retire_to_ask_and_denies_raw_rpc(self):
         after = json.loads(before_mailbox(SETTINGS, self.current[SETTINGS]))["permissions"]
