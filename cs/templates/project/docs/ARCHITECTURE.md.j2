@@ -35,16 +35,18 @@ never in a rendered file).
 | SMS | {% if sms_enabled %}enabled, proxy Vonage via mrcall-desktop (env `SMS_BUSINESS_ID`){% else %}disabled{% endif %} |
 | Knobs | dedup {{ dedup_days }}d · triage `{{ cs_triage_mode }}` |
 | Time windows | {{ timezone }} · SMS hour {{ sms_hour }} · reminder_max {{ reminder_max }} |
-| Cron (declared intent) | `{{ cron_schedule }}` — cs-operator every 2h, business hours, weekdays. **Verify the live crontab: the schedule here is intent, not proof it is installed.** |
+{% set declared_cron = architecture_cron_schedule | default(cron_schedule) %}
+| Cron (declared intent) | {% if declared_cron %}`{{ declared_cron }}` — cs-operator.{% else %}Not declared (no nonblank string at `[cron].schedule`).{% endif %} **Verify the live crontab: the schedule here is intent, not proof it is installed.** |
 | Platform env layer | {% if platform_env_path %}via `{{ platform_env_path }}`{% else %}none (2-tuple loader: `~/.{{ company_slug }}-cs/.env` + repo `.env`){% endif %} |
 | Kernel pin | `cs-kernel@v{{ repo_kernel_version }}` (requirements.txt) |
 
-**Declared, not resolved.** Every cell above is stamped from `manifest.toml`,
-which is only one of six value layers — an env layer above it can override any
-of them, and a knob absent from the manifest falls back to a kernel default.
-Run **`cs config`** for the value actually IN FORCE and the file that declares
-it (it also flags anything declared in two places). Never act on a number read
-off this table.
+**Declared configuration.** For runtime fields in `Settings`, the manifest is
+one of six value layers. Env layers can override its values, and absent knobs
+fall back to kernel defaults. Run **`cs config`** for effective runtime values
+and their provenance (it also flags declarations in two places). The cron row
+reports the raw `[cron].schedule` declaration outside `Settings`, which
+`cs cron install` reads when installing the tick. Verify the installed crontab
+to establish the actual schedule.
 
 ## Outside this repo (referenced, never stamped)
 
@@ -138,7 +140,7 @@ mailbox found messages. Applicable history-gated sends refuse; fixed-template
 `campaign send-first` uses contact state instead of this gate. Incomplete history
 does not authorize drafting or dropping a triage candidate.
 
-### The pipeline (one daily run)
+### The pipeline (one scheduled run)
 
 1. **Worklist** — `cs plan`{% if producer_adapter == 'none' %} (reply-only — no producer wired; empty worklist){% else %}: ingest the `{{ producer_adapter }}` producer, self-filter (`SELF_UIDS`/`SELF_EMAILS`), suppression{% endif %}.
 2. **Dossier — MANDATORY before any contact** — `cs dossier <email>`: threads,
@@ -160,6 +162,54 @@ does not authorize drafting or dropping a triage candidate.
    `cs draft-send HANDLE` sends its current saved content after a human
    instruction. An authorized scheduled `cs reply-send` answers directly with a
    single delivery confirmed by Sent.
+
+### Scheduled assignment reads and colleague answers
+
+Draft-mode scheduled runs negotiate `scheduled_copy_reads: 1` for marked reads.
+With `scheduled_projection_parallelism: 4`, assignment projection allows up to
+four independent roots per supported engine and eight globally. Legacy and
+unmarked projections retain one per account and four globally. A failed parallel
+capability or token recheck falls back to sequential account reads when the prior
+worker has stopped. Unanswered work precedes fully covered roots in discovery's
+projection order, with assignment authority still checked for covered conversations.
+
+Set `[knobs].colleague_addresses` to a comma-separated roster of exact sender
+addresses. `CS_COLLEAGUE_ADDRESSES` overrides it. Pause and drain scheduled runs
+before enabling the roster. Mirror it in `COLLEAGUE_ADDRESSES` on every configured
+engine account. Before resuming, verify agreement with `cs config` and
+`settings.get`, and check `system.capabilities`. New scheduled replies with an
+active roster require `scheduled_colleague_answers: 1` and bind the normalized
+roster (sorted, trimmed, lower-case, unique addresses) in `colleague_roster_sha256`.
+The engine verifies the SHA-256 binding at admission and rechecks the pinned roster
+before the mailbox effect, holding mismatches as `colleague_roster_mismatch`
+without dispatch. An empty roster retains the ordinary sweep and admission.
+Recovery-only requests retain their original operation boundary.
+
+Discovery excludes roster senders as customers. The recent All Mail sweep of the
+operator's primary mailbox supplies colleague-answer evidence. Complete evidence
+of a later nonautomatic reply on the exact RFC root, directly referencing the latest
+customer Message-ID and addressing the customer in To or Cc, records `answered`
+under `courtesy` with author and date. Fully covered task and draft candidates
+take no scheduled place. Observed but unproved colleague mail remains in
+`colleague_review`.
+Tasks and drafts remain available to people. Later customer inbound reopens
+consideration subject to current authority. Post-sync automatic task closure
+requires the profile's own later nonautomatic reply and complete relevant mailbox sync.
+
+Review qualifies a ready or overtaken draft as `superseded` when the exact draft
+handle, RFC root, In-Reply-To and recipient match the source and colleague replies
+cover the latest inbound of every non-colleague To, Cc and Bcc recipient.
+Partial coverage preserves the existing verdict and every recipient. With an
+active roster, an incomplete primary-mailbox sweep leaves ready drafts visible
+with an evidence warning and a scheduled hold. The engine rechecks colleague
+answers before the scheduled draft effect (`scheduled_answered`).
+
+When later inbound reopens a closed assignment, copy-aware projections hold the
+conversation if required Sent ancestry or a recovered witness cannot be verified,
+or a Sent reply references newly uncovered inbound. A fresh discovery hold protects
+the same root across task and draft candidates (`fresh_discovery_hold`). Active
+takeover, incomplete ownership, duplicate and other reply guards still apply.
+The scheduled reply source must have a verified non-colleague sender.
 
 ### The two records the mailbox cannot hold
 
@@ -213,12 +263,12 @@ from prose.
 
 ## What this file cannot tell you
 
-Everything above is generated. This file is replaced wholesale by every
-`cs update`, so nothing hand-written survives in it — the engine-profile
+This is a generated file. `cs update` refreshes an unmodified stamp when its
+template changes. If local edits conflict with the new render, it asks whether
+to overwrite and defaults to keeping the local file. Keep the engine-profile
 provenance, what was authored into `company/customer-service-playbook.md` and
 `company/mailbox-identity.md`, the send boundary as it actually stands, the
-mechanisms that exist because something once went wrong, and the known gaps
-all live in
+mechanisms that exist because something once went wrong, and the known gaps in
 [`company/clone-notes.md`](../company/clone-notes.md), which the kernel creates
 once and then never touches. Read it next; it is the half of this clone that
 no template can derive.

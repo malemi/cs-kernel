@@ -32,6 +32,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from difflib import unified_diff
 from pathlib import Path
 
@@ -71,6 +72,19 @@ def _retire_generated_commands(clone_root: Path) -> int:
     return removed
 
 
+def _declared_cron_schedule(clone_root: Path) -> str | None:
+    """Read the schedule for architecture prose, including absent declarations."""
+    try:
+        with (clone_root / "manifest.toml").open("rb") as manifest:
+            cron = tomllib.load(manifest).get("cron")
+    except (OSError, ValueError):
+        return None
+    schedule = cron.get("schedule") if isinstance(cron, dict) else None
+    if not isinstance(schedule, str):
+        return None
+    return schedule.strip() or None
+
+
 def _render_vars(clone_root: Path, init_data: dict) -> dict:
     """The variables today's templates render against, for THIS clone.
 
@@ -97,6 +111,9 @@ def _render_vars(clone_root: Path, init_data: dict) -> dict:
         if value is None or value == "":
             continue
         merged[key] = value
+    # Architecture describes the current raw manifest declaration, including
+    # absence. The original cron_schedule still belongs to the frozen render.
+    merged["architecture_cron_schedule"] = _declared_cron_schedule(clone_root)
     merged.pop("dest_dir", None)  # runtime-only; never a template var
     return merged
 

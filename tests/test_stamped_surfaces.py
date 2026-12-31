@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""What every clone actually receives: one shared preamble, and no Italian.
+"""What every clone actually receives: shared prose and accurate contracts.
 
-Two independent properties of the stamped surfaces, gated together because both
-are about the RENDER rather than the source.
+These properties are about the rendered output of both stamping paths.
 
 **The preamble is one text, included three times.** `.claude/skills/cs-review`
 and the `cs-triage-mail` / `cs-operator` skills all open by framing the agent as
@@ -43,9 +42,13 @@ Asserted here:
      out denied in the stamped `bin/cs_operator_cron.sh`, in every spelling.
   E. Nothing Italian survives in the rendered `.claude/` tree stamped from the
      DEFAULT manifest, nor in `cs review`'s digest.
+  F. Both stamping paths describe scheduled assignment and colleague-answer
+     contracts. A refresh reports the actual declaration, including absent or
+     malformed schedules, while the wizard still stamps its original defaults.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -54,6 +57,7 @@ import sys
 import tempfile
 import tomllib
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -130,6 +134,9 @@ BASE = dict(
     operator_voice=project_init.DEFAULT_OPERATOR_VOICE,
     local_scripts_cron_denied=[],
 )
+DAILY = {**BASE, "cron_schedule": "0 8 * * *", "repo_docs_shape": "as-built",
+         "accounts": {"support": "UID123", "peer": "UID999"},
+         "colleague_addresses": "peer@example.test"}
 
 fails = 0
 
@@ -204,6 +211,57 @@ def _fanout_contract(clone: Path, label: str) -> None:
         for host in (".agents", ".opencode"):
             check((clone / host / f"skills/{skill}/SKILL.md").read_bytes() == canonical,
                   f"[{label}] {host} receives the same updated {skill} decisions")
+
+
+def _architecture_contract(clone: Path, label: str, config: dict, checksums: dict) -> None:
+    rel = "docs/ARCHITECTURE.md"
+    raw = (clone / rel).read_bytes()
+    architecture = raw.decode()
+    prose = " ".join(architecture.split())
+    schedule = config["cron_schedule"]
+    if schedule is None:
+        expected = "Not declared (no nonblank string at `[cron].schedule`)."
+    else:
+        check(tomllib.loads((clone / "manifest.toml").read_text())["cron"]["schedule"] == schedule,
+              f"[{label}] fixture declares its schedule")
+        expected = f"`{schedule}` — cs-operator."
+    row = next(line for line in architecture.splitlines() if line.startswith("| Cron (declared intent) |"))
+    check(row == f"| Cron (declared intent) | {expected} "
+          "**Verify the live crontab: the schedule here is intent, not proof it is installed.** |",
+          f"[{label}] architecture must reflect the manifest schedule exactly: {row}")
+    print(f"  [{label}] {row}")
+    check(("mother clone" in architecture) == (config["repo_docs_shape"] == "generic"),
+          f"[{label}] architecture uses the intended document shape")
+    check("### The pipeline (one scheduled run)" in architecture
+          and "one daily run" not in architecture,
+          f"[{label}] pipeline describes one scheduled run")
+    for contract in (
+        "`scheduled_copy_reads: 1`", "`scheduled_projection_parallelism: 4`",
+        "four independent roots per supported engine and eight globally",
+        "one per account and four globally", "sequential account reads",
+        "Unanswered work precedes fully covered roots",
+        "`[knobs].colleague_addresses`", "`CS_COLLEAGUE_ADDRESSES`",
+        "`COLLEAGUE_ADDRESSES`", "`scheduled_colleague_answers: 1`",
+        "`colleague_roster_sha256`", "SHA-256 binding at admission", "before the mailbox effect",
+        "`colleague_roster_mismatch`", "empty roster", "Recovery-only",
+        "latest customer Message-ID", "`courtesy`", "`colleague_review`",
+        "Fully covered task and draft candidates take no scheduled place",
+        "Tasks and drafts remain available to people", "profile's own later nonautomatic reply",
+        "`superseded`", "every non-colleague To, Cc and Bcc recipient",
+        "Partial coverage preserves the existing verdict and every recipient",
+        "operator's primary mailbox supplies colleague-answer evidence",
+        "incomplete primary-mailbox sweep leaves ready drafts visible with an evidence warning and a scheduled hold",
+        "`scheduled_answered`",
+        "Later customer inbound reopens consideration subject to current authority",
+        "Sent ancestry or a recovered witness cannot be verified",
+        "`fresh_discovery_hold`", "Active takeover", "incomplete ownership", "duplicate",
+        "verified non-colleague sender",
+        "raw `[cron].schedule` declaration outside `Settings`",
+        "defaults to keeping the local file",
+    ):
+        check(contract in prose, f"[{label}] architecture describes {contract}")
+    check(checksums.get(rel) == "sha256:" + hashlib.sha256(raw).hexdigest(),
+          f"[{label}] architecture bytes agree with the stamped checksum")
 
 
 # ---------------------------------------------------------------------- A
@@ -318,6 +376,29 @@ def _init_render() -> None:
 
         project_init.install_agent_surfaces(dest)
         _fanout_contract(dest, "init")
+        _architecture_contract(dest, "init weekday", BASE, checksums)
+
+        daily = Path(td) / "daily-cs"
+        ok, checksums = project_init.render_templates(dict(DAILY), TPL, daily)
+        check(ok, "cs init renders the daily, multi-account manifest")
+        _architecture_contract(daily, "init daily", DAILY, checksums)
+
+        # A re-run of the wizard retains its established default schedule.
+        # The documentation describes the manifest that the wizard writes.
+        existing = project_init.load_existing_config(daily)
+        with (
+            patch.object(project_init, "descriptor_candidates", return_value=[]),
+            patch("builtins.input", side_effect=["", "", "", "", "", str(daily), "y"]),
+        ):
+            restamp = project_init.collect_config(existing=existing)
+        ok, checksums = project_init.render_templates(restamp, TPL, daily)
+        check(ok, "cs init restamps the existing daily manifest")
+        check(restamp["cron_schedule"] == project_init.DEFAULT_CRON_SCHEDULE,
+              "cs init retains its default schedule on re-initialization")
+        _architecture_contract(daily, "init daily restamp",
+                               {**DAILY, "cron_schedule": project_init.DEFAULT_CRON_SCHEDULE}, checksums)
+        print(f"  [init daily restamp] manifest schedule reset from {DAILY['cron_schedule']!r} "
+              f"to {restamp['cron_schedule']!r} (existing wizard behavior)")
 
         manifest = (dest / "manifest.toml").read_text()
         check(f'operator_voice = "{project_init.DEFAULT_OPERATOR_VOICE}"' in manifest,
@@ -342,6 +423,57 @@ def _kernel_digest_is_english() -> None:
 
 
 # ------------------------------------------------------------------ C + D
+
+def _cron_declaration_updates(clone: Path, env: dict, config: dict) -> None:
+    """Refresh an existing stamp after editing only the manifest cron declaration."""
+    manifest_path = clone / "manifest.toml"
+    ledger_path = clone / "template-manifest.json"
+    original = manifest_path.read_text()
+    before_cron, remainder = original.split("[cron]\n", 1)
+    _, after_cron = remainder.split("[env]\n", 1)
+    without_cron = before_cron + "[env]\n" + after_cron
+    cases = (
+        ("non-table cron", 'cron = "legacy"\n' + without_cron),
+        ("missing cron table", without_cron),
+        ("missing schedule", before_cron + '[cron]\ncomment = "fixture"\n' + "[env]\n" + after_cron),
+        ("blank schedule", before_cron + '[cron]\nschedule = ""\n' + "[env]\n" + after_cron),
+        ("whitespace schedule", before_cron + '[cron]\nschedule = "   "\n' + "[env]\n" + after_cron),
+        ("non-string schedule", before_cron + '[cron]\nschedule = 123\n' + "[env]\n" + after_cron),
+    )
+    init_data = json.loads(ledger_path.read_text())["init_data"]
+    paths = (".claude/settings.json", "bin/cs_operator_cron.sh")
+    surfaces = {rel: (clone / rel).read_bytes() for rel in paths}
+    for label, manifest in cases:
+        manifest_path.write_text(manifest)
+        proc = subprocess.run([sys.executable, "-m", "cs", "update"], cwd=clone,
+                              env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        check(proc.returncode == 0 and "failed to render" not in proc.stderr,
+              f"[{label}] update must render and exit 0:\n{proc.stdout}{proc.stderr}")
+        ledger = json.loads(ledger_path.read_text())
+        unchanged = (manifest_path.read_text() == manifest
+                     and ledger["init_data"] == init_data
+                     and all((clone / rel).read_bytes() == data for rel, data in surfaces.items()))
+        check(unchanged, f"[{label}] manifest, frozen config, settings and cron wrapper stay intact")
+        print(f"  [update {label}] cron={tomllib.loads(manifest).get('cron')!r}; "
+              f"exit={proc.returncode}; operational inputs unchanged={unchanged}")
+        _architecture_contract(clone, f"update {label}", {**config, "cron_schedule": None},
+                               ledger["file_checksums"])
+
+    # A local edit still follows the ordinary overwrite decision when the
+    # rendered declaration changes. EOF keeps local bytes and the old ledger.
+    architecture = clone / "docs/ARCHITECTURE.md"
+    old_checksum = ledger["file_checksums"]["docs/ARCHITECTURE.md"]
+    local = architecture.read_bytes() + b"\nLocal architecture note.\n"
+    architecture.write_bytes(local)
+    manifest_path.write_text(original)
+    proc = subprocess.run([sys.executable, "-m", "cs", "update"], cwd=clone,
+                          env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    kept = architecture.read_bytes() == local
+    check(proc.returncode == 0 and "docs/ARCHITECTURE.md: modified locally AND template changed" in proc.stdout
+          and kept and json.loads(ledger_path.read_text())["file_checksums"]["docs/ARCHITECTURE.md"] == old_checksum,
+          "architecture conflict defaults to keeping local bytes and checksum")
+    print(f"  [update architecture conflict] exit={proc.returncode}; local bytes kept={kept}")
+
 
 def _update_render() -> None:
     """A REAL `cs update`, against a clone frozen before either change."""
@@ -383,8 +515,8 @@ def _update_render() -> None:
                   f"— running the update leg from the source tree (tests/run.sh "
                   f"runs it from the fresh venv, which is what gates packaging)")
 
-        for label, declared in (("no voice declared", None),
-                                ("voice declared", "Klingon, ceremonial")):
+        for label, declared, config in (("no voice declared", None, BASE),
+                                        ("voice declared", "Klingon, ceremonial", DAILY)):
             clone = Path(td, f"clone-{len(label)}-{declared is not None}")
             clone.mkdir()
             # An EXISTING clone: init_data frozen before EITHER template-only
@@ -392,12 +524,13 @@ def _update_render() -> None:
             # previous tag. Both must come off the manifest, not the freeze.
             frozen = {k: v for k, v in BASE.items()
                       if k not in ("operator_voice", "local_scripts_cron_denied", "operator_workset_limit")}
+            frozen["repo_docs_shape"] = config["repo_docs_shape"]
             (clone / "template-manifest.json").write_text(json.dumps({
                 "template_version": "1", "init_data": frozen, "file_checksums": {},
             }))
             manifest = project_init.build_jinja_env(TPL).get_template(
                 "manifest.toml.j2").render(
-                    **{**BASE, "local_scripts_cron_denied": [SAMPLE_SCRIPT]})
+                    **{**config, "local_scripts_cron_denied": [SAMPLE_SCRIPT]})
             if declared:
                 manifest = manifest.replace(
                     f'operator_voice = "{project_init.DEFAULT_OPERATOR_VOICE}"',
@@ -420,6 +553,8 @@ def _update_render() -> None:
             out = proc.stdout + proc.stderr
             check(proc.returncode == 0,
                   f"[{label}] cs update must exit 0, got {proc.returncode}:\n{out}")
+            check((clone / "manifest.toml").read_text() == manifest,
+                  f"[{label}] cs update preserves the clone's manifest")
             for rel in SURFACES:
                 check(f"failed to render {rel}" not in out,
                       f"[{label}] cs update must render {rel} — a loader-less "
@@ -432,6 +567,8 @@ def _update_render() -> None:
                       f"stamp without re-running cs init ({rel})")
 
             _fanout_contract(clone, f"update {label}")
+            checksums = json.loads((clone / "template-manifest.json").read_text())["file_checksums"]
+            _architecture_contract(clone, f"update {label}", config, checksums)
 
             capabilities = clone / ".claude/skills/cs-bootstrap/SKILL.md"
             check(capabilities.is_file(), f"[{label}] update adds bootstrap skill")
@@ -497,6 +634,9 @@ def _update_render() -> None:
                           f"denied in the stamped wrapper as `{cmd}` — a spelling "
                           f"the tick can type and the deny list does not carry is "
                           f"an open door")
+
+            if config is DAILY:
+                _cron_declaration_updates(clone, env, config)
 
 
 _one_canonical_text()

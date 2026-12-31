@@ -19,6 +19,8 @@ would prevent. Delete an entry as the enforcement lands.
   phrase "every 2h, business hours, weekdays" to any rendered schedule. Render the
   declared schedule accurately and retain the instruction to verify the installed
   crontab. Verify both clone renders against the runtime and draft contracts.
+  The template repair passes fixture rendering. Close this item after Release 1's
+  installation checks on both clones.
 
 - [ ] **Read-proof capture gaps remain.** Discovered: 2026-12-24. Individual
   failed or refused reads are run notices in the ordinary Claude judge, subject
