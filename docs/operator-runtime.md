@@ -130,7 +130,7 @@ records its diagnostic contract; current filesystem adoption is covered by the
 It uses a nonblocking exclusive lock on `<state_dir>/analysis.lock` for the whole
 job and appends its output to `analysis.log`. `cs analysis uninstall` removes
 the entry. A scheduled agent cannot run these commands or `cs analysis run`.
-The subscription clone enables this job. The API-key clone leaves it off.
+The subscription clone's manifest enables this job, and the API-key clone leaves it off. Whether the cron entry is installed at the moment is a fact of the [living context](active-context.md).
 
 The job connects through the clone's authenticated engine session. The engine's
 `preparation.external_start`, `preparation.external_next` and
