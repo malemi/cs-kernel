@@ -423,6 +423,25 @@ age, instead of being handed out as work);
 **standing rules**: `instructions` (preview compiled company rules;
 `--commit` publishes them through the engine); **plumbing**: `rpc`, `project`.
 
+The mailbox owner can run `cs history --sent-inventory --json` for a read-only
+inventory of the entire primary Sent folder. The command accepts neither an
+email argument nor `--account`, and scheduled agents cannot run it. Exit 0
+and `complete: true` mean the initial and final Sent folder designation,
+UIDVALIDITY, UIDNEXT and UID inventories agree, with no membership or UID state
+change observed in the IMAP responses through session close. The JSON names `owner`,
+`folder`, `uidvalidity` and `uidnext`. Compare UIDNEXT between inventories as well
+as the UIDs and header hashes, because an append followed by an expunge can
+leave the UID set unchanged.
+Its UID-ordered `rows` contain `uid`, `message_id`, `date`, `from`, `to`, `cc`,
+`bcc` and `header_sha256` for the exact fetched header literal. An empty folder
+is a successful empty inventory. Exit 3 means the read failed or
+the inventory changed. `identity_complete: false` and per-row `identity_gaps`
+flag unreadable historical identities even when UID coverage is complete. A
+correctly framed empty header literal retains its UID and SHA-256 with identity
+gaps. An identity gap prevents a claim of absence based on that identity. Visible Bcc
+headers provide no assurance about hidden envelope recipients. Keep the
+inventory private.
+
 ### Company thread assignments
 
 `cs assignment status`, `preview`, `export` and `commit` consume the engine's

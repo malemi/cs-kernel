@@ -21,11 +21,13 @@ every message in somebody else's mailbox, so they stay single-mailbox.
 from __future__ import annotations
 
 import email
+import hashlib
 import imaplib
 import re
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-from email import policy
-from email.utils import getaddresses, parseaddr, parsedate_to_datetime
+from email import _header_value_parser, policy
+from email.utils import format_datetime, getaddresses, parseaddr, parsedate_to_datetime
 from html.parser import HTMLParser
 
 from .config import Settings
@@ -71,22 +73,50 @@ class SearchFailed(Exception):
     """A header SEARCH was refused, so matching messages could not be read."""
 
 
-def _fetch_headers(M, ids, chunk: int = 200, *, provider_identity: bool = False, colleague_sweep=False):
+_HEADER_FIELDS = "DATE FROM TO CC BCC SUBJECT MESSAGE-ID REFERENCES IN-REPLY-TO"
+
+
+def _strict_header_literals(data, batch):
+    """Bind imaplib's literal tuple and separate FETCH response trailer."""
+    if len(data) % 2:
+        raise ChunkFetchFailed("incomplete header FETCH response")
+    fields = sorted(_HEADER_FIELDS.encode().split())
+    for part, trailer in zip(data[::2], data[1::2]):
+        if (not isinstance(part, tuple) or len(part) != 2 or not isinstance(part[0], bytes)
+                or not isinstance(part[1], bytes) or not isinstance(trailer, bytes)):
+            raise ChunkFetchFailed("invalid header FETCH literal")
+        prefix = re.fullmatch(
+            rb"[1-9][0-9]*\s+\((?:UID\s+([1-9][0-9]*)\s+)?BODY\[HEADER\.FIELDS\s+\(([^()]*)\)\]\s+\{([0-9]+)\}",
+            part[0], re.I,
+        )
+        suffix = re.fullmatch(rb"(?:\s+UID\s+([1-9][0-9]*))?\)", trailer, re.I)
+        if (not prefix or not suffix or bool(prefix[1]) == bool(suffix[1])
+                or (prefix[1] or suffix[1]) not in batch
+                or sorted(prefix[2].upper().split()) != fields or int(prefix[3]) != len(part[1])):
+            raise ChunkFetchFailed("header FETCH literal identity is invalid")
+        yield part[0] + trailer, part[1]
+
+
+def _fetch_headers(M, ids, chunk: int = 200, *, provider_identity: bool = False,
+                   colleague_sweep=False, strict_provider_identity=False):
     """Batch BODY.PEEK header FETCH over a list of UID byte-strings, yielding
     parsed email.message objects. One FETCH per `chunk` UIDs (not one per UID) —
     the bulk path. Read-only (PEEK).
 
-    Raises `ChunkFetchFailed` if any chunk comes back non-OK."""
+    Raises `ChunkFetchFailed` if any chunk comes back non-OK. Strict provider
+    identity also requires one literal per requested UID and hashes that literal."""
     out = []
-    if colleague_sweep and (len(set(ids)) != len(ids) or any(not uid.isdigit() for uid in ids)):
-        raise ChunkFetchFailed("invalid sweep UID inventory")
+    provider_identity = provider_identity or strict_provider_identity
+    require_coverage = colleague_sweep or strict_provider_identity
+    if require_coverage and (len(set(ids)) != len(ids) or any(not uid.isdigit() for uid in ids)):
+        raise ChunkFetchFailed("invalid sweep UID inventory" if colleague_sweep else "invalid header UID inventory")
     for i in range(0, len(ids), chunk):
         batch = ids[i : i + chunk]
         typ, data = M.uid(
             "FETCH",
             b",".join(batch),
             ("(UID X-GM-LABELS " if colleague_sweep else "(UID " if provider_identity else "(")
-            + "BODY.PEEK[HEADER.FIELDS (DATE FROM TO CC BCC SUBJECT MESSAGE-ID REFERENCES IN-REPLY-TO"
+            + "BODY.PEEK[HEADER.FIELDS (" + _HEADER_FIELDS
             + (" AUTO-SUBMITTED X-AUTOREPLY X-AUTORESPOND X-AUTO-RESPONSE-SUPPRESS PRECEDENCE RETURN-PATH X-FAILED-RECIPIENTS CONTENT-TYPE X-MS-EXCHANGE-GENERATED-MESSAGE-SOURCE" if colleague_sweep else "") + ")])",
         )
         if typ != "OK" or not data:
@@ -94,8 +124,9 @@ def _fetch_headers(M, ids, chunk: int = 200, *, provider_identity: bool = False,
                 f"a batched header FETCH over {len(batch)} message(s) returned "
                 f"{typ!r} — those messages were not read"
             )
-        for part in data:
-            if isinstance(part, tuple) and part[1]:
+        parts = _strict_header_literals(data, batch) if strict_provider_identity else data
+        for part in parts:
+            if isinstance(part, tuple) and (part[1] or strict_provider_identity):
                 header = email.message_from_bytes(part[1], policy=policy.default)
                 metadata = part[0] or b""
                 if colleague_sweep:
@@ -107,9 +138,18 @@ def _fetch_headers(M, ids, chunk: int = 200, *, provider_identity: bool = False,
                     uids = re.findall(rb"\bUID\s+(\d+)\b", metadata, re.I)
                     header._provider_uid = (uids[0].decode() if len(uids) == 1
                                             and uids[0] in batch else None)
+                if strict_provider_identity:
+                    header._header_sha256 = hashlib.sha256(part[1]).hexdigest()
+                    header._provider_sequence = int(metadata.split(None, 1)[0])
+                    header._header_literal_shape = (
+                        (part[1] in (b"", b"\r\n", b"\n") or part[1].endswith((b"\r\n\r\n", b"\n\n")))
+                        and not header.get_payload()
+                        and all(name.upper() in _HEADER_FIELDS.split() for name in header.keys())
+                    )
                 out.append(header)
-    if colleague_sweep and (len(out) != len(ids) or {h._provider_uid for h in out} != {uid.decode() for uid in ids}):
-        raise ChunkFetchFailed("sweep header UID coverage is incomplete or ambiguous")
+    if require_coverage and (len(out) != len(ids) or {h._provider_uid for h in out} != {uid.decode() for uid in ids}):
+        raise ChunkFetchFailed("sweep header UID coverage is incomplete or ambiguous" if colleague_sweep
+                               else "header UID coverage is incomplete or ambiguous")
     return out
 
 
@@ -179,15 +219,258 @@ def headers_for_addresses_on(M, addrs, key: str, flag: str, default: str,
     return out
 
 
-def _find_folder(M, flag: str, default: str) -> str:
+def _find_folder(M, flag: str, default: str, *, strict=False) -> str:
     """Folder carrying a given special-use flag (locale-proof), e.g. \\Sent, \\All."""
     typ, data = M.list()
+    matches = []
+    seen = set()
     if typ == "OK":
         for raw in data or []:
             line = raw.decode(errors="replace") if isinstance(raw, bytes) else raw
-            if flag in line.lower() and '"' in line:
+            if strict:
+                match = re.fullmatch(
+                    r'\(([^)]*)\)\s+(?:"(?:\\.|[^"\\])*"|NIL)\s+("(?:\\.|[^"\\])*"|[^\s"(){}\\]+)',
+                    line or "", re.I,
+                )
+                if not match:
+                    raise SearchFailed("malformed special-use folder LIST")
+                name = match[2].removeprefix('"').removesuffix('"')
+                if name in seen:
+                    raise SearchFailed("ambiguous folder LIST contains a duplicate name")
+                seen.add(name)
+                flags = set(match[1].lower().split())
+                if flag in flags:
+                    if (not name or any(char in name for char in '"\\\r\n')
+                            or flags & {"\\noselect", "\\nonexistent"}):
+                        raise SearchFailed("invalid special-use folder name")
+                    matches.append(name)
+            elif flag in line.lower() and '"' in line:
                 return line.rsplit('"', 2)[-2]
+    if strict:
+        if typ != "OK" or len(matches) != 1:
+            raise SearchFailed("special-use folder LIST failed or was ambiguous")
+        return matches[0]
     return default
+
+
+@contextmanager
+def _observe_sent_inventory_responses(M):
+    """Retain state response codes that imaplib's case-sensitive parser drops."""
+    if not isinstance(M, imaplib.IMAP4):
+        # Protocol doubles may supply the already-parsed response buffer.
+        yield
+        return
+    original = M._get_response
+
+    def receive():
+        line = original()
+        match = re.match(rb"\S+[ \t]+(OK|NO|BAD|BYE)[ \t]+\[[ \t]*([A-Za-z-]+)(?=[ \t\]]|$)", line or b"", re.I)
+        if match and match[2].upper() in (b"UIDVALIDITY", b"UIDNEXT", b"UIDNOTSTICKY", b"CLOSED", b"READ-WRITE"):
+            kind = match[2].upper().decode()
+            value = re.match(rb"(?: ([^\]]*))?\]", line[match.end():])
+            if not value:
+                M._append_untagged(kind, b"")  # malformed state evidence must fail validation
+            elif not re.match(rb"\S+ (?:OK|NO|BAD) \[[A-Z-]+(?=[ \]]|$)", line):
+                M._append_untagged(kind, value[1])
+        return line
+
+    M._get_response = receive
+    try:
+        yield
+    finally:
+        M._get_response = original
+
+
+def _check_sent_inventory_changes(M, validity, uidnext, count):
+    # response() consumes buffered unsolicited responses without issuing a command.
+    # SELECT clears that buffer, so inspect it before reselection and after logout.
+    for kind, expected in (("EXPUNGE", None), ("VANISHED", None), ("CLOSED", None),
+                           ("READ-WRITE", None), ("UIDNOTSTICKY", None), ("STATUS", None), ("LIST", None),
+                           ("FETCH", None), ("SEARCH", None), ("ESEARCH", None), ("EXISTS", count),
+                           ("UIDVALIDITY", validity), ("UIDNEXT", uidnext)):
+        typ, data = M.response(kind)
+        if typ != kind or (data != [None] and (
+                not data or expected is None or any(value != expected for value in data))):
+            raise SearchFailed(f"Sent mailbox changed during read ({kind})")
+    typ, recent = M.response("RECENT")
+    if typ != "RECENT" or (recent != [None] and (
+            not recent or any(not _valid_count(value) or int(value) > int(count) for value in recent))):
+        raise SearchFailed("Sent RECENT count contradicts selected EXISTS")
+
+
+def sent_inventory_on(M) -> dict:
+    """Stable whole-Sent evidence from the primary mailbox's read-only session."""
+    folder = _find_folder(M, "\\sent", "[Gmail]/Sent Mail", strict=True)
+
+    def snapshot():
+        typ, count = M.select(f'"{folder}"', readonly=True)
+        if typ != "OK" or not count or len(count) != 1 or not _valid_count(count[0]):
+            raise SearchFailed("Sent SELECT failed or returned an invalid count")
+        validity, uidnext = (_inventory_uid_response(M, kind) for kind in ("UIDVALIDITY", "UIDNEXT"))
+        _check_sent_inventory_changes(M, validity, uidnext, count[0])
+        typ, data = M.uid("SEARCH", None, "ALL")
+        _check_sent_inventory_changes(M, validity, uidnext, count[0])
+        if typ != "OK" or not data or len(data) != 1 or not isinstance(data[0], bytes):
+            raise SearchFailed("Sent SEARCH ALL failed or malformed")
+        ids = data[0].split()
+        if (len(set(ids)) != len(ids) or any(not _valid_uid(uid) for uid in ids)
+                or count != [str(len(ids)).encode()]):
+            raise SearchFailed("Sent UID inventory invalid or disagrees with SELECT count")
+        ids = sorted(ids, key=int)
+        if ids and int(uidnext) <= int(ids[-1]):
+            raise SearchFailed("Sent UIDNEXT does not exceed highest UID")
+        return validity, uidnext, ids
+
+    validity, uidnext, ids = snapshot()
+    headers = _fetch_headers(M, ids, strict_provider_identity=True)
+    count = str(len(ids)).encode()
+    _check_sent_inventory_changes(M, validity, uidnext, count)
+    if snapshot() != (validity, uidnext, ids):
+        raise SearchFailed("Sent UIDVALIDITY, UIDNEXT or UID inventory changed during read")
+    if _find_folder(M, "\\sent", "[Gmail]/Sent Mail", strict=True) != folder:
+        raise SearchFailed("Sent special-use folder changed during read")
+    _check_sent_inventory_changes(M, validity, uidnext, count)
+    headers.sort(key=lambda h: int(h._provider_uid))
+    if any(h._provider_sequence != position for position, h in enumerate(headers, 1)):
+        raise ChunkFetchFailed("Sent header FETCH sequence disagrees with UID inventory")
+    rows = [_sent_inventory_row(h) for h in headers]
+    return {"folder": folder, "uidvalidity": validity.decode(), "uidnext": uidnext.decode(),
+            "rows": rows, "complete": True,
+            "identity_complete": all(not row["identity_gaps"] for row in rows)}
+
+
+def _valid_uid(value):
+    return isinstance(value, bytes) and re.fullmatch(rb"[1-9][0-9]{0,9}", value) and int(value) <= 4294967295
+
+
+def _valid_count(value):
+    return isinstance(value, bytes) and re.fullmatch(rb"[0-9]{1,10}", value) and int(value) <= 4294967295
+
+
+def _inventory_uid_response(M, kind):
+    typ, data = M.response(kind)
+    if typ != kind or not data or len(data) != 1 or not _valid_uid(data[0]):
+        raise SearchFailed(f"Sent {kind} missing or invalid")
+    return data[0]
+
+
+def _inventory_date(raw):
+    """Validate the entire RFC date before the permissive datetime parser."""
+    raw = re.sub(r"\r?\n(?=[ \t])", "", raw)
+    parts = []
+    while "(" in raw:
+        text, _, rest = raw.partition("(")
+        comment, raw = _header_value_parser.get_comment("(" + rest)
+        if comment.all_defects:
+            return None
+        parts.append(text + " ")
+    text = re.sub(r"[ \t]+", " ", "".join(parts) + raw).strip(" ")
+    match = re.fullmatch(
+        r"(?:(Mon|Tue|Wed|Thu|Fri|Sat|Sun) *, *)?[0-9]{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) "
+        r"(?:19[0-9]{2}|[2-9][0-9]{3}) [0-9]{2}:[0-9]{2}(?::[0-9]{2})? ([+-][0-9]{4}|UT|GMT|[ECMP][SD]T)", text, re.I,
+    )
+    if not match:
+        return None
+    zone = match[2]
+    if zone[0] in "+-" and (int(zone[1:3]) >= 24 or int(zone[3:]) >= 60):
+        return None
+    date = parsedate_to_datetime(text)
+    if match[1] and match[1].lower() != ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[date.weekday()]:
+        return None
+    return format_datetime(date)
+
+
+def _inventory_message_id(value):
+    value = re.sub(r"\r?\n(?=[ \t])", "", value)
+    if value and value[0] in " \t(":
+        comment, value = _header_value_parser.get_cfws(value)
+        if comment.all_defects:
+            return None
+    msg_id, rest = _header_value_parser.get_msg_id(value)
+    if rest or msg_id.all_defects:
+        return None
+    identifier = "".join(str(token) for token in msg_id if token.token_type != "cfws")
+    return identifier if value.startswith(identifier) else None
+
+
+def _empty_bcc(value):
+    value = re.sub(r"\r?\n(?=[ \t])", "", value)
+    if not value:
+        return True
+    comment, rest = _header_value_parser.get_cfws(value)
+    return not rest and not comment.all_defects
+
+
+def _addr_spec_tokens(token, inside=False):
+    kind = token.token_type
+    if kind in ("cfws", "comment"):
+        return
+    inside = inside or kind == "addr-spec"
+    if inside:
+        yield kind
+    if isinstance(token, list):
+        for child in token:
+            yield from _addr_spec_tokens(child, inside)
+
+
+def _address_identity_rewritten(value, raw):
+    """Detect address syntax that the permissive RFC parser silently rewrites."""
+    kinds = set(_addr_spec_tokens(value._parse_tree))
+    if "encoded-word" in kinds:
+        return True  # RFC encoded words are allowed in display names, not addr-specs
+    if "domain-literal" not in kinds or "\\" not in raw:
+        return False
+    raw = re.sub(r"\r?\n(?=[ \t])", "", raw)
+    # Skip quoted local parts, comments and encoded display names. The parser
+    # silently removes quoted pairs in domain literals, losing the exact address.
+    while match := re.search(r'=\?[^?\s]+\?[bBqQ]\?[^?]*\?=|[("\[]', raw):
+        raw = raw[match.start():]
+        token = match[0]
+        if token == "(":
+            _, raw = _header_value_parser.get_comment(raw)
+        elif token == '"':
+            _, raw = _header_value_parser.get_bare_quoted_string(raw)
+        elif token == "[":
+            domain, close, raw = raw.partition("]")
+            if not close or "\\" in domain:
+                return True
+        else:
+            raw = raw[len(token):]
+    return False
+
+
+def _sent_inventory_row(header):
+    gaps = ["header_parse_defects"] if header.defects else []
+    if not header._header_literal_shape:
+        gaps.append("header_literal_shape")
+    row = {"uid": header._provider_uid, "header_sha256": header._header_sha256, "identity_gaps": gaps}
+    for field in ("message_id", "date", "from", "to", "cc", "bcc"):
+        try:
+            name = field.replace("_", "-")
+            raw_values = [value for key, value in header.raw_items() if key.lower() == name]
+            if field in ("date", "message_id"):
+                parse = _inventory_date if field == "date" else _inventory_message_id
+                row[field] = parse(raw_values[0]) if len(raw_values) == 1 else None
+                if row[field] is None:
+                    gaps.append(field)
+                continue
+            if field == "bcc" and len(raw_values) == 1 and _empty_bcc(raw_values[0]):
+                row[field] = ""
+                continue
+            values = header.get_all(name, [])
+            if len(values) == 1 and not values[0].defects and _address_identity_rewritten(values[0], raw_values[0]):
+                gaps.append(field)
+                row[field] = None
+                continue
+            if (len(values) > 1 or any(value.defects for value in values)
+                    or (field == "from" and (not values or len(values[0].addresses) != 1))
+                    or (field in ("to", "cc") and values and not values[0].groups)):
+                gaps.append(field)
+            row[field] = str(values[0]) if len(values) == 1 else None
+        except Exception:  # malformed historical header may fail lazy RFC decoding
+            gaps.append(field)
+            row[field] = None
+    return row
 
 
 def _hdr(M, uid: bytes):

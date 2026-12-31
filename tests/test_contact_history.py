@@ -62,14 +62,17 @@ raise the REAL exception types.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import imaplib
 import io
 import json
 import os
 import tempfile
+import unittest
 from email.utils import format_datetime
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from cs import cli
 from cs import config as config_mod
@@ -876,6 +879,576 @@ def _test_merged_skip_union_and_distinct_denominator() -> None:
     assert "1 of 2 mailbox(es) read" in fan.scope_line()
 
 
+class SentInventoryIMAP(FakeIMAP):
+    """Whole-folder protocol, with independently faultable selection, search and literals."""
+
+    def __init__(self, host, port, records, fault):
+        super().__init__(host, port)
+        self.records = records
+        self.positions = {uid: position for position, uid in enumerate(sorted(records, key=int), 1)}
+        self.fault = fault
+        self.selections = 0
+        self.searches = 0
+        self.pending_responses = {}
+
+    def list(self):
+        if self.fault == "list_failed":
+            return "NO", [None]
+        if self.fault == "ambiguous_folder":
+            return "OK", [b'(\\Sent) "/" "Special/Outgoing"', b'(\\Sent) "/" "Other/Outgoing"']
+        if self.fault == "malformed_folder":
+            return "OK", [b'(\\Sent) "/" "Special/Outgoing']
+        if self.fault == "malformed_additional_folder":
+            return "OK", [b'(\\Sent) "/" "Special/Outgoing"', b'(\\Sent) "/" "Other/Outgoing']
+        return "OK", [b'(\\HasNoChildren \\Sent) "/" "Special/Outgoing"']
+
+    def select(self, folder, readonly=True):
+        assert readonly and folder == '"Special/Outgoing"'
+        self.selections += 1
+        self.pending_responses.clear()
+        if self.fault == "select_failed" or (self.fault == "reselect_failed" and self.selections == 2):
+            return "NO", [None]
+        count = [str(len(self.records)).encode()]
+        self.pending_responses["EXISTS"] = count
+        if self.fault == "invalid_validity":
+            validity = [b"0"]
+        elif self.fault == "ambiguous_validity":
+            validity = [b"17", b"18"]
+        elif self.fault == "missing_validity":
+            validity = [None]
+        else:
+            validity = [b"18" if self.fault == "changed_validity" and self.selections == 2 else b"17"]
+        self.pending_responses["UIDVALIDITY"] = validity
+        self.pending_responses["UIDNEXT"] = [str(max(map(int, self.records), default=0) + 1).encode()]
+        return "OK", count
+
+    def response(self, code):
+        return code, self.pending_responses.pop(code, [None])
+
+    def uid(self, command, *args):
+        self.commands.append((command, args))
+        if command == "SEARCH":
+            assert args == (None, "ALL"), args
+            self.searches += 1
+            if self.fault == "search_failed" or (self.fault == "research_failed" and self.searches == 2):
+                return "NO", [None]
+            if self.fault == "timeout":
+                raise TimeoutError("fixture search deadline")
+            ids = list(self.records)
+            if self.fault == "duplicate_search":
+                ids.append(ids[0])
+            if self.fault == "partial_search":
+                ids.pop()
+            if self.fault == "invalid_search":
+                ids.append(b"0")
+            if self.fault == "changed_search" and self.searches == 2:
+                ids[-1] = b"9999"
+            if self.fault == "ambiguous_search":
+                return "OK", [b" ".join(ids), b"9999"]
+            if self.fault == "missing_search":
+                return "OK", [None]
+            # A different order still represents the same UID inventory.
+            if self.searches == 2:
+                ids.reverse()
+            return "OK", [b" ".join(ids)]
+        assert command == "FETCH" and "UID" in args[1] and "BODY.PEEK[HEADER.FIELDS" in args[1]
+        ids = args[0].split(b",")
+        assert 0 < len(ids) <= 200
+        if self.fault == "fetch_failed":
+            return "NO", [None]
+        parts = []
+        for uid in reversed(ids):
+            raw = self.records[uid]
+            meta = str(self.positions[uid]).encode() + b" (UID " + uid + b" BODY[HEADER.FIELDS (DATE FROM TO CC BCC SUBJECT MESSAGE-ID REFERENCES IN-REPLY-TO)] {" + str(len(raw)).encode() + b"}"
+            parts.extend([(meta, raw), b")"])
+        if self.fault == "missing_uid":
+            parts = parts[2:]
+        elif self.fault == "missing_uid_metadata":
+            parts[0] = (parts[0][0].replace(b"UID " + ids[-1] + b" ", b""), parts[0][1])
+        elif self.fault == "duplicate_uid":
+            parts.extend(parts[:2])
+        elif self.fault == "wrong_uid":
+            parts[0] = (parts[0][0].replace(b"UID " + ids[-1], b"UID 9999"), parts[0][1])
+        elif self.fault == "missing_literal":
+            parts[0] = (parts[0][0], b"")
+        elif self.fault == "ambiguous_uid":
+            parts[0] = (parts[0][0].replace(b"UID ", b"UID 9999 UID "), parts[0][1])
+        elif self.fault == "invalid_uid_token":
+            parts[0] = (parts[0][0].replace(b"UID " + ids[-1], b"UID " + ids[-1] + b".0"), parts[0][1])
+        elif self.fault == "uid_in_section":
+            meta, raw = parts[0]
+            parts[0] = (meta.replace(b"UID " + ids[-1] + b" ", b"").replace(b"(DATE", b"(UID " + ids[-1]), raw)
+        elif self.fault == "wrong_literal_section":
+            parts[0] = (b"1 (UID " + ids[-1] + b" BODY[TEXT] {" + str(len(parts[0][1])).encode() + b"}", parts[0][1])
+        elif self.fault == "wrong_header_fields":
+            parts[0] = (parts[0][0].replace(b"DATE FROM", b"DATE SENDER"), parts[0][1])
+        elif self.fault == "wrong_literal_size":
+            parts[0] = (parts[0][0].rsplit(b"{", 1)[0] + b"{1}", parts[0][1])
+        elif self.fault in ("uid_after_literal", "duplicate_uid_trailer", "conflicting_uid_trailer", "unclosed_fetch"):
+            if self.fault == "uid_after_literal":
+                for index, uid in enumerate(reversed(ids)):
+                    meta, raw = parts[index * 2]
+                    parts[index * 2:index * 2 + 2] = [(meta.replace(b"UID " + uid + b" ", b""), raw), b" UID " + uid + b")"]
+            elif self.fault == "duplicate_uid_trailer":
+                parts[1] = b" UID " + ids[-1] + b")"
+            elif self.fault == "conflicting_uid_trailer":
+                parts[1] = b" UID 9999)"
+            else:
+                parts[1] = b""
+        return "OK", parts
+
+
+@contextlib.contextmanager
+def _inventory_world(records, fault=None, settings=None):
+    with _world(settings or _settings()), patch.object(
+        imaplib, "IMAP4_SSL", side_effect=lambda host, port: SentInventoryIMAP(host, port, records, fault)
+    ):
+        yield
+
+
+def _inventory_cli(argv):
+    # argparse's usage failures exit directly; capture them like the console script.
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = cli.main(argv)
+        except SystemExit as exc:
+            code = exc.code
+    return code, out.getvalue(), err.getvalue()
+
+
+def _sent_header(uid, recipient="unlisted@fixture.invalid"):
+    return (f"Date: Tue, 1 Dec 2026 10:00:00 +0000\r\nFrom: {OPERATOR}\r\n"
+            f"To: {recipient}\r\nCc: copied@fixture.invalid\r\nBcc: blind@fixture.invalid\r\n"
+            f"Message-ID: <{uid}@fixture.invalid>\r\nSubject: Synthetic inventory\r\n\r\n").encode()
+
+
+class SentInventoryWire(imaplib.IMAP4):
+    """Use the real IMAP parser and command lifecycle over an in-memory wire."""
+
+    def __init__(self, host, port, literal, fault):
+        self.header_literal = literal
+        self.fault = fault
+        self.searches = 0
+        self.fetches = 0
+        self.lists = 0
+        self.selections = 0
+        self.closed = False
+        self.logout_started = False
+        self.logout_lines = 0
+        super().__init__(host, port)
+
+    def open(self, host, port, timeout=None):
+        self.host, self.port = host, port
+        self.file = io.BytesIO(b"* OK fixture ready\r\n")
+
+    def send(self, data):
+        assert self.file.read() == b"", "previous response was not fully consumed"
+        tag, command, *args = data.rstrip(b"\r\n").split(b" ")
+        tagged = b" OK fixture completed\r\n"
+        if command == b"CAPABILITY":
+            response = b"* CAPABILITY IMAP4rev1 SPECIAL-USE\r\n"
+        elif command == b"LOGIN":
+            assert args[0] == OPERATOR.encode()
+            response = b""
+        elif command == b"LIST":
+            self.lists += 1
+            response = b'* LIST (\\Sent) "/" "Special/Outgoing"\r\n'
+            if self.fetches and self.fault == "moved_sent":
+                response = b'* LIST () "/" "Special/Outgoing"\r\n* LIST (\\Sent) "/" "Other/Outgoing"\r\n'
+            if self.fetches and self.fault == "ambiguous_final_sent":
+                response += b'* LIST (\\Sent) "/" "Other/Outgoing"\r\n'
+            if self.fetches and self.fault == "contradictory_final_sent":
+                response += b'* LIST () "/" "Special/Outgoing"\r\n'
+            if self.fault == "unselectable_sent":
+                response = b'* LIST (\\Sent \\Noselect) "/" "Special/Outgoing"\r\n'
+            if self.fetches and self.fault == "expunge_during_final_list":
+                response += b"* 1 EXPUNGE\r\n"
+        elif command == b"EXAMINE":
+            assert args == [b'"Special/Outgoing"']
+            self.selections += 1
+            response = b"* 1 EXISTS\r\n* 0 RECENT\r\n* OK [UIDVALIDITY 17] fixture validity\r\n"
+            if self.fault != "missing_uidnext":
+                next_uid = b"12"
+                if self.fault == "uidnext_between_searches" and self.selections == 2:
+                    next_uid = b"13"
+                elif self.fault == "invalid_uidnext":
+                    next_uid = b"0"
+                elif self.fault == "uidnext_not_after_uid":
+                    next_uid = b"11"
+                response += b"* OK [UIDNEXT " + next_uid + b"] fixture next UID\r\n"
+                if self.fault == "ambiguous_uidnext":
+                    response += b"* OK [UIDNEXT 13] fixture conflicting next UID\r\n"
+                if self.fault == "lowercase_uidnext_selection":
+                    response = response.replace(b"[UIDNEXT ", b"[uidnext ")
+            if self.fault == "uidnotsticky_selection":
+                response += b"* OK [UIDNOTSTICKY] fixture nonpersistent UIDs\r\n"
+            if self.fault == "read_write_selection":
+                response += b"* OK [READ-WRITE] fixture writable selection\r\n"
+        elif command == b"UID" and args == [b"SEARCH", b"ALL"]:
+            self.searches += 1
+            response = b"* SEARCH 11\r\n"
+            if self.searches == 2 and self.fault == "final_search_expunge":
+                response += b"* 1 EXPUNGE\r\n"
+            if self.searches == 2 and self.fault == "final_search_validity":
+                response += b"* OK [UIDVALIDITY 18] fixture validity changed\r\n"
+            if self.searches == 1 and self.fault == "initial_search_expunge":
+                response += b"* 1 EXPUNGE\r\n"
+            if self.searches == 2 and self.fault == "final_search_exists":
+                response += b"* 2 EXISTS\r\n"
+            if self.searches == 2 and self.fault == "uidnext_final_search":
+                response += b"* OK [UIDNEXT 13] fixture next UID changed\r\n"
+            if self.searches == 2 and self.fault == "lowercase_final_uidnext":
+                response += b"* OK [uidnext 13] fixture next UID changed\r\n"
+            if self.searches == 2 and self.fault == "lowercase_tagged_uidnext":
+                tagged = b" OK [uidnext 13] fixture next UID changed\r\n"
+            if self.searches == 2 and self.fault == "malformed_uidnext_code":
+                response += b"* OK [UIDNEXT 13 fixture malformed state\r\n"
+            if self.searches == 2 and self.fault == "double_space_uidnext":
+                response += b"* OK  [UIDNEXT 13] fixture next UID changed\r\n"
+            if self.searches == 2 and self.fault == "tab_uidnext":
+                response += b"* OK [UIDNEXT\t13] fixture next UID changed\r\n"
+            if self.searches == 2 and self.fault == "space_before_uidnext":
+                response += b"* OK [ UIDNEXT 13] fixture next UID changed\r\n"
+            if self.searches == 2 and self.fault == "final_search_foreign_fetch":
+                response += b"* 2 FETCH (UID 22 FLAGS ())\r\n"
+            if self.searches == 2 and self.fault == "conflicting_esearch":
+                response += b'* ESEARCH (TAG "' + tag + b'") UID ALL 11,22\r\n'
+            if self.searches == 2 and self.fault == "contradictory_recent":
+                response += b"* 2 RECENT\r\n"
+            if self.fault == "unchanged_updates":
+                response += b"* 1 RECENT\r\n"
+            if self.fault == "unchanged_updates":
+                response += b"* 1 EXISTS\r\n* OK [UIDVALIDITY 17] fixture validity\r\n* OK [UIDNEXT 12] fixture next UID\r\n"
+            if self.fault == "unchanged_lowercase_updates":
+                response += b"* OK [uidnext 12] fixture next UID\r\n"
+        elif command == b"UID" and args[:2] == [b"FETCH", b"11"]:
+            self.fetches += 1
+            assert b"BODY.PEEK[HEADER.FIELDS" in data
+            literal = self.header_literal
+            response = (b"* 1 FETCH (UID 11 BODY[HEADER.FIELDS (DATE FROM TO CC BCC SUBJECT MESSAGE-ID REFERENCES IN-REPLY-TO)] {"
+                        + str(len(literal)).encode() + b"}\r\n" + literal + b")\r\n")
+            if self.fault == "wrong_fetch_sequence":
+                response = response.replace(b"* 1 FETCH", b"* 2 FETCH", 1)
+            if self.fault == "append_expunge_during_fetch":
+                response += b"* 2 EXISTS\r\n* 2 EXPUNGE\r\n"
+            if self.fault == "uidnext_during_fetch":
+                response += b"* OK [UIDNEXT 13] fixture next UID changed\r\n"
+            if self.fault == "unsolicited_status":
+                response += b'* STATUS "Special/Outgoing" (UIDNEXT 13)\r\n'
+            if self.fault == "unsolicited_list":
+                response += b'* LIST () "/" "Special/Outgoing"\r\n'
+            if self.fault == "selection_closed":
+                response += b"* OK [CLOSED] fixture selection closed\r\n"
+        elif command == b"LOGOUT":
+            self.logout_started = True
+            response = b""
+            if self.fault == "logout_expunge":
+                response = b"* 1 EXPUNGE\r\n"
+            elif self.fault == "logout_validity":
+                response = b"* OK [UIDVALIDITY 18] fixture validity changed\r\n"
+            elif self.fault == "logout_exists":
+                response = b"* 2 EXISTS\r\n"
+            elif self.fault == "logout_uidnext":
+                response = b"* OK [UIDNEXT 13] fixture next UID changed\r\n"
+            if self.fault == "logout_bye_uidnext":
+                response += b"* BYE [UIDNEXT 13] fixture closing\r\n"
+            elif self.fault != "logout_no_bye":
+                response += b"* BYE fixture closing\r\n"
+            if self.fault == "logout_tagged_uidnext":
+                tagged = b" OK [UIDNEXT 13] fixture next UID changed\r\n"
+            elif self.fault == "logout_tagged_no":
+                tagged = b" NO fixture logout refused\r\n"
+            elif self.fault == "logout_missing_tag":
+                self.file = io.BytesIO(response)
+                return
+            elif self.fault == "logout_late_expunge":
+                response += b"* 1 EXPUNGE\r\n"
+            elif self.fault == "logout_double_bye":
+                response += b"* BYE fixture duplicate closure\r\n"
+            elif self.fault == "logout_tagged_before_bye":
+                self.file = io.BytesIO(tag + tagged + response)
+                return
+        else:
+            raise AssertionError(f"unexpected fixture command: {command!r}")
+        self.file = io.BytesIO(response + tag + tagged)
+
+    def readline(self):
+        if self.logout_started:
+            if self.fault == "logout_timeout" or (self.fault == "logout_timeout_after_bye" and self.logout_lines):
+                raise TimeoutError("fixture logout deadline")
+            self.logout_lines += 1
+        return super().readline()
+
+    def shutdown(self):
+        self.closed = True
+        self.file.close()
+
+
+class SentInventoryRevisionTests(unittest.TestCase):
+    def read(self, literal, fault=None):
+        sessions = []
+
+        def connect(host, port):
+            session = SentInventoryWire(host, port, literal, fault)
+            sessions.append(session)
+            return session
+
+        with _world(_settings()), patch.object(
+            imaplib, "IMAP4_SSL", side_effect=connect
+        ) as transport:
+            code, out, err = _inventory_cli(["history", "--sent-inventory", "--json"])
+            self.assertEqual(transport.call_count, 1)
+            self.assertFalse(RPC_CALLS)
+            self.assertTrue(sessions[0].closed, (code, json.loads(out).get("complete")))
+            if code == 0:
+                self.assertEqual((sessions[0].lists, sessions[0].searches, sessions[0].fetches), (2, 2, 1))
+        return code, json.loads(out)
+
+    def test_wire_stability(self):
+        for fault, reason in (("final_search_expunge", "EXPUNGE"), ("final_search_validity", "UIDVALIDITY"),
+                              ("append_expunge_during_fetch", "EXPUNGE"), ("moved_sent", "special-use folder changed"),
+                              ("ambiguous_final_sent", "special-use folder LIST failed or was ambiguous"),
+                              ("expunge_during_final_list", "EXPUNGE"), ("initial_search_expunge", "EXPUNGE"),
+                              ("final_search_exists", "EXISTS"), ("logout_expunge", "EXPUNGE"),
+                              ("logout_validity", "UIDVALIDITY"), ("logout_exists", "EXISTS")):
+            with self.subTest(fault=fault):
+                code, data = self.read(_sent_header(11), fault)
+                self.assertEqual((code, data["complete"]), (3, False))
+                self.assertIn(reason, data["error"])
+
+    def test_stable_wire(self):
+        for fault in (None, "unchanged_updates"):
+            with self.subTest(fault=fault):
+                code, data = self.read(_sent_header(11), fault)
+                self.assertEqual((code, data["complete"], data["identity_complete"]), (0, True, True))
+
+    def test_malformed_date_keeps_identity_gap(self):
+        for date in (b"Tue, 1 Dec 2026 10:00:00 +0000 garbage", b"1 Dec 0000 10:00:00 +0000",
+                     b"Tue, 1 Dec 2026 10:00:00 +0160", b"Mon, 1 Dec 2026 10:00:00 +0000"):
+            with self.subTest(date=date):
+                literal = _sent_header(11).replace(b"Tue, 1 Dec 2026 10:00:00 +0000", date, 1)
+                code, data = self.read(literal)
+                self.assertEqual((code, data["complete"], data["identity_complete"]), (0, True, False))
+                row, = data["rows"]
+                self.assertEqual((row["uid"], row["header_sha256"]), ("11", hashlib.sha256(literal).hexdigest()))
+                self.assertIn("date", row["identity_gaps"])
+
+    def test_date_with_comments_and_folding(self):
+        literal = _sent_header(11).replace(b"Tue, 1 Dec 2026 10:00:00 +0000",
+                                          b"(prefix) Tue, 1 Dec 2026\r\n 10:00:00 +0000 (suffix (nested))", 1)
+        code, data = self.read(literal)
+        self.assertEqual((code, data["complete"], data["identity_complete"]), (0, True, True))
+        self.assertEqual(data["rows"][0]["date"], "Tue, 01 Dec 2026 10:00:00 +0000")
+
+    def test_message_id_comments(self):
+        literal = _sent_header(11).replace(b"<11@fixture.invalid>", b"(outer (nested <decoy@fixture.invalid>)) <11@fixture.invalid> (tail)")
+        code, data = self.read(literal)
+        self.assertEqual((code, data["complete"], data["identity_complete"]), (0, True, True))
+        row, = data["rows"]
+        self.assertEqual(row["message_id"], "<11@fixture.invalid>")
+        self.assertEqual(row["header_sha256"], hashlib.sha256(literal).hexdigest())
+
+    def test_zero_length_literal(self):
+        code, data = self.read(b"")
+        self.assertEqual((code, data["complete"], data.get("identity_complete")), (0, True, False))
+        row, = data["rows"]
+        self.assertEqual((row["uid"], row["header_sha256"]), ("11", hashlib.sha256(b"").hexdigest()))
+        self.assertIn("message_id", row["identity_gaps"])
+        self.assertIsNone(row["message_id"])
+
+    def test_uidnext_stability(self):
+        for fault in ("uidnext_between_searches", "uidnext_final_search", "uidnext_during_fetch",
+                      "logout_uidnext", "missing_uidnext", "invalid_uidnext", "ambiguous_uidnext",
+                      "uidnext_not_after_uid"):
+            with self.subTest(fault=fault):
+                code, data = self.read(_sent_header(11), fault)
+                self.assertEqual((code, data["complete"]), (3, False))
+                self.assertIn("UIDNEXT", data["error"])
+        code, data = self.read(_sent_header(11))
+        self.assertEqual((code, data["complete"], data.get("uidnext")), (0, True, "12"))
+
+    def test_uid_state_response_codes(self):
+        for fault, reason in (("lowercase_final_uidnext", "UIDNEXT"), ("lowercase_tagged_uidnext", "UIDNEXT"),
+                              ("logout_bye_uidnext", "UIDNEXT"), ("malformed_uidnext_code", "UIDNEXT"),
+                              ("uidnotsticky_selection", "UIDNOTSTICKY"), ("double_space_uidnext", "UIDNEXT"),
+                              ("tab_uidnext", "UIDNEXT"), ("space_before_uidnext", "UIDNEXT")):
+            with self.subTest(fault=fault):
+                code, data = self.read(_sent_header(11), fault)
+                self.assertEqual((code, data["complete"]), (3, False))
+                self.assertIn(reason, data["error"])
+        for fault in ("lowercase_uidnext_selection", "unchanged_lowercase_updates"):
+            with self.subTest(fault=fault):
+                code, data = self.read(_sent_header(11), fault)
+                self.assertEqual((code, data["complete"], data.get("uidnext")), (0, True, "12"))
+
+    def test_strict_logout(self):
+        for fault in ("logout_timeout", "logout_no_bye", "logout_missing_tag", "logout_tagged_no",
+                      "logout_timeout_after_bye", "logout_double_bye", "logout_late_expunge", "logout_tagged_uidnext",
+                      "logout_tagged_before_bye"):
+            with self.subTest(fault=fault):
+                code, data = self.read(_sent_header(11), fault)
+                self.assertEqual((code, data["complete"]), (3, False))
+
+    def test_address_token_identity(self):
+        for value, readable in ((b"a@=?utf-8?q?fixture.invalid?=", False),
+                                (b"=?utf-8?q?local?=@fixture.invalid", False),
+                                (b"a@[x\\]y]", False), (b"a@[a\\b]", False),
+                                (b"=?utf-8?q?Fixture?= <a@fixture.invalid>", True),
+                                (b"a@fixture.invalid (=?utf-8?q?Fixture?=)", True),
+                                (b"a@[127.0.0.1]", True), (b'"a\\\"b"@[127.0.0.1]', True),
+                                (b"Group: =?utf-8?q?Fixture?= <a@fixture.invalid>;", True)):
+            with self.subTest(value=value):
+                literal = _sent_header(11).replace(b"To: unlisted@fixture.invalid\r\n", b"To: " + value + b"\r\n")
+                code, data = self.read(literal)
+                self.assertEqual((code, data["complete"], data["identity_complete"]), (0, True, readable))
+                row, = data["rows"]
+                self.assertEqual((row["uid"], row["header_sha256"]), ("11", hashlib.sha256(literal).hexdigest()))
+                self.assertEqual("to" in row["identity_gaps"], not readable)
+
+    def test_ordinary_cleanup_is_best_effort(self):
+        with _world(_settings()):
+            session = mailboxes.session(_settings(), mailboxes.operator_mailbox(_settings()))
+            with patch.object(session, "logout", side_effect=TimeoutError("fixture cleanup deadline")):
+                mailboxes.close_sessions()
+            self.assertFalse(mailboxes._SESSIONS)
+
+    def test_empty_recipient_fields(self):
+        header_values = {b"To": b"unlisted@fixture.invalid", b"Cc": b"copied@fixture.invalid",
+                         b"Bcc": b"blind@fixture.invalid"}
+        for field, value in header_values.items():
+            for replacement, readable in ((None, True), (b"", field == b"Bcc"),
+                                          (b"Empty group:;", True), (b"(empty)", field == b"Bcc")):
+                with self.subTest(field=field, replacement=replacement):
+                    original = field + b": " + value + b"\r\n"
+                    literal = _sent_header(11).replace(original, b"" if replacement is None else field + b": " + replacement + b"\r\n")
+                    code, data = self.read(literal)
+                    self.assertEqual((code, data["complete"], data["identity_complete"]), (0, True, readable))
+                    row, = data["rows"]
+                    self.assertEqual((row["uid"], row["header_sha256"]), ("11", hashlib.sha256(literal).hexdigest()))
+                    self.assertEqual(field.decode().lower() in row["identity_gaps"], not readable)
+
+    def test_additional_ambiguous_provider_responses(self):
+        for fault, reason in (("wrong_fetch_sequence", "sequence"), ("contradictory_final_sent", "LIST"),
+                              ("unselectable_sent", "folder"), ("unsolicited_status", "STATUS"),
+                              ("unsolicited_list", "LIST"), ("selection_closed", "CLOSED"),
+                              ("read_write_selection", "READ-WRITE"), ("final_search_foreign_fetch", "FETCH"),
+                              ("conflicting_esearch", "ESEARCH"), ("contradictory_recent", "RECENT")):
+            with self.subTest(fault=fault):
+                code, data = self.read(_sent_header(11), fault)
+                self.assertEqual((code, data["complete"]), (3, False))
+                self.assertIn(reason, data["error"])
+
+    def test_header_literal_shape_and_exact_identifier(self):
+        for literal, gap in ((_sent_header(11)[:-2], "header_literal_shape"),
+                             (_sent_header(11) + b"Fixture payload\r\n", "header_literal_shape"),
+                             (b"X-Unrequested: fixture\r\n" + _sent_header(11), "header_literal_shape"),
+                             (_sent_header(11).replace(b"<11@fixture.invalid>", b"<11@[a\\b]>"), "message_id")):
+            with self.subTest(gap=gap, literal_length=len(literal)):
+                code, data = self.read(literal)
+                self.assertEqual((code, data["complete"], data["identity_complete"]), (0, True, False))
+                row, = data["rows"]
+                self.assertEqual((row["uid"], row["header_sha256"]), ("11", hashlib.sha256(literal).hexdigest()))
+                self.assertIn(gap, row["identity_gaps"])
+
+
+def _test_sent_inventory() -> None:
+    argv = ["history", "--sent-inventory", "--json"]
+    records = {str(uid).encode(): _sent_header(uid) for uid in range(10, 420, 2)}
+    # A malformed historical identity keeps its UID and the hash of its exact literal.
+    records[b"10"] = records[b"10"].replace(b"<10@fixture.invalid>", b"<>")
+    with _inventory_world(records):
+        code, out, err = _inventory_cli(argv)
+        assert code == 0, f"whole Sent inventory must succeed, got {code}: {err}"
+        data = json.loads(out)
+        assert data["complete"] is True and data["identity_complete"] is False
+        assert (data["owner"], data["folder"], data["uidvalidity"]) == (OPERATOR, "Special/Outgoing", "17")
+        assert data["uidnext"] == "419"
+        assert [row["uid"] for row in data["rows"]] == [uid.decode() for uid in records]
+        for row in data["rows"]:
+            assert row["header_sha256"] == hashlib.sha256(records[row["uid"].encode()]).hexdigest()
+        bad, good = data["rows"][:2]
+        assert bad["message_id"] is None and "message_id" in bad["identity_gaps"]
+        assert good["message_id"] == "<12@fixture.invalid>" and not good["identity_gaps"]
+        assert good["date"] == "Tue, 01 Dec 2026 10:00:00 +0000"
+        assert good["from"] == OPERATOR and good["to"] == "unlisted@fixture.invalid"
+        assert good["cc"] == "copied@fixture.invalid" and good["bcc"] == "blind@fixture.invalid"
+        assert len(FakeIMAP.opened) == 1 and not RPC_CALLS
+        session = FakeIMAP.opened[0]
+        assert session.address == OPERATOR and session.logged_out
+        assert session.selections == session.searches == 2
+        assert [cmd for cmd, _ in session.commands] == ["SEARCH", "FETCH", "FETCH", "SEARCH"]
+
+    with _inventory_world({}):
+        code, out, err = _inventory_cli(argv)
+        assert code == 0, (code, err)
+        data = json.loads(out)
+        assert data["complete"] is True and data["identity_complete"] is True and data["rows"] == []
+        assert data["uidnext"] == "1"
+        assert FakeIMAP.opened[0].logged_out and FakeIMAP.opened[0].searches == 2
+
+    with _inventory_world({b"91": _sent_header(91)}, "uid_after_literal"):
+        code, out, err = _inventory_cli(argv)
+        assert code == 0, (code, err, out)
+        data = json.loads(out)
+        assert data["complete"] and data["rows"][0]["uid"] == "91"
+
+    with _inventory_world({b"91": b"\r\n"}):
+        code, out, err = _inventory_cli(argv)
+        assert code == 0, (code, err)
+        data = json.loads(out)
+        assert data["complete"] and not data["identity_complete"]
+        assert data["rows"][0]["uid"] == "91" and data["rows"][0]["message_id"] is None
+        assert data["rows"][0]["header_sha256"] == hashlib.sha256(b"\r\n").hexdigest()
+
+    with _inventory_world({b"91": b"Message-ID: <first@fixture.invalid>\r\nMessage-ID: <second@fixture.invalid>\r\n"
+                                  b"Date: invalid\r\nFrom: \r\n\r\n"}):
+        code, out, err = _inventory_cli(argv)
+        assert code == 0, (code, err)
+        row = json.loads(out)["rows"][0]
+        assert row["message_id"] is None and {"message_id", "date", "from"} <= set(row["identity_gaps"])
+
+    for fault in ("list_failed", "ambiguous_folder", "malformed_folder", "malformed_additional_folder", "select_failed", "reselect_failed",
+                  "invalid_validity", "ambiguous_validity", "missing_validity", "changed_validity", "search_failed",
+                  "research_failed", "duplicate_search", "partial_search", "invalid_search", "ambiguous_search",
+                  "missing_search", "changed_search", "fetch_failed", "missing_uid", "missing_uid_metadata",
+                  "duplicate_uid", "wrong_uid", "missing_literal", "ambiguous_uid", "invalid_uid_token",
+                  "uid_in_section", "wrong_literal_section", "wrong_header_fields", "wrong_literal_size",
+                  "duplicate_uid_trailer", "conflicting_uid_trailer", "unclosed_fetch", "timeout"):
+        with _inventory_world({b"11": _sent_header(11), b"22": _sent_header(22)}, fault):
+            code, out, err = _inventory_cli(argv)
+            assert code == 3, (fault, code, out, err)
+            assert json.loads(out)["complete"] is False, fault
+            assert FakeIMAP.opened[0].logged_out, fault
+
+    # A rejected login may echo the whitespace-normalized app password.
+    spaced_password = "fixture separated credential"
+    with _inventory_world({}, settings=_settings(email_password=spaced_password)):
+        code, out, err = _inventory_cli(argv)
+        assert code == 3 and not json.loads(out)["complete"]
+        assert spaced_password.replace(" ", "") not in out + err
+
+    for forbidden in (["history", "--sent-inventory"], ["history", CONTACT, "--sent-inventory", "--json"],
+                      ["history", "--json"], ["history", "--sent-inv", "--json"],
+                      ["history", "--sent-inventory", "--j"],
+                      ["--account", "ops", *argv], ["--account", "founder", *argv], ["--account", "", *argv]):
+        with _inventory_world({}):
+            code, out, err = _inventory_cli(forbidden)
+            assert code == 2 and not FakeIMAP.opened and not RPC_CALLS, (forbidden, code, err)
+    with _world(_settings()):
+        code, out, err = _inventory_cli(["history", CONTACT, "--j"])
+        assert code == 0 and json.loads(out)["found"], (code, err)
+    for marker in ("CS_OPERATOR_HEADLESS", "CS_HEADLESS_SEND", "CS_OPERATOR_HEALTH_CONTEXT"):
+        with _inventory_world({}), patch.dict(os.environ, {marker: "1"}):
+            code, out, err = _inventory_cli(argv)
+            assert code == 3 and not FakeIMAP.opened and not RPC_CALLS, (marker, code, err)
+    with _inventory_world({}), patch.dict(os.environ, {
+        "CS_OPERATOR_HEADLESS": "1", "CS_OPERATOR_EXECUTOR_CODEC": "pydantic-executor-v1",
+    }):
+        code, out, err = _inventory_cli(argv)
+        assert code == 3 and not FakeIMAP.opened and not RPC_CALLS
+
+
 def main() -> int:
     _test_imap_credential_argument()
     _test_credential_comes_from_the_engine()
@@ -892,6 +1465,10 @@ def main() -> int:
     _test_history_owner_flip_and_other_side()
     _test_one_mailbox_owner_skip_and_unknown_credentials()
     _test_merged_skip_union_and_distinct_denominator()
+    _test_sent_inventory()
+    result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(SentInventoryRevisionTests))
+    if not result.wasSuccessful():
+        return 1
     print("test_contact_history: all assertions passed")
     return 0
 

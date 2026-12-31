@@ -42,6 +42,7 @@ import re
 import socket
 import sys
 from collections import Counter
+from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
 
 from websockets.exceptions import WebSocketException
@@ -340,6 +341,32 @@ def cmd_history(args) -> int:
     no date window. Dossier reads the same unbounded cross-mailbox dedup scope,
     then applies its recent-contact window to those rows.
     """
+    if getattr(args, "sent_inventory", False):
+        from .agent_run import agent_run
+        if agent_run():
+            print("--sent-inventory is reserved for the mailbox owner", file=sys.stderr)
+            return 3
+        settings = config.load()
+        from . import gmail_archive, mailboxes
+        try:
+            with ExitStack() as evidence:
+                try:
+                    mailbox = mailboxes.operator_mailbox(settings)
+                    session = mailboxes.session(settings, mailbox)
+                    evidence.enter_context(gmail_archive._observe_sent_inventory_responses(session))
+                    inventory = gmail_archive.sent_inventory_on(session)
+                finally:
+                    mailboxes.close_sessions(strict=True)
+                gmail_archive._check_sent_inventory_changes(
+                    session, inventory["uidvalidity"].encode(), inventory["uidnext"].encode(),
+                    str(len(inventory["rows"])).encode()
+                )
+        except Exception as exc:
+            password = settings.email_password or ""
+            _print_json({"complete": False, "error": mailboxes._reason(exc, password, password.replace(" ", "").strip())})
+            return 3
+        _print_json({"owner": mailbox.address, **inventory})
+        return 0
     settings = config.load()
     if not _scheduled_workset_scope(settings, contact=args.email):
         return 3
@@ -2116,7 +2143,9 @@ def main(argv=None) -> int:
         "scope (including deliberate skips), 3 = unreadable evidence even if "
         "messages were found.",
     )
-    pht.add_argument("email")
+    pht.add_argument("email", nargs="?")
+    pht.add_argument("--sent-inventory", action="store_true",
+                     help="owner-only whole primary Sent inventory; requires --json and no email or --account")
     pht.add_argument(
         "--json",
         action="store_true",
@@ -2531,6 +2560,12 @@ def main(argv=None) -> int:
         pass
 
     args = p.parse_args(argv)
+    if args.cmd == "history":
+        if args.sent_inventory:
+            if len(argv) != 3 or set(argv) != {"history", "--sent-inventory", "--json"}:
+                pht.error("--sent-inventory requires --json, without an email or --account")
+        elif args.email is None:
+            pht.error("the following arguments are required: email")
     if args.cmd == "connection" and getattr(args, "account", None):
         print("connection uses this clone's provider binding; --account switches only engine profiles",
               file=sys.stderr)
@@ -2594,6 +2629,9 @@ def main(argv=None) -> int:
         # `--account <the-default-account>` stays strict.
         args.account_switched = uid != (settings.engine_owner_uid or "").strip()
     try:
+        # This owner-only read has its own origin check, before any scheduled capture.
+        if getattr(args, "sent_inventory", False):
+            return args.func(args)
         if os.environ.get('CS_OPERATOR_EXECUTOR_CODEC') == 'pydantic-executor-v1':
             from .operator_executor_evidence import capture_cli
             return capture_cli(args.func, args, settings.engine_owner_uid)

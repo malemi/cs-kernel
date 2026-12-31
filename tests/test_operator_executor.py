@@ -121,6 +121,16 @@ class ExecutorTests(unittest.TestCase):
         self.assertEqual(validate_argv(['cs','catchup','--check'], self.config)[0], ['catchup','--check'])
         self.assertFalse(validate_argv(['rpc','tasks.list','{"include_completed":true}'], self.config)[1])
 
+    def test_sent_inventory_is_owner_only(self):
+        for prefix in ((),) + PREFIXES:
+            for args in (['history', '--sent-inventory', '--json'],
+                         ['history', 'peer@fixture.invalid', '--sent-inventory', '--json'],
+                         ['history', '--sent-inv', '--json']):
+                with self.subTest(prefix=prefix, args=args), self.assertRaises(Refusal):
+                    validate_argv(list(prefix) + args, self.config)
+            ordinary = ['history', 'peer@fixture.invalid', '--json']
+            self.assertEqual(validate_argv(list(prefix) + ordinary, self.config), (ordinary, False))
+
     def test_send_authority_allows_direct_reply_and_preserves_existing_drafts(self):
         reply = ['reply-send', 'Fixture answer', '--thread-id', '<root@fixture.test>',
                  '--source-id', '71993202-46d4-4431-ac39-43fd0b68b051']

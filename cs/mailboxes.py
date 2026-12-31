@@ -397,21 +397,66 @@ def session(settings: Settings, mailbox: Mailbox) -> imaplib.IMAP4_SSL:
     return M
 
 
-def _drop(address: str) -> None:
+def _strict_logout(M) -> None:
+    """Consume the complete LOGOUT exchange before certifying evidence.
+
+    imaplib.logout() normally returns at the first BYE, leaving the tagged
+    completion unread. An evidence read must also observe that final response.
+    """
+    if not isinstance(M, imaplib.IMAP4):
+        # Protocol doubles may provide an already completed logout result.
+        try:
+            typ, _ = M.logout()
+        except Exception:
+            try:
+                M.shutdown()
+            except Exception:
+                pass  # still propagate the original failed LOGOUT
+            raise
+        if typ != "BYE":
+            raise imaplib.IMAP4.error("IMAP LOGOUT did not confirm closure")
+        return
+    try:
+        if M.untagged_responses.get("BYE"):
+            raise imaplib.IMAP4.error("IMAP session closed before LOGOUT")
+        M.state = "LOGOUT"
+        tag = M._command("LOGOUT")
+        while M.tagged_commands[tag] is None:
+            if M._get_response() is None:
+                raise imaplib.IMAP4.error("unexpected continuation during LOGOUT")
+        typ, _ = M.tagged_commands.pop(tag)
+        if typ != "OK" or len(M.untagged_responses.pop("BYE", [])) != 1:
+            raise imaplib.IMAP4.error("IMAP LOGOUT did not confirm closure with BYE and tagged OK")
+    finally:
+        M.shutdown()
+
+
+def _drop(address: str, *, strict=False) -> None:
     M = _SESSIONS.pop(address, None)
     if M is None:
         return
+    if strict:
+        _strict_logout(M)
+        return
     try:
         M.logout()
-    except Exception:  # noqa: BLE001 — closing a broken socket is best-effort
+    except Exception:  # noqa: BLE001 — ordinary cleanup is best-effort
         pass
 
 
-def close_sessions() -> None:
+def close_sessions(*, strict=False) -> None:
     """Log out of every open mailbox. A verb that has finished answering calls
-    this; a long-running process does not have to."""
+    this; a long-running process does not have to. Strict evidence reads
+    require successful logout and propagate a failure after closing all sessions."""
+    first_error = None
     for address in list(_SESSIONS):
-        _drop(address)
+        try:
+            _drop(address, strict=strict)
+        except Exception as exc:
+            if first_error is None:
+                first_error = exc
+    if first_error is not None:
+        raise first_error
 
 
 # ------------------------------------------------------------------- fan-out
