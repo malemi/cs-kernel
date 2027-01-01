@@ -50,6 +50,20 @@ Check the original cron entry after a
 failed move too. A FULL candidate check in a separate environment leaves the
 installed environment intact and needs no analysis suspension.
 
+## Paired kernel and hosted engine rollback
+
+Capture the actual installed kernel and hosted engine pair before upgrading.
+Pause and drain the affected jobs, upgrade the engine first and the kernel
+last, reversing that order on rollback. Use the cohort rollback procedure for
+the captured pair. If both rollback targets support the colleague roster, keep
+the effective roster in the clone and every configured engine account. Verify
+`scheduled_colleague_answers: 1`, the effective settings and their agreement
+before resuming. If either rollback target predates roster support, clear the
+roster in the clone and engine accounts while paused before reverting.
+The active context records the installed baseline and the immediate target for
+the next paired release separately. Preserve the analysis schedule's recorded
+state, including an already suspended entry, across the move or rollback.
+
 ## The sweep — mandatory at every release AND every clone upgrade
 
 Run in the kernel repo and in EVERY clone. Match ALL versions from `0.1.0`

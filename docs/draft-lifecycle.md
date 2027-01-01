@@ -170,9 +170,10 @@ When the assignment check fails and the request names both `--source-id` and
 ### Request keys
 
 Both verbs print the request key they use and accept `--operation-id KEY`
-(`--request-key` is the same option). The same key with the same arguments
-returns the stored outcome, including a stored refusal. For a person's reply the
-same request key through another copy of the same selected mail returns the same
+(`--request-key` is the same option). Once the engine admits an operation, the
+same key with the same arguments returns the stored outcome, including a stored
+refusal. For a person's reply the same request key through another copy of the
+same selected mail returns the same
 draft. Reusing the key for a different request is refused. A next step that tries
 again therefore leaves the key out. When the
 draft of a stored outcome has left Drafts, a person's request exits 3 and offers
@@ -180,6 +181,33 @@ a new one. An uncertain send
 stays unconfirmed until exact Sent proof is available. Recovery reads the
 original native draft handle or its operation Message-ID in Drafts; it never
 repeats a possible create.
+
+A scheduled missing-source hold can occur during preflight, before admission.
+There may be no stored operation or refusal for that key. The authenticated
+owner can invoke `drafts.compose_reply` with the exact original payload and key,
+`operator_origin="scheduled_operator"`, `operator_origin_version=1`,
+`mode="draft"` and `recover_only=true`. For the exact unadmitted key the engine
+returns `reply_operation_not_found` without generation or a mailbox effect. This
+establishes no admission for that key at the time of recovery. Confirm the
+effect boundary against complete current Drafts and Sent evidence before a
+fresh attempt. A later fresh preflight can see changed source evidence. When an
+admitted operation exists, recover its original receipt and handle. An
+unresolved prior effect keeps the conversation held under the original key.
+
+### Whole Sent evidence for recovery and release acceptance
+
+The mailbox owner runs `cs history --sent-inventory --json` without a contact
+or `--account`. This read-only primary-mailbox mode requires a stable Sent
+folder, UIDVALIDITY, UIDNEXT and complete SEARCH ALL and header FETCH coverage
+through session cleanup. Successful JSON names the owner and folder and returns
+each UID, header-literal SHA-256, Message-ID, date and visible From, To, Cc and Bcc
+headers, with `complete=true`. Malformed identities remain in the inventory as
+`identity_gaps` with their UID and hash, and `identity_complete=false` prevents
+an unqualified absence proof. Visible headers cannot establish a hidden envelope
+Bcc. Incomplete or changing evidence exits 3. Scheduled origin is refused before
+opening the provider session. Keep the inventory private and use it to reconcile
+the original exact keys and compare the full Sent preimage and postimage of
+scheduled drafting.
 
 ## Named mailbox operations
 
